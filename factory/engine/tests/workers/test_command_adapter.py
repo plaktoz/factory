@@ -362,6 +362,14 @@ def test_a_command_gets_the_minimal_base_the_run_ids_and_the_cache_folders(cmd_c
     assert "AWS_SECRET_ACCESS_KEY" not in env
 
 
+def test_uv_keeps_its_cache_tools_and_python_under_the_task_folder(cmd_ctx, task_dir):
+    # uvx (the python profile's lint and test steps) writes four folders. Left at their defaults they sit under the
+    # home folder, which the sandbox denies (a write to ~/.cache/uv failed with Operation not permitted, 2026-11-29).
+    env = CommandAdapter({"PATH": "/usr/bin:/bin"})._env(cmd_ctx(cmd=["true"]))
+    for name in ("UV_CACHE_DIR", "UV_TOOL_DIR", "UV_PYTHON_INSTALL_DIR", "UV_TOOL_BIN_DIR"):
+        assert env[name].startswith(str(task_dir)), name
+
+
 @needs_srt
 def test_worker_log_has_a_cmd_tasks_output_while_it_is_still_running(cmd_ctx, tmp_path, factory_home):
     ctx = cmd_ctx(cmd=["sh", "-c", "echo step one; sleep 60"])
