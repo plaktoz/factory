@@ -1,0 +1,54 @@
+{
+  "task": "vision-open-questions-closed",
+  "branch": "plaktoz/vision-open-questions-closed",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 2,
+    "process": 8
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "vision-open-questions-2026-11-29"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2026-11-29-engine-proposes-owner-applies-autonomy",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "d959ccb33"
+    },
+    {
+      "id": "2026-11-29-first-non-software-kinds-are-deck-and-document",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "d959ccb33"
+    },
+    {
+      "id": "2026-11-29-no-shared-install",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "d959ccb33"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {}
+}
