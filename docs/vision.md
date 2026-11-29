@@ -132,9 +132,13 @@ If your change looks like one of these, stop and choose again.
 
 ## 10. Open questions for the owner
 
-1. How autonomy is earned in general. Today the merge policy widens it one workflow at a time, and a chore typed by the triage model does not auto-merge while the same chore typed explicitly does. Whether a clean-run record should widen a repo's policy by itself, and after how many runs, is not decided.
-2. What checks a non-software kind of work needs before it earns autonomy (section 2). `docs/design/phase-2.md` P2-10 holds the open questions, and a new ADR comes before any of it is built.
-3. Whether a second operator sharing one install is ever in scope. Today the answer is no (section 3).
+None open. The three questions were answered on 2026-11-29, and each answer is a `Decisions` row, which is the only place its rule is written:
+
+1. Autonomy is earned by a record, and the owner applies it. The engine may propose a wider `auto.workflows` after a run of clean runs; it never edits the policy itself (P2, P3). Row `2026-11-29-engine-proposes-owner-applies-autonomy`, in `docs/design/modules/13-delivery.md`. Not built.
+2. A non-software kind earns autonomy only when its own ADR names a deterministic gate on its output, a delivery sink and a clean-run record. The first two kinds to name are the customer slide deck and the written document. Row `2026-11-29-first-non-software-kinds-are-deck-and-document`, in `docs/design/phase-2.md`. Their ADRs are not written.
+3. A second operator sharing one install is not in scope (section 3). Row `2026-11-29-no-shared-install`, in `docs/process.md`.
+
+A new open question goes here only through section 11.
 
 ## 11. Changing this file
 
