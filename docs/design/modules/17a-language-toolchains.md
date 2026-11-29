@@ -55,6 +55,19 @@ These are defaults. A repo whose build lacks a tool (such as the Spotless plugin
 
 **The `network` key (profile format).** A variant may name the hosts its steps reach under srt: `network: {<step>: [host, ...]}`, where each step is one of `format`, `format_check`, `lint`, `test` or `build`. Each host is a plain lowercase hostname with a dot: no scheme, path, port, wildcard, IP address or empty string. A step may instead be a mapping, `{allow: [host, ...], mach: [service, ...]}`; `mach` takes only `com.apple.trustd.agent` (the Mach service Go's TLS trust needs under srt), and any other service is refused. The loader refuses any other value with `config.invalid`, and so refuses a step name it does not know. A step with no key gets no host and no grant. The grant reaches only that step's srt settings (`allowMachLookup`), as its hosts do; on Linux the key does nothing. A host named for one step is not given to another step or to any other task, and the factory home and the credential folders stay denied (tests: `factory/engine/tests/toolchains/test_step_network.py`).
 
+**The `network` key on a workflow `cmd` task (2026-11-29, issue 249).** A repo's own `cmd` task, such as the `check` task of `verify` that runs `scripts/check`, is not a profile step, so it could not name hosts. A workflow task may now carry `network: {allow: [host, ...], mach: [service, ...]}`, checked by the same loader as a profile step (`toolchains._network`): the same plain-hostname rule, the same one allowed Mach service, `config.invalid` for anything else. A skill task refuses the key, because a worker's Bash runs under Claude's sandbox, which has no network key (module 9). The allowance reaches only that task's srt settings. A task with no key gets none.
+
+**Sandbox traps for a command that runs a repo's own script.** Each was measured on 2026-11-29 with `srt` 0.0.83 and uv 0.13.5, on `scripts/check` of `plaktoz/test-adapters`. The task needs only what its row names. Add a row when a new repo finds a new trap.
+
+| Symptom in `worker.log` | Cause | Minimal fix | Where it lives |
+| --- | --- | --- | --- |
+| `Could not acquire lock ... Operation not permitted ... ~/.cache/uv` | uv writes under the home folder, which srt denies | `UV_CACHE_DIR`, `UV_TOOL_DIR`, `UV_PYTHON_INSTALL_DIR`, `UV_TOOL_BIN_DIR` under the task folder | `cache_env` (every task gets it) |
+| `Failed to fetch https://pypi.org/simple/...` and `tunnel error` | srt blocks hosts that are not allowed | `network.allow: [pypi.org, files.pythonhosted.org]` | the task's `network` key |
+| `SSLCertVerificationError('OSStatus -26276')` from pip | the macOS trust store is read through `trustd`, which srt blocks | `network.mach: [com.apple.trustd.agent]` | the task's `network` key |
+| `mktemp: mkdtemp failed on /var/folders/... Operation not permitted` | bare `mktemp -d` ignores `$TMPDIR` under srt, and the sandbox writes only to the worktree, the task folder and `/tmp/claude` | `mktemp -d "${TMPDIR:-/tmp}/name.XXXXXX"` | the repo's script |
+
+Measured result: with the four uv variables, the two hosts, the `trustd` grant and the templated `mktemp`, `scripts/check` (import boundaries, ruff, mypy, 175 tests, wheel build) exits 0 under srt. Without the `trustd` grant (the cache variables and the two hosts set), the same script gets through lint, type check and tests and fails at the build's pip step on TLS. Without the two hosts, it fails at the first `uvx` call. A grant not on this list stays refused.
+
 **Where lint and format run (decided: engine steps, plus repo hooks at join and push)**
 
 1. **When a worker has stopped:** at the end of an attempt, and before a restart that delivers a note, the engine runs `format` on the task's changed files, then makes the final WIP commit. Checkpoints taken while the worker runs commit as they are.
