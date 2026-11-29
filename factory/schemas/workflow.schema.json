@@ -155,6 +155,15 @@
         },
         "when": {
           "type": "object"
+        },
+        "network": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow": {"type": "array", "items": {"type": "string"}},
+            "mach": {"type": "array", "items": {"type": "string"}},
+            "local_binding": {"type": "boolean"}
+          }
         }
       },
       "required": ["id"],

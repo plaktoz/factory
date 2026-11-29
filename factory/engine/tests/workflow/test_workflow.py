@@ -601,3 +601,41 @@ def test_the_workflow_schema_is_a_valid_draft_2020_12_schema():
     import jsonschema
     jsonschema.Draft202012Validator.check_schema(json.loads((KIT / "schemas" / "workflow.schema.json").read_text()))
 
+
+
+# ---- a deterministic cmd task may name its own network allowance (module 9, module 17A network) ----
+
+def _cmd_task(network: str) -> str:
+    return ("stages:\n  - id: verify\n    tasks:\n      - {id: check, cmd: [scripts/check], out: check.log"
+            f"{network}}}\n")
+
+
+def test_a_cmd_task_names_its_hosts_and_the_trustd_grant(repo):
+    wf = load_text(repo, f"name: t\ntype: t\nsink: pull_request\n"
+                         + _cmd_task(", network: {allow: [pypi.org, files.pythonhosted.org], mach: [com.apple.trustd.agent]}"))
+    task = wf.stages[0].tasks[0]
+    assert task.network_domains == ["pypi.org", "files.pythonhosted.org"]
+    assert task.network_mach == ["com.apple.trustd.agent"]
+
+
+def test_a_cmd_task_without_the_key_gets_no_allowance(repo):
+    wf = load_text(repo, f"name: t\ntype: t\nsink: pull_request\n" + _cmd_task(""))
+    task = wf.stages[0].tasks[0]
+    assert task.network_domains == [] and task.network_mach == []
+
+
+@pytest.mark.parametrize("network, reason", [
+    ("{allow: [https://pypi.org]}", "'https://pypi.org' is not a plain hostname"),       # a scheme
+    ("{allow: ['*.pypi.org']}", "'*.pypi.org' is not a plain hostname"),                  # a wildcard
+    ("{mach: [com.apple.SecurityAgent]}", "'com.apple.SecurityAgent' is not a Mach service a step may look up"),
+])
+def test_a_cmd_task_allowance_that_is_not_plain_is_refused_at_load(repo, network, reason):
+    err = fails(repo, f"name: t\ntype: t\nsink: pull_request\n" + _cmd_task(f", network: {network}"))
+    assert err.message.endswith(reason)
+
+
+def test_a_cmd_task_allowance_on_a_skill_task_is_refused(repo):
+    text = ("name: t\ntype: t\nsink: pull_request\nstages:\n  - id: fix\n    tasks:\n"
+            "      - {id: change, skill: implement, scope: ['**'], network: {allow: [pypi.org]}}\n")
+    err = fails(repo, text)
+    assert err.message.endswith("network is for a cmd task, not a skill task")

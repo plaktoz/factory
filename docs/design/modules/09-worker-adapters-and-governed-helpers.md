@@ -209,6 +209,7 @@ class FakeWorkerAdapter(WorkerAdapter):        # scripted results for other modu
 | Maven | `MAVEN_OPTS=-Dmaven.repo.local=<folder>` | Yes. `help:evaluate` returned the new path. |
 | Go | `GOMODCACHE` and `GOCACHE` | Yes. `go env` returned both. |
 | pip | `PIP_CACHE_DIR` | Yes. `pip cache dir` returned the new path. |
+| uv, uvx | `UV_CACHE_DIR`, `UV_TOOL_DIR`, `UV_PYTHON_INSTALL_DIR`, `UV_TOOL_BIN_DIR` | Yes, on 2026-11-29 with uv 0.13.5 and srt: with all four set, `uvx --from import-linter lint-imports` ran inside the sandbox. With only `UV_CACHE_DIR` it failed writing `~/.local/share/uv/tools`. `uvx` also needs `pypi.org` and `files.pythonhosted.org` under `allowedDomains`; a workflow `cmd` task cannot name hosts yet (issue 249). |
 | Gradle | `GRADLE_USER_HOME` | **No.** Gradle is not installed on this machine. Verify it when the Java profile of [module 17A](17a-language-toolchains.md) is built. |
 | NuGet, ruff | Not set | **No.** Neither tool is installed here. |
 

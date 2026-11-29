@@ -1,0 +1,29 @@
+Sandbox audit, rerun 2026-11-29 under srt 0.0.83 with scripts/sandbox-probe.py. One line per case:
+verdict (OK = result matched what the grant should give; measured = no expectation), pass or FAIL, the case, and the first blocked call.
+Fixtures were small projects in /tmp/audit (go, java, cs, gradle, ts) and a clone of plaktoz/test-adapters.
+
+OK        pass  go      gofmt -l            no grants  
+OK        pass  python  ruff format --check no grants  
+OK        pass  python  ruff check          no grants  
+OK        FAIL  go      test  (dependency)  none  main_test.go:5:2: golang.org/x/text@v0.21.0: Get "https://proxy.golang
+OK        FAIL  go      test  (dependency)  proxy only  main_test.go:5:2: golang.org/x/text@v0.21.0: Get "https://proxy.golang
+OK        pass  go      build               no grants  
+OK        FAIL  java    build (maven)       no host  [ERROR] 	The following artifacts could not be resolved: org.apache.mav
+OK        FAIL  python  check               no grants  cause: Failed to fetch: https://pypi.org/simple/import-linter/
+OK        pass  go      test  (dependency)  proxy+trustd  
+OK        pass  java    build (maven)       central+proxy file  
+OK        pass  java    test  (maven)       central+proxy file  
+OK        FAIL  csharp  test                nuget+trustd (no local_binding)  
+OK        pass  csharp  test                nuget+trustd+local_binding  
+OK        pass  csharp  build               nuget+trustd  
+measured  FAIL  gradle  test  (spotless declared) 4 hosts+local_binding  
+OK        FAIL  csharp  build               no grants  
+OK        pass  ts      npm run build       no grants  
+OK        pass  ts      prettier --check   (deps committed) no grants  
+OK        FAIL  gradle  test  (spotless declared) 5 hosts, no local_binding  > java.net.SocketException: Operation not permitted
+OK        FAIL  gradle  format+checks+assemble    5 hosts, no local_binding  > java.net.SocketException: Operation not permitted
+OK        pass  python  check (uvx, build)  pypi+trustd  
+OK        pass  gradle  test  (spotless declared) 5 hosts+local_binding  
+OK        pass  gradle  format+checks+assemble    5 hosts+local_binding  
+
+23 cases, 22 as expected, 0 mismatches, 1 measure-only

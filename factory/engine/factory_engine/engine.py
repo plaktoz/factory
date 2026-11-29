@@ -90,7 +90,7 @@ def _spec_to_doc(spec: TaskSpec) -> dict:
                         "timeout_minutes": spec.helpers.timeout_minutes},
             "out": spec.out, "timeout_minutes": spec.timeout_minutes, "retries": spec.retries,
             "max_interruptions": spec.max_interruptions, "network_domains": list(spec.network_domains),
-            "network_mach": list(spec.network_mach)}
+            "network_mach": list(spec.network_mach), "network_local_binding": spec.network_local_binding}
 
 
 def _spec_from_doc(doc: dict) -> TaskSpec:
@@ -100,7 +100,8 @@ def _spec_from_doc(doc: dict) -> TaskSpec:
                     out=doc["out"], timeout_minutes=doc["timeout_minutes"], retries=doc["retries"], model=None,
                     when=None, max_interruptions=doc["max_interruptions"],
                     network_domains=list(doc.get("network_domains") or []),
-                    network_mach=list(doc.get("network_mach") or []))
+                    network_mach=list(doc.get("network_mach") or []),
+                    network_local_binding=bool(doc.get("network_local_binding", False)))
 
 
 class Engine:
@@ -867,7 +868,7 @@ class Engine:
             mcp=[], practices=self._practices(run, stage, spec), artifact_name=spec.out or "artifact.json", bash=[],
             cmd=list(spec.cmd) if spec.cmd else None, run=spec.run, plugin_dir=None,
             question=self._question_of(run_dir, stage, spec), network_domains=list(spec.network_domains),
-            network_mach=list(spec.network_mach))
+            network_mach=list(spec.network_mach), network_local_binding=spec.network_local_binding)
 
     def _practices(self, run: Run, stage: Stage, spec: TaskSpec) -> list[skills.SkillRef]:
         """Module 10: a skill task gets the practice pack of each language the run has changed so far. The languages are

@@ -139,6 +139,8 @@ stages:
     on_fail: {goto: implement, max: 2}
 ```
 
+`scripts/check` must write `$FACTORY_TASK_DIR/check.log` itself. A `cmd` task is done only when it exits 0 and leaves its `out` file there, so a script that only prints and exits 0 still fails the task. For the sandbox grants such a script may need, see module 17A, "Traps for a command that runs a repo's own script".
+
 **Research workflow**
 
 ```yaml
