@@ -3,11 +3,11 @@
   "branch": "uv-cache-env",
   "base": "origin/main",
   "sessions": [],
-  "commits": 5,
+  "commits": 9,
   "lines": {
-    "product": 72,
-    "spec": 32,
-    "process": 96
+    "product": 251,
+    "spec": 33,
+    "process": 100
   },
   "adrs_added": 0,
   "agent_runs": [
@@ -24,7 +24,26 @@
   },
   "prompts": {},
   "owner_decisions": [],
-  "agent_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "uv-folders-in-task-cache-env",
+      "importance": "low",
+      "category": "reversible choice",
+      "commit": "8cb983dc9"
+    },
+    {
+      "id": "workflow-cmd-task-names-its-grants",
+      "importance": "low",
+      "category": "reversible choice",
+      "commit": "8cb983dc9"
+    },
+    {
+      "id": "local-binding-is-a-per-step-grant",
+      "importance": "low",
+      "category": "reversible choice",
+      "commit": "8cb983dc9"
+    }
+  ],
   "friction": {
     "tool_errors": 0,
     "interrupts": 0,
