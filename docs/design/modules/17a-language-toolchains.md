@@ -57,7 +57,7 @@ These are defaults. A repo whose build lacks a tool (such as the Spotless plugin
 
 **The `network` key on a workflow `cmd` task (2026-11-29, issue 249).** A repo's own `cmd` task, such as the `check` task of `verify` that runs `scripts/check`, is not a profile step, so it could not name hosts. A workflow task may now carry `network: {allow: [host, ...], mach: [service, ...]}`, checked by the same loader as a profile step (`toolchains._network`): the same plain-hostname rule, the same one allowed Mach service, `config.invalid` for anything else. A skill task refuses the key, because a worker's Bash runs under Claude's sandbox, which has no network key (module 9). The allowance reaches only that task's srt settings. A task with no key gets none.
 
-**Sandbox traps for a command that runs a repo's own script.** Each was measured on 2026-11-29 with `srt` 0.0.83 and uv 0.13.5, on `scripts/check` of `plaktoz/test-adapters`. The task needs only what its row names. Add a row when a new repo finds a new trap.
+**Traps for a command that runs a repo's own script.** The first four rows are the sandbox. The fifth is not, but it looks the same from outside: the run blocks at `verify` either way. Each was measured on 2026-11-29 with `srt` 0.0.83 and uv 0.13.5, on `scripts/check` of `plaktoz/test-adapters`. The task needs only what its row names. Add a row when a new repo finds a new trap.
 
 | Symptom in `worker.log` | Cause | Minimal fix | Where it lives |
 | --- | --- | --- | --- |
@@ -65,6 +65,7 @@ These are defaults. A repo whose build lacks a tool (such as the Spotless plugin
 | `Failed to fetch https://pypi.org/simple/...` and `tunnel error` | srt blocks hosts that are not allowed | `network.allow: [pypi.org, files.pythonhosted.org]` | the task's `network` key |
 | `SSLCertVerificationError('OSStatus -26276')` from pip | the macOS trust store is read through `trustd`, which srt blocks | `network.mach: [com.apple.trustd.agent]` | the task's `network` key |
 | `mktemp: mkdtemp failed on /var/folders/... Operation not permitted` | bare `mktemp -d` ignores `$TMPDIR` under srt, and the sandbox writes only to the worktree, the task folder and `/tmp/claude` | `mktemp -d "${TMPDIR:-/tmp}/name.XXXXXX"` | the repo's script |
+| The script's own log ends with `all checks passed`, but the attempt ends `failed` and the run blocks with "verify needs a person" | Not a sandbox trap. A `cmd` task counts as done only when it exits 0 **and** leaves its `out` file in `$FACTORY_TASK_DIR` (`engine.py` `_record_result`); `check.log` was never written | The script writes its output to `$FACTORY_TASK_DIR/<out>` | the repo's script |
 
 Measured result: with the four uv variables, the two hosts, the `trustd` grant and the templated `mktemp`, `scripts/check` (import boundaries, ruff, mypy, 175 tests, wheel build) exits 0 under srt. Without the `trustd` grant (the cache variables and the two hosts set), the same script gets through lint, type check and tests and fails at the build's pip step on TLS. Without the two hosts, it fails at the first `uvx` call. A grant not on this list stays refused.
 
