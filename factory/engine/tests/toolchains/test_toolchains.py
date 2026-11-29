@@ -68,7 +68,11 @@ def test_the_java_profile_names_the_spec_commands(tmp_path):
     w = fixture(tmp_path, {"pom.xml": "<project/>"})
     tc = toolchains.detect(w, CFG)[0]
     assert tc.commands["format"] == ["mvn", "-q", "spotless:apply"]
-    assert tc.commands["build"] == ["mvn", "-q", "-DskipTests", "package"]
+    # The build step is a small runner, like the test step: under srt it writes Maven's proxy settings file into the
+    # task folder (2026-11-29), so it runs `mvn -q ... -DskipTests package` through python3.
+    argv = tc.commands["build"]
+    assert argv[:2] == ["python3", "-c"]
+    assert "FACTORY_TASK_DIR" in argv[2] and "'-DskipTests', 'package'" in argv[2] and "HTTPS_PROXY" in argv[2]
 
 
 def test_a_repo_profile_replaces_the_shipped_one(tmp_path):
@@ -110,7 +114,7 @@ def test_run_step_writes_its_log_and_refuses_an_unknown_step(tmp_path, path_with
     stub(path_with, "mvn", "echo hello-from-mvn")
     w = fixture(tmp_path, {"pom.xml": "<project/>"})
     log = tmp_path / "out" / "mvn.log"
-    toolchains.run_step(toolchains.detect(w, CFG)[0], "build", w, log=log)  # build is a bare mvn; test now needs a task folder
+    toolchains.run_step(toolchains.detect(w, CFG)[0], "format", w, log=log)  # format is a bare mvn; build and test need a task folder
     assert "hello-from-mvn" in log.read_text()
     with pytest.raises(FactoryError, match="unknown step"):
         toolchains.run_step(toolchains.detect(w, CFG)[0], "deploy", w, log=log)
