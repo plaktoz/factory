@@ -1,0 +1,35 @@
+{
+  "task": "uv-cache-env",
+  "branch": "uv-cache-env",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 5,
+  "lines": {
+    "product": 72,
+    "spec": 32,
+    "process": 96
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "uv-cache-env"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {}
+}
