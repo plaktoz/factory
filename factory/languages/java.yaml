@@ -171,7 +171,21 @@ variants:
     # them the step still fails under srt at Gradle's lock service (`SocketException: Operation not permitted`), which
     # needs srt's allowLocalBinding, a sandbox-wide grant no profile key can name. The step is not srt-verified until
     # the owner decides that (module 17A, Gradle row).
+    # Measured 2026-11-29 (srt 0.0.83, Gradle 9.9.2): with these hosts and local_binding the step passes (BUILD SUCCESSFUL);
+    # with the hosts alone it fails at Gradle's file-lock service, `SocketException: Operation not permitted`. local_binding
+    # lets this one task use any local port (srt has no narrower form on macOS); owner decision, issue 255.
+    # The format, lint and build steps need the same hosts and the same grant, plus plugins.gradle.org, which serves the
+    # spotless and checkstyle plugins (2026-11-29, JDK 21, Spotless 6.25.0, checkstyle 10.18.2): without it Gradle cannot
+    # resolve `com.diffplug.spotless`; without local_binding each fails `SocketException: Operation not permitted`.
     network:
-      test: [services.gradle.org, github.com, release-assets.githubusercontent.com, repo.maven.apache.org]
+      test:
+        allow: [services.gradle.org, github.com, release-assets.githubusercontent.com, repo.maven.apache.org]
+        local_binding: true
+      format: &gradle_build_net
+        allow: [services.gradle.org, github.com, release-assets.githubusercontent.com, repo.maven.apache.org, plugins.gradle.org]
+        local_binding: true
+      format_check: *gradle_build_net
+      lint: *gradle_build_net
+      build: *gradle_build_net
     build:        [gradlew, assemble]
     tools: [gradlew]

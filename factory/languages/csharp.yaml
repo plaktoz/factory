@@ -68,7 +68,7 @@ variants:
     # `Access to ~/.nuget/packages/... is denied`; with them but no host or no grant, the restore fails. All three are
     # needed. The build runs no test host, so it needs no allowLocalBinding.
     network:
-      test: {allow: [api.nuget.org], mach: [com.apple.trustd.agent]}
+      test: {allow: [api.nuget.org], mach: [com.apple.trustd.agent], local_binding: true}
       build: {allow: [api.nuget.org], mach: [com.apple.trustd.agent]}
     build:
       - python3

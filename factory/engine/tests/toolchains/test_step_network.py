@@ -197,10 +197,18 @@ def test_no_shipped_profile_allows_a_host_or_a_grant_for_any_step_but_the_listed
     assert allowed == {
         ("java", "maven", "test"): ["repo.maven.apache.org"],
         ("java", "maven", "build"): ["repo.maven.apache.org"],
-        ("java", "gradle", "test"): ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
-                                     "repo.maven.apache.org"],
+        ("java", "gradle", "test"): {"allow": ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
+                                               "repo.maven.apache.org"], "local_binding": True},
+        ("java", "gradle", "format"): {"allow": ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
+                                                 "repo.maven.apache.org", "plugins.gradle.org"], "local_binding": True},
+        ("java", "gradle", "format_check"): {"allow": ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
+                                                       "repo.maven.apache.org", "plugins.gradle.org"], "local_binding": True},
+        ("java", "gradle", "lint"): {"allow": ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
+                                               "repo.maven.apache.org", "plugins.gradle.org"], "local_binding": True},
+        ("java", "gradle", "build"): {"allow": ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
+                                                "repo.maven.apache.org", "plugins.gradle.org"], "local_binding": True},
         ("go", "go", "test"): {"allow": ["proxy.golang.org"], "mach": ["com.apple.trustd.agent"]},
-        ("csharp", "dotnet", "test"): {"allow": ["api.nuget.org"], "mach": ["com.apple.trustd.agent"]},
+        ("csharp", "dotnet", "test"): {"allow": ["api.nuget.org"], "mach": ["com.apple.trustd.agent"], "local_binding": True},
         ("csharp", "dotnet", "build"): {"allow": ["api.nuget.org"], "mach": ["com.apple.trustd.agent"]},
     }
 
@@ -598,3 +606,48 @@ def test_the_shipped_go_test_step_under_srt_downloads_a_module_with_its_grant_an
     result = adapter.wait(handle, 600)
     assert result.exit == "ok", log.read_text()[-2000:]
     assert (task_dir / "test.junit.xml").is_file()
+
+
+# ---- a per-step local-binding grant (issue 255, owner-approved 2026-11-29: Gradle and C# test steps only) ----
+
+def test_a_step_that_names_local_binding_gets_it_in_its_settings_and_no_other_step_does(tmp_path):
+    w = fixture(tmp_path, {"build.gradle": "", "src/A.java": "class A{}\n"})
+    tc = toolchains.detect(w, CFG)[0]
+    # Every Gradle step needs it (measured 2026-11-29); a Maven step, which has no lock service, does not.
+    assert all(tc.network[step].local_binding is True for step in ("test", "format", "format_check", "lint", "build"))
+    m = fixture(tmp_path / "m", {"pom.xml": "<project/>", "src/A.java": "class A{}\n"})
+    mvn = toolchains.detect(m, CFG)[0]
+    assert all(not n.local_binding for n in mvn.network.values())
+
+
+def test_a_task_with_local_binding_writes_the_key_and_a_task_without_it_does_not(tmp_path):
+    from factory_engine.adapters.worker import sandbox
+    on = sandbox.srt_settings(tmp_path, tmp_path, domains=["services.gradle.org"], local_binding=True)
+    off = sandbox.srt_settings(tmp_path, tmp_path, domains=["services.gradle.org"])
+    assert on["network"]["allowLocalBinding"] is True
+    assert "allowLocalBinding" not in off["network"]
+
+
+def test_a_shipped_profile_only_grants_local_binding_to_the_gradle_steps_and_the_csharp_test_step():
+    import yaml
+    granted = set()
+    for p in sorted(KIT.glob("*.yaml")):
+        for vname, v in (yaml.safe_load(p.read_text()).get("variants") or {}).items():
+            for step, spec in (v.get("network") or {}).items():
+                if isinstance(spec, dict) and spec.get("local_binding") is True:
+                    granted.add((p.stem, vname, step))
+    # Gradle's file-lock service needs it for every step; C#'s needs it only for `test`, where vstest binds a listener.
+    # The C# build passes without it (measured 2026-11-29).
+    assert granted == {("java", "gradle", s) for s in ("test", "format", "format_check", "lint", "build")} | {("csharp", "dotnet", "test")}
+
+
+def test_local_binding_on_a_skill_task_is_refused(tmp_path):
+    text = ("name: t\ntype: t\nsink: pull_request\nstages:\n  - id: fix\n    tasks:\n"
+            "      - {id: change, skill: implement, scope: ['**'], network: {local_binding: true}}\n")
+    from factory_engine.errors import FactoryError
+    from factory_engine.workflow import load_workflow
+    repo = tmp_path / "repo"; (repo / ".factory" / "config" / "workflows").mkdir(parents=True)
+    (repo / ".factory" / "config" / "workflows" / "t.yaml").write_text(text)
+    with pytest.raises(FactoryError) as e:
+        load_workflow(repo, CFG, "t")
+    assert e.value.code == "config.invalid"

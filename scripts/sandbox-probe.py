@@ -44,6 +44,7 @@ def main() -> int:
     ap.add_argument("--allow", action="append", default=[], help="a host the task may reach (repeatable)")
     ap.add_argument("--mach", action="append", default=[], help="a Mach service the task may look up (repeatable)")
     ap.add_argument("--timeout", type=int, default=240)
+    ap.add_argument("--local-binding", action="store_true", help="let the command use local ports (srt allowLocalBinding)")
     ap.add_argument("--show", type=int, default=0, help="print the last N lines of the command's output")
     ap.add_argument("--out", help="the file the task must leave in its task folder, as the engine requires")
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
@@ -58,11 +59,11 @@ def main() -> int:
     subprocess.run(["git", "clone", "-q", str(a.repo.resolve()), str(work)], check=True)
     settings = root / "srt-settings.json"
     import json
-    settings.write_text(json.dumps(sandbox.srt_settings(work, task, domains=a.allow, mach=a.mach)))
+    settings.write_text(json.dumps(sandbox.srt_settings(work, task, domains=a.allow, mach=a.mach, local_binding=a.local_binding)))
     env = {k: os.environ[k] for k in BASE_ENV if k in os.environ}
     env.update(cache_env(task))
     env.update({"TMPDIR": str(task / "tmp"), "FACTORY_TASK_DIR": str(task), "FACTORY_WORKTREE": str(work)})
-    print(f"allow={a.allow or '[]'} mach={a.mach or '[]'} cmd={' '.join(cmd)}", flush=True)
+    print(f"allow={a.allow or '[]'} mach={a.mach or '[]'} local_binding={a.local_binding} cmd={' '.join(cmd)}", flush=True)
     try:
         r = subprocess.run(sandbox.srt_command(srt, settings, cmd), cwd=work, env=env, capture_output=True, text=True,
                            timeout=a.timeout)
