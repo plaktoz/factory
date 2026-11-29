@@ -67,6 +67,21 @@ These are defaults. A repo whose build lacks a tool (such as the Spotless plugin
 | `mktemp: mkdtemp failed on /var/folders/... Operation not permitted` | bare `mktemp -d` ignores `$TMPDIR` under srt, and the sandbox writes only to the worktree, the task folder and `/tmp/claude` | `mktemp -d "${TMPDIR:-/tmp}/name.XXXXXX"` | the repo's script |
 | The script's own log ends with `all checks passed`, but the attempt ends `failed` and the run blocks with "verify needs a person" | Not a sandbox trap. A `cmd` task counts as done only when it exits 0 **and** leaves its `out` file in `$FACTORY_TASK_DIR` (`engine.py` `_record_result`); `check.log` was never written | The script writes its output to `$FACTORY_TASK_DIR/<out>` | the repo's script |
 
+**Sandbox audit of the shipped profile steps (2026-11-29, `srt` 0.0.83, `scripts/sandbox-probe.py`).** Each step was run under srt with the factory's own settings, on a small project with real dependencies where the step needs them. "Passes" means exit 0 with nothing blocked. The grants below are the least that passed.
+
+| Profile | Step | Needs under srt | Result |
+| --- | --- | --- | --- |
+| python | `format_check`, `lint` (ruff) | nothing | Pass with no grants |
+| python | `build` and `check` in `test-adapters` | `pypi.org`, `files.pythonhosted.org`, `trustd` (the `check` task, see above) | Pass |
+| go | `build`, `format_check` (gofmt) | nothing | Pass with no grants |
+| go | `test` with a real dependency | `proxy.golang.org` **and** `com.apple.trustd.agent` | Pass. The proxy alone fails with `x509: OSStatus -26276`. The step's shipped grants are the ones measured. |
+| java | `test`, the shipped step | `repo.maven.apache.org` (its proxy settings file carries srt's credentials) | Pass |
+| java | `build` (`mvn package`) | `repo.maven.apache.org`, with the same proxy settings file as the test step | Pass once the settings file carries srt's proxy username and password. **The profile's `build` step declares no `network` key**, so under the factory it fails. Gap, issue 251: the profile's `build` needs `network: {build: [repo.maven.apache.org]}`, and its command needs the proxy settings file the `test` step writes. |
+| csharp | `build` (`dotnet build`) | `api.nuget.org`, `trustd`, **and** NuGet's folders under the task folder (`NUGET_PACKAGES`, `NUGET_HTTP_CACHE_PATH`) | Pass. Without the folders the build writes to `~/.nuget` and fails with `Operation not permitted`. Without `trustd` it fails with `OSStatus`. The profile's `test` step sets the folders (`csharp.yaml`); its `build` step does not, and it has no `trustd` grant for the build. Gap, issue 251. |
+| typescript | `format_check`, `lint` (prettier, eslint) | nothing, once dependencies are installed | Pass. On a clean checkout `npx --no-install` tries the registry and fails with 403, but that is the install step's need (`registry.npmjs.org`), not the check's. |
+| typescript | `build` (`npm run build`) | nothing | Pass with no grants |
+| gradle | `test`, `format_check`, `lint` | not probed | Gradle is installed, but a Gradle project needs its own dependency set. Not run. |
+
 Measured result: with the four uv variables, the two hosts, the `trustd` grant and the templated `mktemp`, `scripts/check` (import boundaries, ruff, mypy, 175 tests, wheel build) exits 0 under srt. Without the `trustd` grant (the cache variables and the two hosts set), the same script gets through lint, type check and tests and fails at the build's pip step on TLS. Without the two hosts, it fails at the first `uvx` call. A grant not on this list stays refused.
 
 **Where lint and format run (decided: engine steps, plus repo hooks at join and push)**

@@ -27,12 +27,14 @@ from factory_engine.adapters.worker.runtime import cache_env  # noqa: E402
 
 TRAPS = [
     (r"Operation not permitted", "a write outside the worktree and the task folder: redirect that tool's cache or temp folder"),
-    (r"tunnel error|Could not resolve host|Failed to fetch|Connect|ENOTFOUND|connection refused",
+    (r"tunnel error|Could not resolve host|Failed to fetch|Connect|ENOTFOUND|connection refused|not on the allow list|Could not transfer artifact",
      "a host the sandbox blocks: add it with --allow (module 17A)"),
     (r"OSStatus -26276|SSLCertVerificationError|x509: |certificate verify failed",
      "the macOS trust store (trustd): add --mach com.apple.trustd.agent"),
     (r"mkdtemp failed|mktemp:", "bare mktemp ignores TMPDIR under srt: give it an explicit template under $TMPDIR"),
 ]
+# Harmless: JLine cannot lock its native library in a temp folder, and Maven runs without it.
+IGNORED = re.compile(r"jlinenative")
 BASE_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE")
 
 
@@ -42,6 +44,7 @@ def main() -> int:
     ap.add_argument("--allow", action="append", default=[], help="a host the task may reach (repeatable)")
     ap.add_argument("--mach", action="append", default=[], help="a Mach service the task may look up (repeatable)")
     ap.add_argument("--timeout", type=int, default=240)
+    ap.add_argument("--show", type=int, default=0, help="print the last N lines of the command's output")
     ap.add_argument("--out", help="the file the task must leave in its task folder, as the engine requires")
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
     a = ap.parse_args()
@@ -72,8 +75,12 @@ def main() -> int:
         print(f"out={a.out} {'written' if landed else 'MISSING: the engine marks this task failed'}")
         if not landed:
             code = code or 3
+    if a.show:
+        print("\n".join("  | " + ln[:200] for ln in out.splitlines()[-a.show:]))
     seen = set()
     for line in out.splitlines():
+        if IGNORED.search(line):
+            continue
         for pattern, fix in TRAPS:
             if re.search(pattern, line) and fix not in seen:
                 seen.add(fix)
