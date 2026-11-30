@@ -43,6 +43,7 @@ class GitHubTracker:
     def __init__(self, repo_slug: str | None = None, runner: Runner = run_gh):
         self.repo = repo_slug
         self.run = runner
+        self._resolved: str | None = None
 
     def _base(self) -> list[str]:
         return ["-R", self.repo] if self.repo else []
@@ -63,8 +64,16 @@ class GitHubTracker:
                   "issue view")
         return self._source(json.loads(out))
 
+    def _slug(self) -> str:
+        """The `owner/name` the ref carries. A tracker built with no slug asks gh once, from the repo folder gh runs in,
+        so a ref never reads `unknown/unknown#N`."""
+        if self._resolved is None:
+            self._resolved = self.repo or _ok(self.run(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]),
+                                              "repo view").strip()
+        return self._resolved
+
     def _source(self, i: dict) -> Source:
-        slug = self.repo or "unknown/unknown"
+        slug = self._slug()
         return Source(type="github", ref=f"{slug}#{i['number']}", title=i["title"], body=i.get("body") or "",
                       labels=[l["name"] for l in i.get("labels", [])], author=(i.get("author") or {}).get("login"), files=[])
 

@@ -330,7 +330,7 @@ The schema does not yet take `blocking`, `add_task`, `add_gate` or `replace_skil
 - `factory plugins enable` lists every command, script and function the plugin will run, then records a hash of the plugin folder in `$FACTORY_HOME/plugin-hashes.json`, keyed by repo key. The hash is never stored in the repo, so a commit cannot approve its own plugin change.
 - If any plugin file changes later, the plugin is switched off until enabled again, so reviewed code is the code that runs. The hash is checked when a run's snapshot is made (module 3), not while a run goes. A run already in flight keeps its snapshot and finishes with the reviewed code. A run whose snapshot is made after a change finds the hash changed, so the plugin is off for that run.
 - **When a plugin cannot be trusted or sandboxed, the plugin stops; nothing runs unreviewed or unsandboxed** (owner decision, 2026-11-24). (a) `srt` is missing for a plugin task: the task fails fast with `sandbox.srt_missing` and runs nothing, as a worker does (module 9). (b) `plugin-hashes.json` cannot be read, or the plugin's hash does not match it: the plugin is off for the run, and the run's summary says why. (c) `requires.skills` names a skill that is not in `skills.lock`: the run refuses to start, and the error names the skill. These rules are phase 1b, with plugins; the phase 1a engine has no plugin loader yet.
-- A plugin's commands, scripts, Python functions, checks and hooks run under `srt` with the same read and write rules as a worker (module 9). A plugin check is a Python function, so it is covered by the same rule. The factory home and the credential folders cannot be read, and writes reach only the worktree and the task folder. Network is denied, because no workflow or plugin key lists a domain yet. `srt` is a boundary the factory does not own, so enable only plugins you have read.
+- A plugin's commands, scripts, Python functions, checks and hooks run under `srt` with the same read and write rules as a worker (module 9). A plugin check is a Python function, so it is covered by the same rule. The factory home and the credential folders cannot be read, and writes reach only the worktree and the task folder. Network is denied unless the task names hosts: a workflow `cmd` task may carry `network: {allow, mach, local_binding}` and a profile step its own `network` key (module 17A), and only that one task's srt settings get them. A plugin task has no such key, so it has no network. `srt` is a boundary the factory does not own, so enable only plugins you have read.
 
 **Module contract: 5 Workflows and plugins**
 
@@ -338,14 +338,15 @@ The schema does not yet take `blocking`, `add_task`, `add_gate` or `replace_skil
   - 3: `load_config`, `validate`
   - 8: `known_checks`
   - 10: `resolve_skill`, used to fail fast on unknown names
-  - 17A: `language_tasks`, which builds one test task for each detected language the run changed. It is not used yet: no shipped workflow names the languages source, so `tasks_from: languages` needs its own wiring in phase 1b. Its signature is in 17A, which takes the worktree, the config, the step and the changed paths, not an artifact file.
+  - 17A: `language_tasks`, which builds one test task for each detected language the run changed. The engine calls it for `tasks_from: languages` (`engine.py` `_freeze_languages`, which writes `languages.json` once per run), and the shipped `feature.yaml` uses that source. Its signature is in 17A, which takes the worktree, the config, the step and the changed paths, not an artifact file.
 - **Writes:** nothing at run time; `plugins enable` records the reviewed hash in `$FACTORY_HOME/plugin-hashes.json`.
 - **CLI it backs:** `plugins enable`, `plugins disable`.
 
 ```python
 # workflow.py
-def load_workflow(repo: Path, cfg: Config, name: str) -> Workflow
-    """Lookup .factory/config/workflows, then factory/workflows; apply plugins; validate."""
+def load_workflow(repo: Path, cfg: Config, name: str, *, apply_plugins: bool = True) -> Workflow
+    """Lookup .factory/config/workflows, then factory/workflows; apply plugins; validate. `plugins enable` passes
+    `apply_plugins=False` to read the workflow as the file has it, before it merges the plugin's insert."""
 def validate_workflow(wf: Workflow, cfg: Config) -> list[Problem]
     """duplicate stage and task ids, needs on unknown or cyclic stages and tasks, a task that does not set exactly one of skill,
     cmd or run (a run task is a plugin task, phase 1b; the phase 1a code checks skill and cmd only), unknown check names, unknown goto targets, a quorum larger than the stage's tasks, overlapping parallel
@@ -377,7 +378,7 @@ class Stage:    id: str; needs: list[str]; tasks: list[TaskSpec]; tasks_from: st
 @dataclass
 class TaskSpec: id: str; skill: str | None; cmd: list[str] | None; run: RunSpec | None; scope: list[str]; deny: list[str]
                 needs: list[str]; helpers: HelperPolicy; out: str | None; timeout_minutes: int
-                retries: int; model: str | None; when: dict | None; max_interruptions: int; network_domains: list[str]; network_mach: list[str]   # max_interruptions: 3 when the file omits it; network_domains: hosts this task may reach under srt (17A), [] when none; network_mach: macOS Mach services this task's srt settings grant (17A, only com.apple.trustd.agent), [] when none
+                retries: int; model: str | None; when: dict | None; max_interruptions: int; network_domains: list[str]; network_mach: list[str]; network_local_binding: bool   # max_interruptions: 3 when the file omits it; network_domains: hosts this task may reach under srt (17A), [] when none; network_mach: macOS Mach services this task's srt settings grant (17A, only com.apple.trustd.agent), [] when none; network_local_binding: whether this task may use local ports under srt (17A, issue 255, Gradle and the C# test step), false when its profile step does not name it. A workflow `cmd` task sets all three through its `network` key, `{allow: [hosts], mach: [service], local_binding: true}`, checked as 17A says ("The `network` key on a workflow `cmd` task"); a skill task that carries the key is refused with `config.invalid`
 ```
 
 - **Fields.** `GateSpec`, `RunSpec`, `OnFail` and `HelperPolicy` are defined in [section 18](../shared/18-shared-contracts.md). `Policy` and `Defaults` are not in section 18, so their fields are these, as in `types.py`:
