@@ -34,6 +34,31 @@ def test_the_prompt_names_the_artifact_file_and_the_schema(worktree, task_dir):
     assert "stage-report" in text
 
 
+def test_the_prompt_lists_the_required_keys_and_a_claims_example_for_a_stage_report(worktree, task_dir):
+    """A live run (2026-11-29) wrote its own keys, because the prompt named the schema and gave the worker nothing to
+    write from. The prompt now says which keys are required, what a claim holds, and shows one filled artifact."""
+    import re
+
+    text = build_prompt(ctx_for(worktree, task_dir, output_schema="stage-report"))
+    output = text.split("## Output", 1)[1]
+    assert "Required keys: schema_version, stage, summary" in output
+    assert "claims" in output and "claim, file, line" in output
+    example = json.loads(re.search(r"Example[^\n]*\n(\{.*\})", output, re.S).group(1))
+    assert example["claims"][0].keys() == {"claim", "file", "line"}
+
+
+def test_every_schema_example_in_a_prompt_passes_its_own_schema():
+    from factory_engine.prompt import SCHEMA_EXAMPLES
+    from factory_engine.validate import validate
+
+    for name, doc in SCHEMA_EXAMPLES.items():
+        validate(doc, name, file=f"the {name} example")
+
+
+def test_a_task_with_no_schema_says_so(worktree, task_dir):
+    assert "It has no fixed schema." in build_prompt(ctx_for(worktree, task_dir, output_schema=None))
+
+
 def test_the_prompt_gives_the_real_task_folder_path_not_only_the_variable(worktree, task_dir):
     """A worker with no Bash cannot expand $FACTORY_TASK_DIR, so the prompt must carry the path itself.
 
