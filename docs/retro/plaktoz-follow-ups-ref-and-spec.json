@@ -1,0 +1,48 @@
+{
+  "task": "follow-ups-ref-and-spec",
+  "branch": "plaktoz/follow-ups-ref-and-spec",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 1,
+  "lines": {
+    "product": 25,
+    "spec": 6,
+    "process": 8
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "follow-ups-ref-and-spec"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "tracker-asks-gh-for-its-slug",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "d4667bb43"
+    },
+    {
+      "id": "spec-follows-code-for-load-workflow-and-local-binding",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "d4667bb43"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {}
+}
