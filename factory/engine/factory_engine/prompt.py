@@ -84,7 +84,7 @@ def output_shape(schema: str) -> str:
                    (f" (required: {', '.join(inner.get('required', []))})" if inner.get("required") else "")
         lines.append(f"- {key}{' (required)' if key in required else ''}: {kind}")
     if schema in SCHEMA_EXAMPLES:
-        lines.append("Example (use your own values; the gate checks that each claim's file and line exist):\n"
+        lines.append("Example (use your own values; a claim's file and line must exist in the worktree):\n"
                      + json.dumps(SCHEMA_EXAMPLES[schema], indent=2))
     return "\n".join(lines)
 

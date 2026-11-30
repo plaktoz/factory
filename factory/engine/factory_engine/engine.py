@@ -1151,6 +1151,8 @@ class Engine:
         """The stage's gates run once for each task, each with that task's own scope, deny paths, base and artifact
         (the checks read them). Returns the first failure with the task it gated, or None when every gate passed."""
         for spec in specs:
+            if self._was_skipped(run_dir, spec.id):
+                continue  # a skipped task wrote no artifact on purpose, so no gate applies to it
             ts = state.read_task(run_dir, spec.id)
             artifact = run_dir / "tasks" / spec.id / "work" / (spec.out or "artifact.json")
             denied = [*spec.deny, *wf.policy.deny_paths, *notes.delivered_deny(run_dir, spec.id)]

@@ -98,3 +98,26 @@ def test_a_skill_task_is_told_its_gates_schema_and_its_task_worktree_has_the_ski
     ctx = next(c for c in worker.started if c.task_id == "cause")
     assert ctx.output_schema == "stage-report"
     assert (ctx.worktree / ".claude" / "skills" / "factory-root-cause" / "SKILL.md").is_file()
+
+
+def test_a_skipped_task_in_a_schema_gated_stage_is_not_gated_and_does_not_crash_the_run(new_run, engine, repo):
+    """A task skipped by `when` wrote no artifact on purpose. Gating it gave gate.no_artifact, and the retry path then
+    built a feedback record with loop 0, which the feedback schema refuses (found in review, 2026-11-30)."""
+    run_dir = new_run()
+    work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
+    script = {"rules": [ok(work("rules", "triage.json"))], "cause": [ok(work("cause", "cause.json"))]}
+    writes = {"rules": {"triage.json": TRIAGE_JSON}, "cause": {"cause.json": GOOD}}
+    eng, worker = engine(script, writes)
+    wf_dir = repo / ".factory" / "config" / "workflows"
+    wf_dir.mkdir(parents=True, exist_ok=True)
+    (wf_dir / "chore.yaml").write_text(WORKFLOW.replace("RETRIES", "2").replace(
+        "tasks: [{id: cause, skill: root-cause, out: cause.json}]",
+        "tasks: [{id: cause, skill: root-cause, out: cause.json},\n"
+        "            {id: extra, skill: root-cause, out: extra.json, when: {artifact: triage.json, confidence_below: 0.5}}]"))
+
+    result = eng.run(["bump-q1w2e"])
+
+    assert [c.task_id for c in worker.started] == ["rules", "cause"]   # `extra` was skipped: confidence is 1.0
+    assert result.runs["bump-q1w2e"] != "blocked"
+    assert not _events(run_dir, "gate_failed")
+    assert next(s for s in state.read_run(run_dir).stages if s.id == "root-cause").status == "done"
