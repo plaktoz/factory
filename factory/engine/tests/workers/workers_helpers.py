@@ -22,14 +22,15 @@ _DEFAULT = object()
 
 def ctx_for(worktree: Path, task_dir: Path, *, task_id: str = "backend", attempt: int = 1,
             model: str | None = None, helpers: HelperPolicy | None = None, mcp=None, bash=None,
-            artifact_name: str = "stage.json", skill=_DEFAULT) -> TaskContext:
+            artifact_name: str = "stage.json", skill=_DEFAULT,
+            output_schema: str | None = "stage-report") -> TaskContext:
     """A task context for an LLM stage by default. Pass skill=None for a deterministic task."""
     if skill is _DEFAULT:
         skill = SkillRef("fix", "own", worktree.parent / "skill", {})
     return TaskContext(run_id="run-1", task_id=task_id, stage="fix", attempt=attempt, skill=skill, request=request(),
                        worktree=worktree, task_dir=task_dir, scope=["src/**"], deny=["secrets/**"],
                        helpers=helpers or HelperPolicy("off", 0, [], None), feedback=[], notes=[], progress=None,
-                       output_schema="stage-report", model=model, mcp=list(mcp or []), practices=[],
+                       output_schema=output_schema, model=model, mcp=list(mcp or []), practices=[],
                        artifact_name=artifact_name, bash=list(bash or []))
 
 
