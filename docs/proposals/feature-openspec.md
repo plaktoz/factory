@@ -4,6 +4,17 @@
 
 **Why a file first:** the design takes several sessions. A fresh session continues from this file alone (vision P4).
 
+## How to read this file
+
+A session that starts on `main` needs only this file and the repo. Read in this order.
+
+1. **Repo files this file leans on.** `AGENTS.md` (stop triggers and working rules), `docs/vision.md` (principles P1 to P4), `docs/design/shared/18-shared-contracts.md` (shared contracts), and `docs/design/modules/05-workflows-and-plugins.md` (the workflow format). Every `factory/` and `docs/` path cited below is a path in this repo on `main`.
+2. **Section 10A** lists everything still open, with the files and the commands that settle each item.
+3. **Section 3** is the table of settled answers. Q is a question the owner answered, E is an engine change, and G is a router gap. Section 11 is what the ADR must carry.
+4. **Labels.** Sections are numbered (4B.4) or lettered when the Markdown has no number (a plain `###` heading under 5G is 5G.a, 5G.b and so on, in file order). A figure is `D` for a diagram, `T` for a table and `C` for a file sample, then the section, then its position: `T4B.4-1` is the first table in 4B.4. A row of a decision table has its own id, such as `Q16`.
+5. **What is evidence and what is not.** A claim with a file and a line, a command or a date was checked on that date. A claim marked "not tested" or "I expect" was not. OpenSpec results are from a run of the CLI, and the version is named each time.
+6. **The review page** that earlier sessions used is not part of this repo. Read this file directly.
+
 ## Session log
 
 - **2026-11-30, round 1.** Q1 to Q4 answered (section 3). Open questions moved to section 10.
@@ -12,13 +23,13 @@
 - **2026-11-30, round 4.** Q16 = A (the engine orchestrates from the approved plan). Q17 accepted. The owner's answer to Q18 then required a test gate for each track (section 5B). The owner named Super Board (https://erictechpro.github.io/super-board/) as the model, and wants the factory to do more than development (section 14).
 - **2026-11-30, round 5.** Q19 = B (a request with no runbook is one-shot). Q24 accepted. Q25 accepted, with the deck and document fit in section 5C. Q26 accepted.
 - **Round 6** is in section 10. Q28 asks how to resolve a conflict between Q16 and Q19. Q29 orders the ADRs.
-- **2026-12-01, comparison.** This repo was compared with the zazencodes v1 and v2 factories. Q30 to Q32 came from it.
+- **2026-12-01, comparison.** This repo was compared with two other public factory designs (zazencodes v1 and v2, named here as the owner's label for them). Q30 to Q32 came from it. Nothing else in this file depends on that comparison, and its notes were not kept.
 - **2026-12-01, round 7.** Q30 and Q31 accepted. Q32 was investigated (section 5D). The owner asked whether a feature should split by language and how to make a runbook composable. Section 5E holds the assessment. Round 8 questions were asked in section 10.
 - **2026-12-01, round 8.** Q28 to Q36 accepted at the recommendation. The owner then asked how an ADR works with OpenSpec. Section 5F answers it, and round 9 in section 10 holds the new questions.
 - **2026-12-01, round 9.** Q39 to Q42 accepted at the recommendation. The owner asked how ADRs, `docs/design/` and OpenSpec relate and how to manage all three. Section 5G answers it.
 - **2026-12-01, round 10.** Q11 to Q43 accepted in one answer. Where a question had no written recommendation, the answer below is mine, and the owner accepted it with the rest. Section 11 is now the build list for the ADR.
 - **2026-12-01, round 11.** The owner asked for two edits. Section 4 is now two parts, split at "Merged to main" (4A finalizes the spec, 4B is the implementation). Section 11 gets a task that pins OpenSpec to 2.2.0 and re-runs the nine tests. Q46 (the migration ADR) has no answer, and this file does not record it as settled.
-- **2026-12-02, round 12.** Part 4B got the feature workflow file, the answers to five questions, a doubt agent and the error paths. The owner asked for one flow on the OpenSpec model, and that draft was reverted: section 5G keeps the Decisions row and the accepted-ADR path. The owner chose option B (the router) for 4B.4. The reverted draft and the OpenSpec sample are kept in `.scratch/`.
+- **2026-12-02, round 12.** Part 4B got the feature workflow file, the answers to five questions, a doubt agent and the error paths. The owner asked for one flow on the OpenSpec model, and that draft was reverted: section 5G keeps the Decisions row and the accepted-ADR path. The owner chose option B (the router) for 4B.4. The reverted draft is not kept. The OpenSpec sample is section 5G, under "Sample: one capability in the customized format".
 - **2026-12-02, round 13.** The owner asked how one `feature.yaml` serves a full-stack app and a backend-only app, and what happens when no task is configured. Section 4B.8 answers both. It found that languages are detected only at the repo root, and that a change with only `REMOVED` requirements gives an empty plan that passes every gate.
 - **2026-12-02, round 14.** On the router gaps (T4B.4-1), the owner accepted G2, G6 and G8, and changed G5 to a schema change. The owner asked about G1, G3, G4 and G7. Section 4B.4.a answers them. The recommendations for G1, G4 and G7 changed, and G3's value is now `owning-tracks`.
 - **2026-12-02, round 15.** The owner agreed to teach OpenSpec's shipped skills the factory's format through config, not through the factory's own copies (row `T5G.g-1.r1`). It is Q47 in section 3. It depends on test 10, which is new in the pin task in section 11.
@@ -45,7 +56,7 @@ A feature run starts from an OpenSpec change that the owner wrote and approved. 
 | Q5 | Scope of the engine change | Feature only, first | `bug-fix`, `chore` and `_triage` keep their behavior. Other workflows change later, each by its own decision. |
 | Q6 | Approval stops | One stop, on `tasks.md` at the end of `plan` | The spec gets its own approval through its PR. The owner also approves the tracks and their order at this stop (section 5A). |
 | Q7 | Validator | The OpenSpec CLI | A pinned Node dependency (section 7). A new dependency is a stop trigger, so the ADR names it. |
-| Q8 | Where the change id comes from | A `change: <id>` line in the request, stored in a new `Request` field | A shared-contract change (section 18), so the ADR names it. A `factory` subcommand reads the id and runs `openspec validate <id> --strict`. |
+| Q8 | Where the change id comes from | A `change: <id>` line in the request, stored in a new `Request` field | A shared-contract change ([shared contracts](../design/shared/18-shared-contracts.md)), so the ADR names it. A `factory` subcommand reads the id and runs `openspec validate <id> --strict`. |
 | Q9 | Where the OpenSpec version is pinned | One line in `factory/` config, checked by `factory doctor` | The owner installs `openspec`. The factory never installs it. |
 | Q10 | A repo with no `openspec/` folder | The run blocks at `spec` and names `openspec init` as the fix | Chore and bug-fix runs never check for the folder. |
 | Q16 | Who the orchestrator is | A: the engine, from the approved plan | The `plan` worker proposes tracks in `tasks.md`. The owner approves them, and the engine builds one task per track. No model decides after the approval (vision P2). |
@@ -78,9 +89,12 @@ A feature run starts from an OpenSpec change that the owner wrote and approved. 
 | Q37 | Ports for two command gates | No engine change. The integration test runs only after the join (Q18). A repo whose track gate needs a port names it in its runbook override. | Section 5D: no worker competes for a port. |
 | Q38 | The missing TypeScript practice pack | Flagged, not built here. A React track works without it, with no practice pack. | A product item for the owner to schedule. |
 | Q43 | When to revisit Q41 | After the first live feature run on a target repo, from `scripts/task-record.py report` | |
+| Q46 | Move this repo's own specs to OpenSpec | **Not answered.** Open item 5 in section 10A. | An earlier session drafted a migration with the live view and steering spec as a trial and a pin of 1.6.0. That draft was a page in a gitignored folder and is not kept. Q41 stands until the owner answers. |
 | Q47 | How the owner's OpenSpec skills learn the factory's format | Config: the `rules` block in `openspec/config.yaml`. The factory writes no copies of OpenSpec's shipped skills. | Accepted on 2026-12-02 (row `T5G.g-1.r1`). A copy would drift with each OpenSpec release. A config rule costs one line. The check script still enforces the format. Depends on test 10 in section 11 passing on 2.2.0. |
 | Q48 | Where OpenSpec's shipped skills live | Committed in `.claude/skills/` and `.claude/commands/opsx/`, the paths `openspec init --tools claude` writes (checked on 1.6.0). Each person does not install them. | Accepted on 2026-12-02 (row `T5G.g-1.r2`). The repo already commits `.claude/skills/`, so the OpenSpec skills sit beside them. Re-run the install on each OpenSpec pin change and commit the diff. |
+| Q32 | Ports for parallel tracks | Investigated, section 5D. The engine grants no port range, so the answer is Q37. | Raised in the 2026-12-01 comparison. Answered in the same round as Q37. |
 | E1 | Gates at an approval stage | Change the engine | An approval stage joins its tasks and runs its gates before it stops (section 6). |
+| E14 to E17 | Engine work for the router | E14 the router in `rework.py`, E15 the task-level reset, E16 the `route` field on an edge, E17 the `findings` list in `feedback.schema.json` | Each is a stop trigger. Section 4B.4 defines them, and none is built. |
 | G2 | How the router resets one track | A task-level reset in `rework.py` | Changes module 6. Gap table in 4B.4. |
 | G5 | Where a routed problem's file and message go | Change the schema: an optional `findings` list in `feedback.schema.json` | E17. Gap table in 4B.4. |
 | G6 | How the router counts loops | Per track, under the key `implement:<track>`, with the max from the edge | Gap table in 4B.4. |
@@ -367,7 +381,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | G1 | A test failure has no file. `parse_junit` keeps only the test name and drops the JUnit `classname` (`gates.py:43-58`). | Two steps. First, the tracks whose own diff changed a file in the failed test's language are the candidates, and if there is only one, it owns the failure. If there are more, the language profile turns the `classname` into a test file, and the track whose scope holds that file owns it. The runbook names no test paths. | A wrong map sends a test failure to the wrong track. | Open. The recommendation changed on 2026-12-02 (4B.4.a). The earlier answer had each runbook name its test paths, which put Java knowledge into a runbook. |
 | G2 | The engine resets whole stages (`rework.py:241-255`). It cannot reset one track. | A task-level reset in `rework.py`. The join and the stage gates then run again. | It changes module 6 (lifecycle). A stop trigger. | Accepted, 2026-12-02. |
-| G3 | The workflow file has no way to turn the router on. | A field on the edge: `on_fail: {goto: implement, max: 1, route: owning-tracks}`. An edge with no `route` works as today. | A new field in `workflow.schema.json` is a shared contract (section 18). A stop trigger. | Open. The value changed from `owner` to `owning-tracks`, because "owner" means the person in this file (4B.4.a). |
+| G3 | The workflow file has no way to turn the router on. | A field on the edge: `on_fail: {goto: implement, max: 1, route: owning-tracks}`. An edge with no `route` works as today. | A new field in `workflow.schema.json` is a shared contract ([shared contracts](../design/shared/18-shared-contracts.md)). A stop trigger. | Open. The value changed from `owner` to `owning-tracks`, because "owner" means the person in this file (4B.4.a). |
 | G4 | Two kinds of problem that no track can fix: a problem in a spec file, and a problem in a file that no track's scope covers. | Both kinds block the run for the owner, with the file named. Neither is routed to `implement`. | Otherwise the router sends a problem no worker can fix, and the run loops until the limit. | Open. The recommendation changed on 2026-12-02 (4B.4.a). The earlier answer sent an unowned file to every track, but `scope-diff` stops every track from editing it. |
 | G5 | The feedback record has no field for a finding's file or message, and `feedback.schema.json` allows no extra fields (`additionalProperties: false`). | Add an optional `findings` list to `feedback.schema.json`, with one item per problem: `file`, `line`, `rule`, `severity` and `message`. `check_findings` puts its findings in `details`, as `lint-clean` already does (`toolchains.py:278`), and `feedback_doc` copies them. The router reads the list, and the prompt shows it. | The router needs each problem's file in a form it can read without parsing text. | Accepted, 2026-12-02, as a schema change. The field design is mine. The field is optional, so old records stay valid and `schema_version` stays 1. |
 | G6 | The loop limit is per edge today. The router needs it per track. | The key is `implement:<track>`, and the max comes from the edge. | The limit decides when a run is blocked. | Accepted, 2026-12-02. |
@@ -427,7 +441,7 @@ I renamed the value from `owner` to `owning-tracks`. In this file, "owner" means
 | 2 | Spec file | The doubt agent finds that a scenario's WHEN cannot be set up in any test, and it cites the scenario. | `review` |
 | 3 | No owner | `security` finds a hard-coded secret in `config/settings.py`. No track changed that file, and no track's scope covers it. | `security` |
 | 4 | No owner | A finding in a root file that no scope lists, such as `Dockerfile`, `docker-compose.yml` or `README.md`. | `review`, `security` |
-| 5 | No owner | A finding in a file that the policy denies to every track, such as `.github/workflows/ci.yml` (`policy.deny_paths`). | `review`, `security` |
+| 5 | No owner | A finding in a file that the policy denies to every track, such as `.github/workflows/<any file>` (`policy.deny_paths` holds `.github/**`). | `review`, `security` |
 | 6 | No owner | A failed test that neither G1 step can place, such as an end-to-end test in `tests/e2e/` that no scope covers. | `verify` |
 
 One case is not G4. A track that edits a spec file breaks its own `deny` list. `scope-diff` names that track, because it runs once for each task, and the track gets the problem: undo the edit.
@@ -523,13 +537,13 @@ Assumptions I made. Each can be changed.
 Open points for the author:
 
 - **Gaps G1, G3, G4 and G7 (4B.4).** Each needs an answer before the router is built. G3 is a stop trigger. G2, G5, G6 and G8 were answered on 2026-12-02.
-- **The one-shot path is not in the file.** Q19 and Q28 say a request with no runbooks skips `plan`. A stage has no condition field, so the file above is the planned path only. A second workflow file chosen at intake, or a new stage field, would add the one-shot path. Not decided here.
+- **The one-shot path is not in the file.** Q19 and Q28 say a request with no runbooks skips `plan`. A stage has no condition field, so the file above is the planned path only. Decided in section 10A, item 11: a second workflow file, chosen at intake.
 - **The security check at load time** (4B.3) is not in the build list.
-- **Severity for security.** `no-blocking-findings` lets a low finding pass. The author decides whether that is enough.
+- **Severity for security.** Decided in section 10A, item 8: a low finding passes.
 - **E1 is a precondition.** `plan` has both `approval: human` and a gate, and today the approval path skips gates (`engine.py:600-607`).
 - **The prompt line for the change folder** (4B.1) is new engine work.
-- **Where the doubt agent sits** (4B.7). I put it in `review`. Placing a second one in `plan`, before the owner's approval, would doubt the plan instead of the code.
-- **The review loop limit is 1 per track.** With three reviewers on one edge, one round of fixes may be too few. The author decides whether to raise it to 2.
+- **Where the doubt agent sits** (4B.7). In `review` only. Decided in section 10A, item 10.
+- **The review loop limit is 1 per track.** Decided in section 10A, item 9: it stays at 1.
 
 Check made on 2026-12-02: I ran the workflow file through the engine's schema check, parser and semantic checks, with the one new check name added in memory. It reported no problems. I did not run the skill-name check, and `tasks_from: tracks` does not exist, so nothing expanded it. I did not run the runbook, profile or pack examples through any tool. The Spring Boot and Go examples show shape only.
 
@@ -646,7 +660,7 @@ Recommendation, for E8:
 
 ## 5. File formats
 
-### The change folder (OpenSpec's layout, per the research)
+### The change folder (OpenSpec's layout)
 
 ```text
 openspec/changes/add-csv-export/
@@ -1141,7 +1155,7 @@ Yes, but fewer than it first seems. Most of the format can be taught through con
 | Layer | Teaches or enforces | Who uses it | New work |
 | --- | --- | --- | --- |
 | `openspec/config.yaml` `rules:` | Teaches the format: the `**Test:**` line, the `## Contract` section, the five decision fields | OpenSpec's shipped skills, when the owner writes a change | One file, shown above |
-| A check script, for example `scripts/docs-check/openspec_conventions.py` | Enforces the format: every scenario has a `**Test:**` line, every `### Decision:` has its five fields, every `Replaces` names a decision that exists, and the contract signatures match the code | CI in this repo, and the `spec` stage in a target repo | New. Replaces `criteria.py`, `records.py` checks 5 and 10, and moves `spec-contracts/` to `openspec/specs/`. |
+| A check script, for example a new `scripts/docs-check/openspec_conventions.py` (not built, the name is a proposal) | Enforces the format: every scenario has a `**Test:**` line, every `### Decision:` has its five fields, every `Replaces` names a decision that exists, and the contract signatures match the code | CI in this repo, and the `spec` stage in a target repo | New. Replaces `criteria.py`, `records.py` checks 5 and 10, and moves `spec-contracts/` to `openspec/specs/`. |
 | The factory's `plan` skill | Writes `tasks.md` with the `(scenario: <name>)` suffix and one section per track (Q11, Q20) | The `plan` stage (section 4B) | New, already in the build list |
 | The factory's `review-spec` skill | Checks the code against the deltas, the `**Test:**` links and the decisions in `design.md` | The `review` stage | A change, already in the build list (Q27, Q40) |
 | The factory's `doubt` skill | Checks that each `**Test:**` test can fail and checks the scenario's THEN | The `review` stage (4B.7) | New, already in 4B |
@@ -1166,7 +1180,7 @@ This is the part that changes processing logic. Each change touches a shared con
 | --- | --- | --- | --- |
 | E1 | **Decided.** An approval stage joins its tasks into the run branch, runs its gates, and only then stops for the owner | So `tasks.md` is checked before the owner sees it, and it is on the run branch when `implement` starts. Today the approval path calls neither the join nor the gates (`engine.py:600-607`). | `_run_stage` and `_human_stop` in `engine.py`, module 6 (lifecycle) and module 11. See "E1 in detail." |
 | E2 | The approval page shows the change's files | Without it, the owner approves blind. The page renders from disk with no LLM, so P2 holds. | Module 11 (decision packet), `page.py`, `decisions.py`. |
-| E3 | The request names the change and its runbooks | The engine needs to know which folder to read (Q8) and which tracks to build (Q28). | Two new request fields, `change` and `runbooks`. Shared contract, section 18, and `request.schema.json`. |
+| E3 | The request names the change and its runbooks | The engine needs to know which folder to read (Q8) and which tracks to build (Q28). | Two new request fields, `change` and `runbooks`. Shared contract ([section 18](../design/shared/18-shared-contracts.md)), and `request.schema.json`. |
 | E4 | The change exists in the base branch before the run starts | The run worktree is created from the base when triage ends (`engine.py:504`). A change that is not in the base cannot be read. | Process and intake check. Recommended: the spec is its own PR, merged first. This matches `AGENTS.md`, which requires a spec approved before code. |
 | E5 | `implement` cannot change the specs or the checks that judge it (Q30) | `scope-diff` checks changed files against scope and deny, and deny wins (`gitops.py:362`). Specs, `proposal.md`, `design.md`, `tasks.md` (the engine ticks it, Q23), `docs/adr/**`, the repo's check script and its test config go in deny. The gate runs the base branch's copy of those files. | `feature.yaml` task or policy. A task already has a `deny` field (`workflow.schema.json`, `$defs.task`), so the deny list needs no schema change. The base-branch copy needs new gate code. |
 | E6 | A command task runs `openspec archive` | See section 4B. | `feature.yaml`, plus a command task allowed to write `openspec/specs/`. |
@@ -1193,7 +1207,7 @@ This is the part that changes processing logic. Each change touches a shared con
 What the choice needs:
 - **Node 22.20 or later.** `srt`, the sandbox runner, needs 22.12 or later (`sandbox.py`). The floor rises by one minor step.
 - **`openspec` on the sandbox `PATH`.** A command task gets a minimal environment (`PATH`, `HOME` and locale, plus `FACTORY_*`) and no network. `npx openspec` cannot download it, so the owner installs it beforehand. `factory doctor` (`kit.py:191`) checks for it and names the fix.
-- **A pinned version.** The latest is 2.2.0 (2026-11-24). The docs disagree on command names (`/openspec-*` in the README, `/opsx:*` in `docs/opsx.md`). Check the pin against the real CLI first, and try the `validate --json` output and the `RENAMED` syntax by hand. Q9 decides where the pin lives.
+- **A pinned version.** The latest is 2.2.0 (2026-11-24). The docs disagree on command names (`/openspec-*` in the README, `/opsx:*` in the repo's `docs/opsx.md`, which this repo does not hold). Check the pin against the real CLI first, and try the `validate --json` output and the `RENAMED` syntax by hand. Q9 decides where the pin lives.
 - **A kit change.** `factory/` is copied into other repos (`AGENTS.md`, Layout). A repo with no `openspec/` folder cannot run a feature. Q10 decides what happens then.
 
 ## 8. What happens at merge
@@ -1215,11 +1229,37 @@ What the choice needs:
 
 ## 10. Open questions
 
-None on the frontier. Rounds 1 to 9 are answered (section 3). Section 11 lists the questions that remain. They are detailed design and can be asked as one round, or settled while the ADR is written.
+Section 10A lists what is open. Every earlier round is answered (section 3).
+
+### 10A. Open items, and what settles each
+
+Five items need the owner. They are on the decision page the owner answers in one sitting. A session that starts on `main` has no access to that page, so each item is written here in full. When the owner answers one, a session folds it into section 3 as a new row and deletes the item here.
+
+| # | Item | Why it needs the owner | Options | Recommended | Fact it rests on |
+| --- | --- | --- | --- | --- | --- |
+| 1 | The OpenSpec version to pin, and where its skills live | A new dependency. Q48 (commit the skills in `.claude/skills/`) fails on 2.2.0. | A pin 2.2.0 and commit `.agents/skills/` and a copy in `.claude/skills/`. B pin 1.6.0 and move later. C pin 2.2.0 and write no skills in the repo, with the owner installing them. | B | Test results on both versions, section 11. |
+| 2 | Router gaps G1, G3, G4 and G7 | G3 adds a field to the workflow schema, a shared contract. | Accept the four recommendations in T4B.4-1, change some, or drop the router (option A of 4B.4: every track gets every problem) | Accept | Section 4B.4.a. |
+| 3 | Repos whose manifests sit in subfolders | A fix changes module 17A. | A add a `root` field to a language profile. B detect one folder down. C document the root-manifest workaround only. | A | Section 4B.8, T4B.8-1. |
+| 4 | An empty plan, and `REMOVED` requirements | It extends Q11 and adds an error code. | A refuse a plan with no track and give each `REMOVED` requirement a task. B refuse the empty plan only. C change nothing. | A | Section 4B.8, T4B.8-2. A `REMOVED`-only change validates on 1.6.0 and 2.2.0. |
+| 5 | Q46, the migration of this repo's own specs to OpenSpec | It reopens Q41. | A adopt OpenSpec here now. B keep Q41 and revisit after the first live feature run (Q43). C adopt it for new modules only. | B | `docs/process.md` rule: build product before process until item 12 of `docs/tasks.md`. |
+
+Items that are not on the page, and why.
+
+| # | Item | Outcome | Evidence |
+| --- | --- | --- | --- |
+| 6 | Run the pin tests on 2.2.0 | Done on 2026-12-02. Ten tests, same results as 1.6.0, one difference in `init`. | Section 11, T11.a-1 |
+| 7 | The `review.md` bug (a review task never gets its pack's `review.md`) | A task, not a choice. The engine passes the stage id `review`, and the list holds skill names. Passing the skill name gives `review.md` (run on 2026-12-02: stage `review` gives `SKILL.md`, stage `review-spec` gives `review.md`). Fix in `skills.py:172` and `engine.py:888`, with a test. | 4B.7 |
+| 8 | Severity for the `security` stage | Decided at the recommendation, and logged in `docs/decisions.md`: `no-blocking-findings` stays, so a low finding passes and is listed in the pull request. A stricter bar needs its own check name and is a later change. | 4B.3 |
+| 9 | Review loop limit | Decided at the recommendation: stays 1 per track. The shipped `feature.yaml` uses 1 for `review` and 2 for `implement` and `verify`. Raise it after a live run shows a second round is needed. | `factory/workflows/feature.yaml` |
+| 10 | Does the doubt agent also run in `plan`? | Decided at the recommendation: no, `review` only. A second doubt agent in `plan` doubts the plan and not the code. Revisit after a live run. | 4B.7 |
+| 11 | The one-shot path (a request that names no runbook) | Decided at the recommendation: a second workflow file `feature-oneshot.yaml`, chosen at intake when `runbooks:` is absent. A stage field would change the schema. | Q19, Q28, 4B.6 |
+| 12 | The security check at load time | A task in the build list: refuse a `feature` workflow with no `review-security` task before `archive`. | 4B.3 |
+| 13 | Runbook field names | Decided when E9 is built. The sketches in 4B.5 and 4B.8 are the starting point. | 4B.6 |
+| 14 | What a rejected plan's branch does | A task: check what `_abort` leaves (it writes only `run.status` and an event, `engine.py:183-191`), then decide in E1. | 6 |
 
 ## 11. Build list for the ADR
 
-Every question is answered, so nothing is open. This section lists what the ADR must carry, grouped by module. Each row is a stop trigger under `AGENTS.md`, and each changes a module file in the same commit as its code.
+This section lists what the ADR must carry, grouped by module. Each row is a stop trigger under `AGENTS.md`, and each changes a module file in the same commit as its code.
 
 | Module | Change | Source |
 | --- | --- | --- |
@@ -1242,24 +1282,28 @@ Decisions with no engine work: Q3, Q5, Q6, Q10, Q14, Q15, Q16, Q18, Q19, Q24 to 
 
 **Fallback.** Keep 1.6.0 as the fallback until the ten tests pass on 2.2.0. If any test changes result on 2.2.0, the pin stays on 1.6.0 until the owner decides.
 
-**Status.** Nothing is verified on 2.2.0. Tests 1 to 9 come from a run of 1.6.0 on 2026-12-01, in a scratch folder that no longer exists. Test 10 comes from the 5G sample, run on 1.6.0 on 2026-12-02. Do not read any 2.2.0 result as passing until the re-run is done.
+**Status.** The ten tests were run on both versions on 2026-12-02, one script, the same files, in a scratch folder. The result is in the table below. The 1.6.0 results for tests 1 to 9 first came from a run on 2026-12-01, and the 2026-12-02 run agrees with all of them. The script is not kept in the repo, so a session that re-runs the tests writes it again from the table.
 
-**Re-run.** Run these ten tests again on 2.2.0 and compare each result with the 1.6.0 column. Stop if any result changes.
+**Re-run.** Run the ten tests again whenever the pin changes, and compare each result with the table. Stop if any result changes.
 
-| # | Test | Result on 1.6.0 |
-| --- | --- | --- |
-| 1 | A spec with extra `## Contract`, `## Evidence` and `## Decisions` sections, under `validate --strict` | Passes |
-| 2 | Archive a change into a spec that has those sections | The sections are kept, and the new requirement goes in before `## Contract` |
-| 3 | A `**Test:**` line inside a scenario | Passes |
-| 4 | A `### Notes` heading directly under `## Requirements` | Fails, because any `###` heading there counts as a requirement |
-| 5 | A requirement with no scenario | Fails |
-| 6 | A change with a spec delta and no `tasks.md` | Passes |
-| 7 | A change with tasks and no spec delta | Fails |
-| 8 | `validate --json` | Stable shape: items with `id`, `valid` and `issues`, plus a summary and a version of "1.0" |
-| 9 | `openspec schema` (custom workflows) | Marked experimental |
-| 10 | The `rules` block in `openspec/config.yaml` reaches the output of `openspec instructions`, for the `specs` and `design` artifacts (Q47 depends on it) | Both reach it. A rule that holds a colon followed by a space must be quoted, or OpenSpec drops all the rules of that artifact. |
+| # | Test | Result on 1.6.0 | Result on 2.2.0 |
+| --- | --- | --- | --- |
+| 1 | A spec with extra `## Contract`, `## Evidence` and `## Decisions` sections, under `validate --strict` | Passes | Same |
+| 2 | Archive a change into a spec that has those sections | The sections are kept, and the new requirement goes in before `## Contract` | Same |
+| 3 | A `**Test:**` line inside a scenario | Passes | Same |
+| 4 | A `### Notes` heading directly under `## Requirements` | Fails, because any `###` heading there counts as a requirement | Same |
+| 5 | A requirement with no scenario | Fails | Same |
+| 6 | A change with a spec delta and no `tasks.md` | Passes | Same |
+| 7 | A change with tasks and no spec delta | Fails | Same |
+| 8 | `validate --json` | Stable shape: items with `id`, `valid` and `issues`, plus a summary and a version of "1.0" | Same |
+| 9 | `openspec schema` (custom workflows) | Marked experimental | Same |
+| 10 | The `rules` block in `openspec/config.yaml` reaches the output of `openspec instructions`, for the `specs` and `design` artifacts (Q47 depends on it) | Both reach it. A rule that holds a colon followed by a space must be quoted, or OpenSpec drops all the rules of that artifact. | Same |
 
-Also check on 2.2.0 the two points that section 7 lists as unconfirmed: the command names (`/openspec-*` against `/opsx:*`) and the `RENAMED` syntax.
+**Two things that did differ on 2.2.0** (run on 2026-12-02):
+1. **`openspec init --tools claude` writes elsewhere.** On 1.6.0 it writes six skills to `.claude/skills/` and six commands to `.claude/commands/opsx/`. On 2.2.0 it has a `--scope global|project` option. With no `--scope` it asked nothing in a non-interactive run and, when I ran it from a scratch folder, it installed seven skills into the user's home folder, `~/.agents/skills/`, which every project on the machine can read. With `--scope project` it writes seven skills (a new `openspec` entry skill is the seventh) into the project's `.agents/skills/` and no `.claude/commands/`. No tool id or flag writes `.claude/skills/`. Claude Code reads `.claude/skills/`, not `.agents/skills/`. This breaks Q48 on 2.2.0 (section 10A, item 1). A person who runs `init` on 2.2.0 without `--scope project` changes their whole machine.
+2. **The Node floor.** 2.2.0 needs Node 22.20 or later. 1.6.0 needs Node 20.19 or later. Section 7 already assumed 22.20, because `srt` needs 22.12.
+
+The two points that section 7 listed as unconfirmed are now checked. The `RENAMED` syntax (`- FROM: ...` and `- TO: ...` under `## RENAMED Requirements`) validates on both versions. The command names are `/opsx:*` as files in `.claude/commands/opsx/` on 1.6.0. On 2.2.0 `init` writes the skills and no commands, so a skill name such as `openspec-propose` is what a person types.
 
 **Q46 is not settled.** Q46 is the migration ADR, with a trial on module 12 and a pin of 1.6.0. It has no formal answer, and this file does not record it as one. The 2.2.0 pin with a 1.6.0 fallback differs from the 1.6.0 pin in the Q46 draft. The owner must decide whether Q46 changes to match.
 
