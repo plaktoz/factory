@@ -1,6 +1,6 @@
 # Proposal: feature workflow on OpenSpec
 
-**Status:** draft for discussion. Nothing is accepted, and no code or spec has changed. When the design is agreed, it becomes a `proposed` ADR in `docs/adr/` with `supersedes: [2026-11-24-the-feature-workflow-stage-list]`. This file is then deleted.
+**Status:** the design is agreed, and it is now the `proposed` ADR [`2026-12-03-feature-workflow-on-openspec`](../adr/2026-12-03-feature-workflow-on-openspec.md), with `supersedes: [2026-11-24-the-feature-workflow-stage-list]`. Nothing is accepted until the owner accepts that ADR, and no code or spec has changed. This file stays as the evidence the ADR cites. When the owner accepts the ADR, its folding commit decides whether to delete this file.
 
 **Why a file first:** the design takes several sessions. A fresh session continues from this file alone (vision P4).
 
