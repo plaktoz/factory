@@ -958,6 +958,7 @@ class Engine:
             outcome = AttemptResult("failed", None, None, None, None, [], "crash")
         elif outcome.exit == "ok" and outcome.artifact is not None:
             outcome = self._format_after_worker(run_dir, job, outcome)
+            outcome = self._task_gate_after_worker(run_dir, job, outcome)
         ok = outcome.exit == "ok" and outcome.artifact is not None
         exit_ = "ok" if ok else "interrupted" if (outcome.exit == "killed" or job.restart_for_note) else "failed"
         usage_mod.finish_attempt(run_dir, spec.id, ts.attempt, exit=exit_, input_tokens=outcome.input_tokens,
@@ -973,6 +974,32 @@ class Engine:
             self._after_failed_attempt(run_dir, ts, spec, outcome)
         state.write_task(run_dir, ts, lock=lock)
         result.started.append(spec.id)
+
+    def _task_gate_after_worker(self, run_dir: Path, job: "_Running", outcome: AttemptResult) -> AttemptResult:
+        """E11: the task's own gates run in its worktree once the worker has stopped and its files are formatted, and
+        before the task is marked done. A failed gate fails this attempt, so the task retries from its checkpoint up to
+        `retries` (E12) and the bad change never reaches the join. A task with no gate is not touched."""
+        ts, spec = job.ts, job.spec
+        if not spec.gate or outcome.exit != "ok" or outcome.artifact is None or ts.worktree is None:
+            return outcome
+        # The worker's files must be committed before a gate can read them as the task's diff. The commit is the same
+        # checkpoint the task would make anyway, so the recovery path and the checkpoint count are unchanged.
+        self._checkpoint(ts, spec)
+        run = state.read_run(run_dir)
+        policy_deny = self._load(run.workflow).policy.deny_paths   # the stage gate judges by the same list
+        ctx = GateContext(run=run, stage=ts.stage, task_id=spec.id, worktree=ts.worktree,
+                          task_dir=run_dir / "tasks" / spec.id / "work", artifact=outcome.artifact, task_base=ts.task_base,
+                          scope=list(spec.scope), deny=[*spec.deny, *policy_deny, *notes.delivered_deny(run_dir, spec.id)],
+                          cfg=self.cfg)
+        results = gates.run_gates(spec.gate, ctx)
+        gates.record_gates(run_dir, results)
+        failed = next((g for g in results if not g.passed), None)
+        if failed is None:
+            return outcome
+        state.append_event(run_dir, "task_gate_failed", task_id=spec.id, gate=failed.gate, attempt=ts.attempt,
+                           output_tail=failed.output_tail[-500:])
+        return AttemptResult("failed", None, None, outcome.input_tokens, outcome.output_tokens,
+                             outcome.models_observed, "crash")
 
     def _format_after_worker(self, run_dir: Path, job: "_Running", outcome: AttemptResult) -> AttemptResult:
         """Module 17A, step 1: the worker has stopped, so format the task's changed files before the final commit. A skill

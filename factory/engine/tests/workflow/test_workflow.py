@@ -639,3 +639,22 @@ def test_a_cmd_task_allowance_on_a_skill_task_is_refused(repo):
             "      - {id: change, skill: implement, scope: ['**'], network: {allow: [pypi.org]}}\n")
     err = fails(repo, text)
     assert err.message.endswith("network is for a cmd task, not a skill task")
+
+
+# ---- E11 (a gate on a task): a task may carry its own gate, run when the task ends and before the join ------------
+
+def test_a_task_may_carry_a_gate_list_in_the_same_shape_as_a_stage_gate(repo):
+    """E11, docs/proposals/feature-openspec.md section 5B. The gate list is optional, and a task with none has none."""
+    wf = load_text(repo, wf_text(
+        "  - id: build\n"
+        "    tasks:\n"
+        "      - {id: backend, skill: implement, gate: [{check: scope-diff}, {cmd: [pytest, -q]}]}\n"
+        "      - {id: docs, skill: implement}\n"))
+    backend, docs = wf.stages[0].tasks
+    assert [(g.kind, g.check, g.cmd) for g in backend.gate] == [("check", "scope-diff", None), ("cmd", None, ["pytest", "-q"])]
+    assert docs.gate == []
+
+
+def test_a_task_gate_that_names_nothing_is_refused_at_load(repo):
+    err = fails(repo, wf_text("  - id: build\n    tasks:\n      - {id: backend, skill: implement, gate: [{}]}\n"))
+    assert "gate" in err.message
