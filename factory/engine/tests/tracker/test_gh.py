@@ -47,6 +47,21 @@ def test_list_new_reads_labelled_open_issues_and_builds_sources():
     assert "--state" in call and "open" in call
 
 
+def test_a_tracker_with_no_slug_names_the_repo_gh_resolves_in_the_ref():
+    stub = Stub({("issue", "list"): (0, ISSUES, ""), ("repo", "view"): (0, "acme/report\n", "")})
+    out = GitHubTracker(None, stub).list_new(None)
+    assert [s.ref for s in out] == ["acme/report#42", "acme/report#7"]
+    GitHubTracker(None, stub).list_new(None)
+    assert [c[:2] for c in stub.calls].count(["repo", "view"]) == 2   # one per tracker: a tracker asks once, not once per issue
+
+
+def test_a_tracker_with_no_slug_fails_loudly_when_gh_cannot_name_the_repo():
+    stub = Stub({("issue", "list"): (0, ISSUES, ""), ("repo", "view"): (1, "", "no git remotes found")})
+    with pytest.raises(FactoryError) as e:
+        GitHubTracker(None, stub).list_new(None)
+    assert e.value.code == "git.command_failed"
+
+
 def _issues(count):
     return json.dumps([{"number": n, "title": f"issue {n}", "body": "", "labels": [], "author": None,
                         "updatedAt": "2026-11-01T00:00:00Z"} for n in range(1, count + 1)])
