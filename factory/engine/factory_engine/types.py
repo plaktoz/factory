@@ -49,6 +49,10 @@ class Request:
     type_source: str | None
     priority: str | None
     acceptance: list[str]
+    # E3: the OpenSpec change this request builds (a folder name under openspec/changes/) and the runbooks it names. A
+    # request that names no runbook is one-shot. Defaulted, so every request written before these fields still reads.
+    change: str | None = None
+    runbooks: list[str] = field(default_factory=list)
 
 
 @dataclass

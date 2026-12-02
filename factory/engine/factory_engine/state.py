@@ -185,8 +185,9 @@ def _run_from_doc(doc: dict) -> Run:
         request_id=doc["request"]["request_id"], source=Source(**doc["request"]["source"]),
         body_sha=doc["request"]["body_sha"], repo=doc["request"]["repo"], title=doc["request"]["title"],
         type=doc["request"]["type"], type_source=doc["request"]["type_source"], priority=doc["request"]["priority"],
-        acceptance=doc["request"]["acceptance"])
-    stages = [StageState(**s) for s in doc["stages"]]
+        acceptance=doc["request"]["acceptance"], change=doc["request"].get("change"),
+        runbooks=list(doc["request"].get("runbooks") or []))
+    stages =[StageState(**s) for s in doc["stages"]]
     attention = _attention_from_doc(doc["attention"]) if doc.get("attention") else None
     pr = PrRef(**doc["pr"]) if doc.get("pr") else None
     signals = Signals(**doc["signals"]) if doc.get("signals") else None

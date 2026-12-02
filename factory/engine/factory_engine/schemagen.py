@@ -31,6 +31,11 @@ FILE_TYPES: dict[str, type] = {
 OPTIONAL_FIELDS: dict[str, set[str]] = {
     "task": {"worker_pgid"},
 }
+# dataclass name -> fields that may be absent wherever that dataclass appears, nested ones included. Request sits inside
+# run.json, so a run written before E3 has no `change` or `runbooks` there. The dataclass defaults fill them in.
+OPTIONAL_BY_CLASS: dict[str, set[str]] = {
+    "Request": {"change", "runbooks"},
+}
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "schemas"
 
 
@@ -75,7 +80,7 @@ def _type_schema(tp: Any, defs: dict[str, Any]) -> dict[str, Any]:
 def _object_schema(cls: type, defs: dict[str, Any], optional: set[str] = frozenset()) -> dict[str, Any]:
     hints = typing.get_type_hints(cls)
     props = {f.name: _type_schema(hints[f.name], defs) for f in dataclasses.fields(cls)}
-    required = [n for n in props if n not in optional]
+    required = [n for n in props if n not in optional and n not in OPTIONAL_BY_CLASS.get(cls.__name__, set())]
     return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
 
 
