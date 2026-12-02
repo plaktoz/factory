@@ -1,0 +1,120 @@
+{
+  "task": "chore-checkcodefailure",
+  "branch": "plaktoz/chore-checkcodefailure",
+  "base": "origin/main",
+  "sessions": [
+    "1d3464ec-0c3a-4825-9725-f11e081efbc1",
+    "55ca0923-b1d3-46c8-b8ba-f271d4114092",
+    "a1b47e61-880f-463e-a026-5b1f7a76a53f",
+    "e60ccda8-8516-434c-ac9f-69829d4ff6ab"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 1320
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "chore-checkcodefailure"
+  ],
+  "time": {
+    "wall_s": 174164.3,
+    "buckets": {
+      "agent_think": 3598.8,
+      "think_reply": 7672.0,
+      "investigate": 1159.5,
+      "records_checks": 355.8,
+      "build_product": 422.3,
+      "delegate": 29.0,
+      "wait_reply": 11334.1,
+      "write_spec": 317.2,
+      "run_tests": 4.5,
+      "commit_hooks": 16.6,
+      "github": 3.8,
+      "wait_machine": 1086.1,
+      "away": 148164.5
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 644,
+      "output": 889829,
+      "cache_creation": 9146823,
+      "cache_read": 52150928
+    },
+    "subagent": {
+      "input": 76,
+      "output": 57314,
+      "cache_creation": 439203,
+      "cache_read": 1632810
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 8395057,
+        "reread": 34297245
+      },
+      "records_checks": {
+        "new": 1184142,
+        "reread": 6887466
+      },
+      "build_product": {
+        "new": 159703,
+        "reread": 1513151
+      },
+      "delegate": {
+        "new": 10267,
+        "reread": 558912
+      },
+      "think_reply": {
+        "new": 302218,
+        "reread": 6909981
+      },
+      "write_spec": {
+        "new": 429534,
+        "reread": 2382860
+      },
+      "run_tests": {
+        "new": 19989,
+        "reread": 332410
+      },
+      "commit_hooks": {
+        "new": 8191,
+        "reread": 630484
+      },
+      "github": {
+        "new": 24788,
+        "reread": 271229
+      }
+    }
+  },
+  "prompts": {
+    "harness": 8,
+    "handoff": 8,
+    "steer": 6,
+    "instruction": 21,
+    "deliver": 2,
+    "approve": 3
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 2,
+    "interrupts": 0,
+    "secret_scans": 3,
+    "slow": [
+      [
+        181,
+        "cd /Users/tianhonglee/orca/workspaces/factory/chore-checkcod"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 2.1,
+    "PreToolUse": 60.7,
+    "PostToolUse": 49.2,
+    "PostToolBatch": 38.9,
+    "PostToolUseFailure": 0.2,
+    "Stop": 9.0
+  }
+}
