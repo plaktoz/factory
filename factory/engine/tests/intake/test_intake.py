@@ -523,3 +523,56 @@ def test_the_candidates_make_a_valid_triage_packet(repo, cfg):
     from factory_engine.validate import validate
     packet = D.triage_packet(triage_candidates(make_request(), _kit_loads(repo, cfg)))
     validate(packet, "packet")
+
+
+# --- E3 (feature-openspec.md section 6): a request names its change and its runbooks --------------------------------
+
+def _markdown(tmp_path, text):
+    path = tmp_path / "feature.md"
+    path.write_text(text)
+    return Source(type="markdown", ref="feature.md", title="Add CSV export", body="body", labels=[], author=None, files=[path])
+
+
+def test_a_request_names_its_change_and_runbooks_from_its_front_matter(cfg, tmp_path):
+    req = intake.normalize(_markdown(tmp_path, "---\nchange: add-csv-export\nrunbooks: [contract, backend]\n---\nBody.\n"), cfg)
+    assert req.change == "add-csv-export"
+    assert req.runbooks == ["contract", "backend"]
+
+
+def test_a_request_with_no_runbooks_is_one_shot_with_empty_runbooks(cfg, tmp_path):
+    req = intake.normalize(_markdown(tmp_path, "---\ntype: chore\n---\nBody.\n"), cfg)
+    assert req.change is None and req.runbooks == []
+
+
+def test_a_malformed_runbooks_line_is_refused_with_the_reason(cfg, tmp_path):
+    with pytest.raises(FactoryError) as e:
+        intake.normalize(_markdown(tmp_path, "---\nchange: add-csv-export\nrunbooks: backend\n---\nBody.\n"), cfg)
+    assert e.value.code == "intake.invalid" and "runbooks" in e.value.message
+
+
+def test_a_change_id_must_be_a_plain_folder_name(cfg, tmp_path):
+    with pytest.raises(FactoryError) as e:
+        intake.normalize(_markdown(tmp_path, "---\nchange: ../secrets\n---\nBody.\n"), cfg)
+    assert e.value.code == "intake.invalid" and "change" in e.value.message
+
+
+def test_change_and_runbooks_survive_a_run_json_round_trip(repo, cfg, tracker, home, tmp_path):
+    """The request is written into run.json and read back, so a later stage sees what intake read."""
+    path = inbox_file(repo, "csv.md", "---\ntitle: Add CSV export\nchange: add-csv-export\nrunbooks: [contract, backend]\n---\nBody.\n")
+    ref = intake.sync(repo, cfg, tracker).created[0]
+    run = state.read_run(ref.run_dir)
+    assert run.request.change == "add-csv-export"
+    assert run.request.runbooks == ["contract", "backend"]
+
+
+def test_a_run_json_written_before_these_fields_still_reads(repo, cfg, tracker, home):
+    """A run in flight at upgrade has no change or runbooks in run.json. It reads as a one-shot request."""
+    import json
+    inbox_file(repo, "plain.md", "---\ntitle: Plain request\n---\nBody.\n")
+    ref = intake.sync(repo, cfg, tracker).created[0]
+    doc = json.loads((ref.run_dir / "run.json").read_text())
+    doc["request"].pop("change", None)
+    doc["request"].pop("runbooks", None)
+    (ref.run_dir / "run.json").write_text(json.dumps(doc))
+    run = state.read_run(ref.run_dir)
+    assert run.request.change is None and run.request.runbooks == []

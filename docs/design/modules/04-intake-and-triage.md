@@ -22,9 +22,13 @@ Every source is converted into the same `request.json` at pick-up, before the ru
   "type": null,
   "type_source": null,
   "priority": "high",
-  "acceptance": ["Expired token returns 401 with a refresh hint"]
+  "acceptance": ["Expired token returns 401 with a refresh hint"],
+  "change": null,
+  "runbooks": []
 }
 ```
+
+`change` and `runbooks` (E3, `feature-openspec.md` section 6) are read from the front matter the same way. `change` is a plain folder name under `openspec/changes/`, and `runbooks` is a list of runbook names. A request that names no runbook is one-shot. A malformed value is refused with `intake.invalid`.
 
 A markdown request uses front matter for the same fields:
 
@@ -118,6 +122,7 @@ Acceptance criteria:
 - [x] A request with no title gets `factory:invalid` and a comment (GitHub) or `factory_error` (markdown), and no run. (test: factory/engine/tests/intake/test_intake.py::test_github_request_without_title_is_labelled_and_creates_no_run, ::test_markdown_request_without_title_gets_factory_error_and_no_run)
 - [x] The run id is a hyphen slug plus 5 characters and never matches an existing branch or run folder. (test: factory/engine/tests/intake/test_intake.py::test_run_id_format_is_slug_then_five_characters, ::test_run_id_avoids_an_existing_branch, ::test_run_id_never_matches_an_existing_run_folder)
 - [x] A created run has request.json, run.json with its reserved paths, a run folder in the factory home and the `factory:queued` label; its worktree, shims and branch appear only after triage. (test: factory/engine/tests/intake/test_intake.py::test_created_run_has_request_run_json_paths_and_the_queued_label, ::test_worktree_and_branch_are_not_created_until_triage, ::test_no_skill_shims_exist_before_triage_because_no_worktree_does)
+- [x] A request names its OpenSpec change and runbooks in its front matter; a plain name is accepted, a path or a bare string is refused, and a run written before the fields reads as one-shot. (test: factory/engine/tests/intake/test_intake.py::test_a_request_names_its_change_and_runbooks_from_its_front_matter, factory/engine/tests/intake/test_intake.py::test_a_change_id_must_be_a_plain_folder_name, factory/engine/tests/intake/test_intake.py::test_a_run_json_written_before_these_fields_still_reads)
 - [x] `triage_rules` follows the order explicit, label, front matter, keyword, and records `type_source`. (test: factory/engine/tests/intake/test_intake.py::test_explicit_type_wins_over_every_other_rule, ::test_a_type_label_wins_over_front_matter_and_keywords, ::test_front_matter_type_wins_over_keywords, ::test_keyword_rule_records_its_source_and_workflow)
 
 ## Decisions
