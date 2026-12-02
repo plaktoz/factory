@@ -33,6 +33,7 @@ git show "$(git log --diff-filter=D --format=%H -1 -- docs/adr/<id>.md)^:docs/ad
 | `docs/design/shared/18-shared-contracts.md` | shared types and command lists |
 | `docs/design/shared/20-dependencies-and-plan.md` | scope and pilot timing |
 | `docs/design/phase-2.md` | Codex moves to phase 2 |
+| `docs/design/modules/03-kit-and-configuration.md`, `04-intake-and-triage.md`, `05-workflows-and-plugins.md`, `06-engine-core.md`, `08-gates-error-handling-and-rework.md`, `10-skills.md`, `11-human-stops.md`, `13-delivery.md` and `docs/design/shared/18-shared-contracts.md` | the feature workflow on OpenSpec (`2026-12-03-feature-workflow-on-openspec`) |
 | `docs/process.md` | how this repo is built |
 
 Each row keeps the ADR's id, so the table can be searched for an id.
