@@ -35,6 +35,7 @@ A session that starts on `main` needs only this file and the repo. Read in this 
 - **2026-12-02, round 15.** The owner agreed to teach OpenSpec's shipped skills the factory's format through config, not through the factory's own copies (row `T5G.g-1.r1`). It is Q47 in section 3. It depends on test 10, which is new in the pin task in section 11.
 - **2026-12-02, round 16.** The owner committed OpenSpec's shipped skills in `.claude/skills/` (row `T5G.g-1.r2`). It is Q48 in section 3. The install writes the skills and the `opsx` commands there, and the pin change re-runs it.
 - **2026-12-02, round 17.** The owner answered the decision page. D1: pin OpenSpec 2.2.0 and commit `.agents/skills/` with its `.claude/skills/` copy (Q48; `init --scope project` writes the copy itself as links). D2: accept G1, G3, G4 and G7 as written. D4: refuse an empty plan and give each `REMOVED` requirement a task (Q49). D5: migrate every module of this repo now (Q46, section 5H). D3 is not sure, with a question that section 10A item 3 answers, and its ADR is `2026-12-02-detect-languages-in-subfolders`.
+- **2026-12-03, round 18.** The owner chose option 1 on D3: a language profile may name a `root` folder (Q50). It is folded into module 17A as a `Decisions` row and a body rule, the ADR is deleted, and 4B.8 states the decision. The build is a task. Section 10A has no open owner item.
 
 ## 1. Problem
 
@@ -105,6 +106,7 @@ A feature run starts from an OpenSpec change that the owner wrote and approved. 
 | G4 | A problem no track can fix | A problem in a spec file, or in a file no track's scope covers, blocks the run for the owner and names the file. It is never routed. | Owner, 2026-12-02, item 2. Section 4B.4.a. |
 | G7 | A file in two tracks' scopes | The problem goes to the first owner in `needs` order, or the `shared_files` owner. The later owner reruns as a dependent. | Owner, 2026-12-02, item 2. Section 4B.4.a. |
 | Q49 | An empty plan, and requirements a change removes | `tasks_from: tracks` refuses an approved `tasks.md` with no track and blocks the run at `plan` with `plan.no_tracks`. Each `REMOVED` requirement needs a task that names it with `(removes: <requirement>)`, as each scenario does under Q11. | Owner, 2026-12-02, decision page item 4, option `refuse-and-cover`. Extends Q11. Not chosen: refuse the empty plan only, and change nothing. Section 4B.8. |
+| Q50 | Languages in subfolders | A language profile may name a `root` folder. Detection, `files` matching and every step then work inside it. A profile with no `root` works as today. (Owner, 2026-12-03, decision page item 3, option `root-field`, the recommendation.) | A repo with `web/package.json` and `backend/pyproject.toml` found no language, and its run blocked at verify. Not chosen: detect one folder down (it guesses), and a workaround only. It covers one repo with several stacks. Several repos, and submodules, are not covered. Folded into module 17A as a `Decisions` row, with the build still to do. |
 
 ## 4. Proposed flow
 
@@ -526,7 +528,7 @@ description: Go rules that gofmt and golangci-lint cannot check.
 **Maintenance rules.**
 - A change to the stack's rules is a change to a repo file. It never touches `feature.yaml`.
 - Copy a shipped profile before overriding one. A repo profile replaces the whole file, including the long test step, so an override that changes only the lint command must still carry the rest. Override a profile only when a command differs.
-- A monorepo with both stacks needs no extra file when both manifests are at the repo root (4B.8 shows the case that fails). Both profiles detect, `verify` builds `test-java` and `test-go`, and each track gets only the packs that its own scope matches (Q36).
+- A monorepo with both stacks needs no extra file when both manifests are at the repo root. With manifests in subfolders, each profile names a `root` (Q50, 4B.8), once that is built. Both profiles detect, `verify` builds `test-java` and `test-go`, and each track gets only the packs that its own scope matches (Q36).
 - `factory doctor` checks that `mvn` or `go` exists (`tools:` in the profile).
 
 ### 4B.6 Assumptions and open points
@@ -640,11 +642,19 @@ A full-stack repo can also get a backend-only spec. The request still names all 
 | Full stack, `backend/pyproject.toml` and `web/package.json` | none | none | `backend/app/x.py`, `web/src/App.tsx` |
 | Backend only, `pyproject.toml` at the root | python | `test-python` | none |
 
-The second layout is common for a full-stack repo. There the run blocks at `verify` with `gate.no_test_results`. A repo override profile cannot fix this, because `any_file` still looks at the root, and every profile command runs from the root. Today a repo with subfolder manifests needs one of two workarounds:
+The second layout is common for a full-stack repo. There the run blocks at `verify` with `gate.no_test_results`. A repo override profile cannot fix this, because `any_file` still looks at the root, and every profile command runs from the root. Until `root` is built (Q50), a repo with subfolder manifests needs one of two workarounds:
 1. A root `package.json` that uses npm workspaces, and a root `pyproject.toml` that points pytest at `backend/tests`.
 2. Repo override profiles that detect on a root file the repo already has, and whose commands `cd` into the subfolder. A command runs with no shell, so this needs a small script for each profile.
 
-The fix in the engine is a `root` field on a profile, or detection that also looks one folder down. Either one changes module 17A, which makes it a stop trigger, so this proposal does not decide it. The 4B.5 rule "A monorepo with both stacks needs no extra file" holds only when the manifests sit at the root.
+Decided (Q50, owner, 2026-12-03): a language profile may name a `root` folder, such as `root: web`. Detection, `files` matching and every step then work inside that folder, and a profile with no `root` works as today. Module 17A holds the rule, and the build is a task (not built). The key covers one repo with several stacks. A feature that spans several repos is two requests with nothing to join them, and a repo that holds its stacks as git submodules is not supported, because a task's worktree leaves a submodule empty.
+
+The owner asked on 2026-12-02: "what if the repo consists of multiple repos with different languages?" It has three readings, and `root` settles only the first. A request names one `repo`, and each run gets one worktree, so the engine has no multi-repo concept (checked on 2026-12-02: no `repos` or `submodule` handling in `config.py`, `loadcfg.py`, `intake.py`, `engine.py` or `gitops.py`, and `request.schema.json` has one `repo` field).
+
+| # | Reading | What happens | Covered by Q50 |
+| --- | --- | --- | --- |
+| 1 | One repo, several folders, each in its own language | No language is detected when the manifests sit in subfolders (T4B.8-1). | Yes |
+| 2 | Several separate repos that change together | Each repo is its own target, with its own run and pull request, and nothing joins them. The contract has no single home. | No. A run that edits two repos needs its own proposal, started from a real pair of repos. |
+| 3 | A repo that holds other repos as git submodules | A task's worktree leaves a submodule folder empty (tested on 2026-12-02: 0 entries, no `package.json`), so `verify` finds no language. | No. Run the factory inside each repo, or replace the submodule with a folder. | The 4B.5 rule "A monorepo with both stacks needs no extra file" holds only when the manifests sit at the root.
 
 **When no task is configured.** I ran each case against the engine's loader and `expand_tasks_from` on 2026-12-02, and validated the OpenSpec case with OpenSpec 1.6.0.
 
@@ -1335,23 +1345,11 @@ Section 10A lists what is open. Every earlier round is answered (section 3).
 
 ### 10A. Open items, and what settles each
 
-One item needs the owner. The owner answered the other four on 2026-12-02 (Q46, Q48, Q49, and G1, G3, G4 and G7 in section 3). A session that starts on `main` has no access to the decision page, so the open item is written here in full. When the owner answers it, a session folds it into section 3 and deletes it here.
+No item waits on the owner. The owner answered all five items of the decision page on 2026-12-02 and 2026-12-03: Q46, Q48, Q49 and Q50, and the router gaps G1, G3, G4 and G7, all in section 3. A new item that needs the owner goes in a table here, with its options, a recommendation and the fact it rests on, because a session that starts on `main` has no decision page.
 
-| # | Item | Why it needs the owner | Options | Recommended | Fact it rests on |
-| --- | --- | --- | --- | --- | --- |
-| 3 | Repos whose manifests sit in subfolders | A fix changes module 17A. The `proposed` ADR is [`2026-12-02-detect-languages-in-subfolders`](../adr/2026-12-02-detect-languages-in-subfolders.md). The owner asked on 2026-12-02: "what if the repo consists of multiple repos with different languages?" The answer is below the table. | A add a `root` field to a language profile. B detect one folder down. C document the root-manifest workaround only. | A | Section 4B.8, T4B.8-1. |
+Three things are still to do, and none needs a choice. They are the build of what was decided (the router, `root`, the empty-plan check and the migration), the `review.md` bug (item 7 below), and the ten pin tests on each later version.
 
-**The owner's question on item 3:** "what if the repo consists of multiple repos with different languages?" It has two readings, and the engine treats them differently. A request names one `repo`, and each run gets one worktree, so the engine has no multi-repo concept (checked on 2026-12-02: no `repos` or `submodule` handling in `config.py`, `loadcfg.py`, `intake.py`, `engine.py` or `gitops.py`, and `request.schema.json` has one `repo` field).
-
-| # | Reading | What happens today | What fixes it |
-| --- | --- | --- | --- |
-| 1 | **One repo, several folders, each with its own language** (a monorepo: `web/` and `backend/`) | No language is detected when the manifests sit in subfolders. The run blocks at `verify` (T4B.8-1). | Item 3, option A: a `root` folder on each language profile. Two profiles of one language can each name a root. |
-| 2 | **Several repos, each with its own language, that change together** (a `web` repo and a `backend` repo) | Each repo is its own target with its own `.factory/` folder, its own run and its own pull request. A feature that spans both is two requests. Nothing joins them. The contract has no single home: `contract` is a track inside one repo. | Not decided here. Choose where the contract lives (a third repo, or one of the two) and write a `change` in each. A run that edits two repos needs a multi-repo run, which is a new concept (a stop trigger, and larger than item 3). |
-| 3 | **A repo that holds other repos as git submodules** | A task's worktree is a fresh checkout, and a fresh checkout leaves a submodule folder empty (tested on 2026-12-02: `web/` had 0 entries and no `package.json`). So a task never sees the submodule's files, and `verify` finds no language. | Not supported. The factory runs inside each submodule's own repo, as in reading 2, or the submodule is replaced by a monorepo folder (reading 1). |
-
-So item 3 settles reading 1 only. Readings 2 and 3 are not covered by any option on the page. If the owner's repos are reading 2, the useful next step is a separate proposal for a multi-repo run, and it should start from a real pair of repos.
-
-Items that are not on the page, and why.
+Other items, and how each was settled.
 
 | # | Item | Outcome | Evidence |
 | --- | --- | --- | --- |
@@ -1382,6 +1380,7 @@ This section lists what the ADR must carry, grouped by module. Each row is a sto
 | 3 (kit) | A pinned OpenSpec version, 2.2.0, in config. `factory doctor` checks the CLI and its version. The seven skills are committed as `.agents/skills/` and `.claude/skills/` links, from `init --scope project`. `factory doctor` also refuses an `openspec/` folder with no skills, and warns when the installed CLI is not the pin. | Q7, Q9, Q48 |
 | 5 (workflows), 8 (gates), 18 (contracts) | The router: a `route` field on a failure edge, a task-level reset, `classname` kept in the test report and a test-file rule in each language profile, and an optional `findings` list in `feedback.schema.json`. | G1 to G8, E14 to E17 |
 | 5 (workflows), 10 (skills) | `tasks_from: tracks` refuses a plan with no track (`plan.no_tracks`), and the `plan` gate needs a task for each `REMOVED` requirement. | Q49 |
+| 17A (toolchains) | A language profile may name a `root` folder: detection, `files` matching and every step run inside it. A profile with no `root` works as today. The module 17A `Decisions` row and body text already state the rule, so the build adds the key, the tests for the subfolder layout, and the criterion. | Q50 |
 | Runbooks | Three shipped files: `contract`, `backend`, `frontend`. Language-neutral, with safe default scopes. | Q17, Q21, section 5E |
 
 Decisions with no engine work: Q3, Q5, Q6, Q10, Q14, Q15, Q16, Q18, Q19, Q24 to Q26, Q29, Q37 to Q43, Q47, Q48. Q46 has its own ADR (section 5H), and its own build list there. They go into the ADR as rows only.
