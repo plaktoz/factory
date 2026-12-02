@@ -156,6 +156,13 @@
         "when": {
           "type": "object"
         },
+        "gate": {
+          "description": "The task's own gates, run in its worktree when the task ends and before the join. A failure is a failed attempt of this task (E11).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/gate"
+          }
+        },
         "network": {
           "type": "object",
           "additionalProperties": false,

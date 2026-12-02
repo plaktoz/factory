@@ -327,6 +327,8 @@ class TaskSpec:
     network_mach: list[str] = field(default_factory=list)
     # Whether this one task may use local ports under srt (issue 255); false unless its profile step names it.
     network_local_binding: bool = False
+    # The task's own gates (E11), run in its worktree when it ends and before the join. Empty means none.
+    gate: list["GateSpec"] = field(default_factory=list)
 
 
 @dataclass

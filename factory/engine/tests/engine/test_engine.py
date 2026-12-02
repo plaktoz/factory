@@ -687,3 +687,50 @@ def test_an_approval_stage_whose_gate_fails_routes_back_and_does_not_ask_the_own
     assert result.runs["bump-q1w2e"] == "blocked"                       # the gate failed on every loop
     assert not decisions.decision_path(run_dir, "implement", 1).is_file()   # the owner was never asked
     assert run.loops["implement->implement"] == 2
+
+
+# ---- E11 (a gate on a task): the task's own gate runs when the task ends, before the join -----------------------------
+
+def _gate_on_change_task(eng):
+    """Move the `implement` stage's scope-diff gate from the stage onto the `change` task."""
+    wf_dir = eng.repo / ".factory" / "config" / "workflows"
+    wf_dir.mkdir(parents=True, exist_ok=True)
+    text = (eng.repo / "factory" / "workflows" / "chore.yaml").read_text()
+    text = text.replace("out: change.json}\n    gate: [{check: scope-diff}, {check: lint-clean}]\n",
+                        "out: change.json, gate: [{check: scope-diff}]}\n", 1)
+    assert "gate: [{check: scope-diff}]}" in text
+    (wf_dir / "chore.yaml").write_text(text)
+
+
+def test_a_task_whose_own_gate_fails_retries_before_the_join_and_blocks_at_its_retry_limit(new_run, engine, repo):
+    """E11 and E12, feature-openspec.md section 5B. A task gate that fails is a failed attempt of that task: the task
+    runs again from its checkpoint, up to `retries`, and the bad change never reaches the run branch."""
+    from factory_engine import gitops
+    run_dir = new_run()
+    work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
+    script, writes = chore_script(run_dir, change=[ok(work("change", "change.json"))] * 4)
+    eng, worker = engine(script, writes)
+    _gate_on_change_task(eng)
+    _plant_in_task_worktree(worker, "change", ".github/workflows/x.yml", "bad")
+    result = eng.run(["bump-q1w2e"])
+    run = state.read_run(run_dir)
+    ts = state.read_task(run_dir, "change")
+    assert result.runs["bump-q1w2e"] == "blocked"
+    assert ts.status == "failed" and ts.attempt == 3                    # the first attempt and the two retries
+    assert gitops.git(run.worktree, "rev-parse", "HEAD").stdout.strip() == gitops.git(repo, "rev-parse", "main").stdout.strip()
+    assert not (run.worktree / ".github" / "workflows" / "x.yml").exists()   # nothing was joined
+
+
+def test_a_task_gate_retry_leaves_the_stage_and_its_other_tasks_alone(new_run, engine, repo):
+    """E12: a failed task gate retries only that task. The stage's own loop counter does not move, and the other task
+    of the stage keeps its work (feature-openspec.md section 5B)."""
+    run_dir = new_run()
+    work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
+    script, writes = chore_script(run_dir, change=[ok(work("change", "change.json"))] * 4)
+    eng, worker = engine(script, writes)
+    _gate_on_change_task(eng)
+    _plant_in_task_worktree(worker, "change", ".github/workflows/x.yml", "bad")
+    eng.run(["bump-q1w2e"])
+    run = state.read_run(run_dir)
+    assert "implement->implement" not in run.loops        # the stage did not route back: only the task retried
+    assert state.read_task(run_dir, "change").attempt == 3

@@ -388,6 +388,7 @@ def _parse_task(t: dict, defaults: Defaults) -> TaskSpec:
         max_interruptions=t.get("max_interruptions", DEFAULT_MAX_INTERRUPTIONS),
         network_domains=_task_network(t)[0], network_mach=_task_network(t)[1],
         network_local_binding=_task_network(t)[2],
+        gate=[_parse_gate(g) for g in t.get("gate", [])],
     )
 
 
