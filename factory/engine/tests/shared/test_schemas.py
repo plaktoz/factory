@@ -36,7 +36,7 @@ def test_each_schema_is_valid_draft_2020_12(name):
 @pytest.mark.parametrize("name", sorted(schemagen.FILE_TYPES))
 def test_schema_requires_every_dataclass_field_and_the_version(name):
     cls = schemagen.FILE_TYPES[name]
-    optional = schemagen.OPTIONAL_FIELDS.get(name, set())
+    optional = schemagen.OPTIONAL_FIELDS.get(name, set()) | schemagen.OPTIONAL_BY_CLASS.get(cls.__name__, set())
     assert load(name)["required"] == ["schema_version", *[f.name for f in dataclasses.fields(cls) if f.name not in optional]]
 
 
@@ -46,6 +46,17 @@ def test_a_task_file_from_before_worker_pgid_still_loads():
     assert "worker_pgid" not in old
     check("task", old)
     assert T.TaskState(**{k: v for k, v in old.items() if k != "schema_version"}).worker_pgid is None
+
+
+def test_a_request_from_before_change_and_runbooks_still_validates_and_reads():
+    """E3: request.json and the request inside run.json written before the two fields existed have no such keys."""
+    old = {"schema_version": 1, "request_id": "r", "source": {"type": "cli", "ref": "x", "title": "t", "body": "b",
+           "labels": [], "author": None, "files": []}, "body_sha": "s", "repo": "r", "title": "t", "type": None,
+           "type_source": None, "priority": None, "acceptance": []}
+    check("request", old)
+    assert "change" not in old and "runbooks" not in old
+    check("request", dict(old, change="add-csv-export", runbooks=["backend"]))
+    check("request", dict(old, change=None, runbooks=[]))
 
 
 def test_worker_pgid_is_an_integer_or_null():

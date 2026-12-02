@@ -185,13 +185,17 @@ def normalize(source: Source, cfg: Config) -> Request:
         hint = {"github": "give the issue a title", "markdown": "add title: to the front matter, or a # heading",
                 "cli": "pass a title"}.get(source.type, "give the request a title")
         raise FactoryError("intake.invalid", f"{source.ref}: the request has no title", hint=hint)
-    rtype, priority, acceptance = None, None, []
+    rtype, priority, acceptance, change, runbooks = None, None, [], None, []
     for path in source.files:
         fm, _ = _front(path.read_text(), str(path))
         if rtype is None and fm.get("type") is not None:
             rtype = str(fm["type"]).strip()
         if priority is None and fm.get("priority") is not None:
             priority = str(fm["priority"]).strip()
+        if change is None and fm.get("change") is not None:
+            change = _change_id(fm["change"], path)
+        if not runbooks and fm.get("runbooks") is not None:
+            runbooks = _runbook_names(fm["runbooks"], path)
         items = fm.get("acceptance")
         if items is not None:
             if not isinstance(items, list) or not all(isinstance(x, str) for x in items):
@@ -203,7 +207,27 @@ def normalize(source: Source, cfg: Config) -> Request:
                            hint=f"use one of {', '.join(TYPE_WORKFLOW)}")
     return Request(request_id=_request_id(source), source=source, body_sha=_body_sha(source), repo="",
                    title=title, type=rtype, type_source="front_matter" if rtype else None,
-                   priority=priority, acceptance=acceptance)
+                   priority=priority, acceptance=acceptance, change=change, runbooks=runbooks)
+
+
+_PLAIN_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+
+
+def _change_id(value: object, path: Path) -> str:
+    """E3: `change` names a folder under openspec/changes/, so it is a plain name: no slash, no `..`, no spaces."""
+    name = str(value).strip()
+    if not _PLAIN_NAME.match(name) or ".." in name:
+        raise FactoryError("intake.invalid", f"{path}: change must be a plain folder name such as add-csv-export, got {name!r}",
+                           hint="use the folder name under openspec/changes/, with lowercase letters, digits, - . and _")
+    return name
+
+
+def _runbook_names(value: object, path: Path) -> list[str]:
+    """E3: `runbooks` is a list of runbook names. A bare string is refused, so a typo is not read as one runbook."""
+    if not isinstance(value, list) or not all(isinstance(x, str) and _PLAIN_NAME.match(x.strip()) for x in value):
+        raise FactoryError("intake.invalid", f"{path}: runbooks must be a list of runbook names, got {value!r}",
+                           hint="write runbooks: [contract, backend]")
+    return [x.strip() for x in value]
 
 
 # --- status written back to markdown files ---
