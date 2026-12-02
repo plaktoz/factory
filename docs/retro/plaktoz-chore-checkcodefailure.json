@@ -8,40 +8,45 @@
     "a1b47e61-880f-463e-a026-5b1f7a76a53f",
     "e60ccda8-8516-434c-ac9f-69829d4ff6ab"
   ],
-  "commits": 1,
+  "commits": 4,
   "lines": {
     "product": 0,
-    "spec": 0,
-    "process": 1320
+    "spec": 3,
+    "process": 281
   },
-  "adrs_added": 0,
+  "adrs_added": 1,
   "agent_runs": [
     "chore-checkcodefailure"
   ],
   "time": {
-    "wall_s": 174164.3,
+    "wall_s": 177750.9,
     "buckets": {
-      "agent_think": 3598.8,
-      "think_reply": 7672.0,
-      "investigate": 1159.5,
-      "records_checks": 355.8,
+      "agent_think": 3694.1,
+      "think_reply": 9202.3,
+      "investigate": 1609.2,
+      "records_checks": 508.1,
       "build_product": 422.3,
       "delegate": 29.0,
-      "wait_reply": 11334.1,
+      "wait_reply": 12445.8,
       "write_spec": 317.2,
       "run_tests": 4.5,
       "commit_hooks": 16.6,
-      "github": 3.8,
-      "wait_machine": 1086.1,
+      "github": 64.0,
+      "deliver_chain": 10.2,
+      "mixed_shell": 43.4,
+      "wait_machine": 1174.8,
+      "ask_owner": 2.4,
+      "wait_question": 36.4,
+      "decision_pages": 5.8,
       "away": 148164.5
     }
   },
   "tokens": {
     "main": {
-      "input": 644,
-      "output": 889829,
-      "cache_creation": 9146823,
-      "cache_read": 52150928
+      "input": 860,
+      "output": 1077635,
+      "cache_creation": 11929948,
+      "cache_read": 84988218
     },
     "subagent": {
       "input": 76,
@@ -51,12 +56,12 @@
     },
     "by_activity": {
       "investigate": {
-        "new": 8395057,
-        "reread": 34297245
+        "new": 9759635,
+        "reread": 55938241
       },
       "records_checks": {
-        "new": 1184142,
-        "reread": 6887466
+        "new": 2011086,
+        "reread": 12232294
       },
       "build_product": {
         "new": 159703,
@@ -67,8 +72,8 @@
         "reread": 558912
       },
       "think_reply": {
-        "new": 302218,
-        "reread": 6909981
+        "new": 560649,
+        "reread": 8930934
       },
       "write_spec": {
         "new": 429534,
@@ -83,25 +88,156 @@
         "reread": 630484
       },
       "github": {
-        "new": 24788,
-        "reread": 271229
+        "new": 519837,
+        "reread": 806196
+      },
+      "deliver_chain": {
+        "new": 1471,
+        "reread": 251685
+      },
+      "mixed_shell": {
+        "new": 21543,
+        "reread": 2516521
+      },
+      "ask_owner": {
+        "new": 2387,
+        "reread": 261893
+      },
+      "decision_pages": {
+        "new": 744,
+        "reread": 265447
       }
     }
   },
   "prompts": {
-    "harness": 8,
-    "handoff": 8,
+    "harness": 10,
+    "handoff": 9,
     "steer": 6,
-    "instruction": 21,
-    "deliver": 2,
+    "instruction": 25,
+    "deliver": 4,
     "approve": 3
   },
-  "owner_decisions": [],
-  "agent_decisions": [],
+  "owner_decisions": [
+    {
+      "source": "question",
+      "header": "Review folder",
+      "question": "The review folder at docs/proposals/feature-openspec.html/ breaks its build after the move, and docs/README.md says specs are \"markdown only\". How should I commit it?",
+      "day": "2026-12-02",
+      "theme": "where it lives",
+      "outcome": "overridden",
+      "answer": "Keep it out of the repo",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "Which OpenSpec version to pin",
+      "answer": "Pin 2.2.0, commit .agents/skills/ and copy it into .claude/skills/",
+      "day": "2026-12-02",
+      "outcome": "overridden",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "The four router gaps still open (G1, G3, G4, G7)",
+      "answer": "Accept the four answers as written",
+      "day": "2026-12-02",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D4",
+      "header": "An empty plan, and requirements a change removes",
+      "answer": "Refuse an empty plan, and give each removed requirement a task",
+      "day": "2026-12-02",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D5",
+      "header": "Move this repo's own specs to OpenSpec (Q46)",
+      "answer": "Migrate every module now",
+      "day": "2026-12-02",
+      "outcome": "overridden",
+      "theme": "where it lives",
+      "category": "spec and design",
+      "importance": "high",
+      "trigger": "costly-to-reverse"
+    },
+    {
+      "source": "page",
+      "id": "D3",
+      "header": "Repos with manifests in subfolders",
+      "outcome": "unsure",
+      "day": "2026-12-02",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "2026-12-02-detect-languages-in-subfolders",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "397de9082"
+    },
+    {
+      "id": "2026-12-02-move-this-repos-specs-to-openspec",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "6bdf25aca"
+    },
+    {
+      "id": "2026-12-02-detect-languages-in-subfolders",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "6bdf25aca"
+    },
+    {
+      "id": "feature-oneshot-is-a-second-workflow-file",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "6beb651d5"
+    },
+    {
+      "id": "doubt-agent-runs-in-review-only",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "6beb651d5"
+    },
+    {
+      "id": "feature-review-loop-stays-at-one",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "6beb651d5"
+    },
+    {
+      "id": "security-gate-passes-low-findings",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "6beb651d5"
+    }
+  ],
   "friction": {
-    "tool_errors": 2,
+    "tool_errors": 3,
     "interrupts": 0,
-    "secret_scans": 3,
+    "secret_scans": 8,
     "slow": [
       [
         181,
@@ -111,10 +247,10 @@
   },
   "hooks": {
     "SessionStart": 2.1,
-    "PreToolUse": 60.7,
-    "PostToolUse": 49.2,
-    "PostToolBatch": 38.9,
-    "PostToolUseFailure": 0.2,
-    "Stop": 9.0
+    "PreToolUse": 74.8,
+    "PostToolUse": 59.8,
+    "PostToolBatch": 49.4,
+    "PostToolUseFailure": 0.4,
+    "Stop": 10.1
   }
 }
