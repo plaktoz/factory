@@ -667,3 +667,23 @@ def test_the_exit_code_for_several_runs_is_blocked_then_waiting_then_failed_then
     monkeypatch.setattr(eng, "_drive", lambda rid: by_id[rid])
     result = eng.run(ids)
     assert result.runs == by_id and result.exit_code == code
+
+
+# ---- E1 (approval stage gates): a human stop comes only after the stage's gates pass ------------------------------
+
+def test_an_approval_stage_whose_gate_fails_routes_back_and_does_not_ask_the_owner(new_run, engine, repo):
+    """E1, decided in docs/proposals/feature-openspec.md section 6. A failed gate on an approval stage sends the run
+    back through the stage's on_fail. The owner is asked only about a stage that passed its checks, so the approval
+    packet never offers a change that breaks a gate."""
+    from factory_engine import decisions
+    run_dir = new_run()
+    work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
+    script, writes = chore_script(run_dir, change=[ok(work("change", "change.json"))] * 4)
+    eng, worker = engine(script, writes)
+    _approve_implement(eng)
+    _plant_in_task_worktree(worker, "change", ".github/workflows/x.yml", "bad")
+    result = eng.run(["bump-q1w2e"])
+    run = state.read_run(run_dir)
+    assert result.runs["bump-q1w2e"] == "blocked"                       # the gate failed on every loop
+    assert not decisions.decision_path(run_dir, "implement", 1).is_file()   # the owner was never asked
+    assert run.loops["implement->implement"] == 2

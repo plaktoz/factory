@@ -455,8 +455,6 @@ class Engine:
             return self._finish(run, run_dir, lock, result)
         if not self._stage_ready(run, stage):
             return result
-        if stage.approval == "human" and self._stage_finished(run, run_dir, stage):
-            return self._human_stop(run, run_dir, lock, wf, stage, result)
         return self._run_stage(run, run_dir, lock, wf, stage, result)
 
     def _answered_stop(self, run: Run, run_dir: Path, lock: Lock, result: TickResult) -> TickResult:
@@ -602,7 +600,10 @@ class Engine:
         self._execute_tasks(run, run_dir, lock, wf, stage, result)
         if not self._stage_finished(run, run_dir, stage):
             return self._after_tasks(run, run_dir, lock, wf, stage, result)
-        if stage.approval == "human":
+        # E1 (feature-openspec section 6): an approval stage with gates joins and gates before the owner is asked. A
+        # failed gate routes back as any stage does, so the owner never approves work that breaks a check. An approval
+        # stage with no gate keeps its old path: the owner is asked straight away (bug-fix and feature, section 6).
+        if stage.approval == "human" and not stage.gate:
             return self._human_stop(run, run_dir, lock, wf, stage, result)
         return self._join_and_gate(run, run_dir, lock, wf, stage, result)
 
@@ -1121,10 +1122,13 @@ class Engine:
                 return self._retry_after_gate(run, run_dir, lock, wf, stage, task_id, failed, result)
             return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
                 from_stage=stage.id, to_stage=routing.goto, result=failed, loop=routing.loop, max_loops=routing.max))
+        housekeeping.cleanup_after_join(self.repo, self.cfg, run, [s.id for s in specs])
+        if stage.approval == "human":
+            # The join and the gates passed. The owner now decides, through the stage's human stop (E1).
+            return self._human_stop(run, run_dir, lock, wf, stage, result)
         self._set_stage(run, stage.id, "done").ended = self.clock.now().isoformat()
         state.append_event(run_dir, "stage_done", stage=stage.id)
         state.write_run(run_dir, run, lock=lock)
-        housekeeping.cleanup_after_join(self.repo, self.cfg, run, [s.id for s in specs])
         result.finished.append(stage.id)
         return result
 
