@@ -43,6 +43,7 @@ class Source:      type: Literal["cli", "markdown", "github"]; ref: str; title: 
 @dataclass
 class Request:     request_id: str; source: Source; body_sha: str; repo: str; title: str
                    type: str | None; type_source: str | None; priority: str | None; acceptance: list[str]
+                   change: str | None; runbooks: list[str]   # E3: the OpenSpec change this request builds (a plain folder name under openspec/changes/) and the runbooks it names; both optional in the schema, None and [] when a request names neither, which makes it one-shot
 
 @dataclass
 class Run:         run_id: str; repo: str; repo_key: str; repo_path: Path; request: Request; workflow: str | None
