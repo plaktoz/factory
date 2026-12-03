@@ -1169,6 +1169,13 @@ class Engine:
             # A failed gate undoes the join: the run branch goes back to where it was, so the rework starts clean.
             # Unspecified in modules 6 to 8; recorded as a decision in the module 6 file.
             gitops.git(run.worktree, "reset", "--hard", pre_join, check=False)
+            # G4 runs before routing, so an unowned file blocks the run without counting a loop.
+            if stage.on_fail and stage.on_fail.route == "owning-tracks":
+                # G4: a file no task's scope covers has no owner. No track can fix it, so the run is blocked for the owner
+                # with the file named, and is never routed back to a stage.
+                unowned = self._unowned_files(run, run_dir, stage, task_id, failed)
+                if unowned:
+                    return self._block_for_owner(run, run_dir, lock, wf, stage, unowned, result)
             routing = rework.route(run, wf, stage, rework.classify(failed))
             if routing.action == "retry_task":
                 return self._retry_after_gate(run, run_dir, lock, wf, stage, task_id, failed, result)
@@ -1265,6 +1272,28 @@ class Engine:
             return self._apply(run, run_dir, lock, wf, stage, routing, result)
         state.write_run(run_dir, run, lock=lock)
         return result
+
+    def _unowned_files(self, run: Run, run_dir: Path, stage: Stage, task_id: str, failed) -> list[str]:
+        """G4: the files a failure names that no task of the stage owns. A file's owner is a task whose scope covers it
+        (rework.owning_tracks_for). The files come from a scope-diff failure's changed files and a review's findings."""
+        # A scope-diff failure names its violating paths under "files" (gitops.check_scope_diff); a cmd failure names
+        # git's changed files under "changed_files" (gates.cmd_gate_result). Each is the file list G4 routes.
+        details = failed.details or {}
+        files = list(details.get("files", [])) + list(details.get("changed_files", []))
+        files += [f["file"] for f in details.get("findings", []) if isinstance(f, dict) and f.get("file")]
+        if not files:
+            return []
+        tracks = {s.id: list(s.scope) for s in self._specs(stage, run_dir, run)}
+        return rework.route_owning_tracks(files, tracks)["blocked"]
+
+    def _block_for_owner(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, unowned: list[str],
+                         result: TickResult) -> TickResult:
+        """G4: block the run for the owner, naming each file no track owns. Same block as the T1 no-test-results case."""
+        reason = "no track owns " + ", ".join(unowned) + "; a person decides who changes it"
+        state.append_event(run_dir, "gate_failed", gate="owner", code="gate.no_owner", stage=stage.id)
+        command = f'factory retry {run.run_id}'
+        routing = rework.block(run, stage.id, reason, self.clock.now(), code="gate.no_owner", command=command)
+        return self._apply(run, run_dir, lock, wf, stage, routing, result)
 
     def _owning_tasks(self, run: Run, run_dir: Path, wf: Workflow, stage: Stage, task_id: str, failed) -> list[str]:
         """E14 (owner rule): the task whose gate failed owns the failure. A per-task gate (scope-diff, lint-clean) runs with
