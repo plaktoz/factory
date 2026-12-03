@@ -10,6 +10,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
+import tempfile
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal
@@ -561,3 +562,44 @@ def _sibling_out(out: str | None, hint: str) -> str | None:
     if not dot:
         return f"{out}-{hint}"
     return f"{base}-{hint}.{ext}"
+
+
+def expand_tracks(repo: Path, cfg: Config, tasks_md: str) -> list[TaskSpec]:
+    """E8: one task per track of an approved tasks.md, each built from its runbook (feature-openspec.md section 5A).
+
+    A track becomes an item in the form expand_tasks_from already checks: its id is the track's runbook, and its skill,
+    scope, deny, gate and timeout come from that runbook. The track's `needs` become the tasks it waits for, so a track
+    starts from its dependency's branch, as the contract track does for the others. The items then go through the same
+    checks as a generated list, including the overlap rule, so two tracks cannot write one file.
+    """
+    from . import runbooks
+    from .tracks import parse_tracks
+
+    items: list[dict] = []
+    for track in parse_tracks(tasks_md):
+        rb = runbooks.load_runbook(repo, cfg, track.runbook)
+        item: dict = {"id": track.id}
+        if rb.skill is not None:
+            item["skill"] = rb.skill
+        if rb.scope:
+            item["scope"] = list(rb.scope)
+        if rb.deny:
+            item["deny"] = list(rb.deny)
+        if rb.timeout_minutes is not None:
+            item["timeout_minutes"] = rb.timeout_minutes
+        if rb.retries is not None:
+            item["retries"] = rb.retries
+        if rb.model is not None:
+            item["model"] = rb.model
+        if rb.helpers is not None:
+            item["helpers"] = rb.helpers
+        if track.needs:
+            item["needs"] = list(track.needs)
+        items.append(item)
+    stage = Stage(id="tracks", needs=[], tasks=[], tasks_from="tracks", join="all", gate=[], on_fail=None,
+                  on_conflict=None, approval="none", on_reject=None, sync_base=False, source="workflow",
+                  task_template=None)
+    with tempfile.TemporaryDirectory() as tmp:
+        artifact = Path(tmp) / "tracks.json"
+        artifact.write_text(json.dumps(items))
+        return expand_tasks_from(stage, artifact)
