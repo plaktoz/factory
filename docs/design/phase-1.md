@@ -133,8 +133,7 @@ Every request follows this path. A failed gate sends the run back to an earlier 
 | 18 | [Shared contracts](shared/18-shared-contracts.md) | Package layout and ownership, shared types, conventions, CLI exit codes |
 | 19 | [Error handling types](shared/19-error-handling-types.md) | The five handling types every module maps its failures onto |
 | 20 | [Dependencies and plan](shared/20-dependencies-and-plan.md) | Dependency map, interface check, waves and integration tests |
-| 21 | [Decisions and sources](shared/21-decisions-and-sources.md) | The phase 1 decisions and their interactions |
-| A | [Operator walkthrough](shared/appendix-a-operator-walkthrough.md) | From a clean machine to a merged fix |
+| A | [Operator walkthrough](../operator-walkthrough.md) | From a clean machine to a merged fix |
 
 ## 2. Glossary
 
