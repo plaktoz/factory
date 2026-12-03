@@ -32,3 +32,24 @@ def check_cleanup_check(value, *, file: str) -> list[str] | None:
         raise FactoryError("config.invalid", f"{file}: cleanup_check is an empty list",
                            hint="remove the key, or give the command as a list")
     return list(value)
+
+
+def check_app_paths(apps: list[dict]) -> None:
+    """Refuse two apps whose paths can overlap (owner, 2026-12-03). An app's path is the scope its track may edit, so the
+    loader's scope rule applies: two patterns that can match one file overlap. Reuses that rule, so the two never drift."""
+    from .errors import FactoryError
+    from .workflow import _uncovered_overlap
+
+    for i, a in enumerate(apps):
+        for b in apps[i + 1:]:
+            pa, pb = a["path"].rstrip("/") + "/**", b["path"].rstrip("/") + "/**"
+            if _uncovered_overlap(pa, pb, {}):
+                raise FactoryError("config.invalid",
+                                   f"apps {a['name']!r} and {b['name']!r} have overlapping paths {a['path']!r} and {b['path']!r}",
+                                   hint="give each app its own folder, so two tracks can never write the same file")
+
+
+def default_scope_for_role(apps: list[dict], role: str) -> list[str]:
+    """A runbook's default scope: the paths of the apps whose role matches it (owner, 2026-12-03). A role with no app gives
+    no scope, so a shipped runbook names no folder of its own."""
+    return [f"{a['path'].rstrip('/')}/**" for a in apps if a["role"] == role]

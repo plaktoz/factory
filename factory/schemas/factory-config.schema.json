@@ -5,6 +5,22 @@
   "description": "The repo's .factory/config/factory.yaml (modules 3, 9, 10).",
   "type": "object",
   "properties": {
+    "apps": {
+      "description": "Optional (owner, 2026-12-03). The repo's apps, set up once. A runbook's default scope comes from the apps whose role matches it. Two languages in one app list both.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "path": {"type": "string", "minLength": 1},
+          "role": {"enum": ["contract", "backend", "frontend"]},
+          "languages": {"type": "array", "items": {"type": "string"}},
+          "tags": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["name", "path", "role", "languages"],
+        "additionalProperties": false
+      }
+    },
     "base_branch": {
       "type": "string"
     },
