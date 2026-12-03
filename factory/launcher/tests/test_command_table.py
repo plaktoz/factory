@@ -146,8 +146,8 @@ def test_schedule_remove_once_with_no_such_job_says_nothing_to_remove(home, tmp_
 
 def test_dashboard_prints_the_shared_shape_with_its_url(home, monkeypatch, capsys):
     calls: list = []
-    monkeypatch.setattr("factory_launcher.server.serve.start", lambda settings: (calls.append(settings) or SimpleNamespace(
-        url="http://127.0.0.1:%d/" % settings.port, server=SimpleNamespace(serve_forever=lambda: (_ for _ in ()).throw(
+    monkeypatch.setattr("factory_launcher.server.serve.start", lambda settings, **_: (calls.append(settings) or SimpleNamespace(
+        url="http://127.0.0.1:%d/" % settings.port, replaced=False, server=SimpleNamespace(serve_forever=lambda: (_ for _ in ()).throw(
             KeyboardInterrupt)))))
     code = cli.main(["dashboard", "--json"])
     doc = _doc(capsys)

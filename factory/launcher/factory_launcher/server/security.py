@@ -8,7 +8,8 @@ TOKEN_HEADER = "X-Factory-Token"
 
 
 def new_token() -> str:
-    """A new token at each start, so a bookmark from an earlier start stops working."""
+    """A new token when there is no trusted one to keep (first start, an untrusted dashboard.json, or --rotate-token).
+    A restart keeps the token, so a link posted earlier still opens (module 15)."""
     return secrets.token_urlsafe(32)
 
 
