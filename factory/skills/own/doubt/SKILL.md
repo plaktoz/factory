@@ -16,7 +16,8 @@ For each scenario, look for the ways its claim fails:
 
 ## How to rate a finding
 
-- **medium or high** only when the code shows that the scenario is not met. The finding cites the test or code, and the message says what the code shows. Example: a test for the scenario has no assert for its THEN, so the THEN is never checked.
+- **medium or high** only when the code shows that the scenario is not met. The finding cites the test or code, and the message says what the code shows. Example: the test for the scenario's WHEN makes no assert on its THEN, so no test checks the THEN. Cite the test's line and say what it asserts instead.
+- The coverage gaps in the list above (no test for a WHEN, a mock of the code under test, a ticked task that names no code) are low unless the code shows the THEN fails.
 - **low** when you suspect a problem the code does not prove. Write it, so the owner can see it, but it will not block the run. A reading that depends on a guess is low.
 
 Do not rate a finding medium or high on a suspicion. A blocking finding sends the run back to the implement stage, so a guess there wastes a round.

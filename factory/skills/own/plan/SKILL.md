@@ -5,14 +5,14 @@ description: Write a change's tasks.md, with one section per runbook and a task 
 
 Write `tasks.md` in the change folder, the plan a person approves before any code is written. The prompt names the change folder (`openspec/changes/<id>/`) and the runbooks the request names. Read `proposal.md`, every file under `specs/`, and `design.md` when it exists. For each runbook the request names, read its one-line `description` (the `description` field of its YAML file in `.factory/config/runbooks/` when the repo has one, otherwise in `factory/runbooks/`). You use the descriptions to decide which runbook builds which scenario, and nothing else from the runbooks.
 
-Write only `tasks.md`. Do not write a copy in `$FACTORY_TASK_DIR`, except `progress.md`. You cannot run commands, so do not try to validate the change: the spec stage already did.
+Your one artifact is `tasks.md` in the change folder, not a file in `$FACTORY_TASK_DIR`. The rule below about `$FACTORY_TASK_DIR` covers only `progress.md` for this skill. Write nothing else. You cannot run commands, so do not try to validate the change: the spec stage already did.
 
 ## The shape of tasks.md
 
 - One section for each runbook that has at least one scenario. A runbook with no scenario gets no section.
 - The heading is `## N. Title (runbook: <name>)`, with sections numbered from 1. When a section builds on an earlier one, write `(runbook: <name>, needs: <n>)`. List several earlier sections with spaces: `needs: 1 2`.
 - Each task is one line: `- [ ] N.M <what to build or test> (scenario: <name>)`. `M` counts from 1 within its section. Copy the scenario name exactly from its `#### Scenario:` line.
-- Each REMOVED requirement gets one line: `- [ ] N.M <what to remove> (removes: <name>)`. Copy the name exactly from its `### Requirement:` line. Place it in the section of the runbook that does the removal.
+- Each REMOVED requirement gets one line: `- [ ] N.M <what to remove> (removes: <name>)`. Copy the name exactly from its `### Requirement:` line. Place it in a section that also holds a scenario task: choose the runbook whose `description` covers the removed work. If that runbook has no scenario in this change, put the line under the nearest runbook that has one, and name the choice in `progress.md`.
 - Write every box unticked. The engine ticks boxes after a track passes, never you.
 - Add no task that no scenario and no removal needs.
 

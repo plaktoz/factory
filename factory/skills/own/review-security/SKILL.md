@@ -11,7 +11,7 @@ Review the change for security problems. Read the changed files, the change's `s
 - An access check that is missing, skipped on one route or branch, or decided on a value the caller controls.
 - Data that the change logs, returns or stores when the spec does not ask for it, such as a credential, a full token or personal data.
 - Deserializing untrusted data with a loader that runs code, or disabling certificate or TLS checks.
-- A new dependency, or a version change, with no decision in `design.md` or `docs/adr/` that names it.
+- A new dependency, or a version change, that no decision in the repo's records names. This is a governance question, not an unsafe line of code, so rate it low whatever the case.
 
 ## How to rate a finding
 

@@ -120,10 +120,10 @@ def test_a_findings_skill_names_every_required_review_findings_field(name):
     schema = json.loads((KIT / "schemas" / "review-findings.schema.json").read_text())
     text = (KIT / "skills" / "own" / name / "SKILL.md").read_text()
     for field in schema["required"] + schema["properties"]["findings"]["items"]["required"]:
-        assert field in text, f"{name} does not mention the review-findings field {field}"
+        assert f"`{field}" in text, f"{name} does not name the review-findings field `{field}` in backticks"
 
 
-def test_the_plan_skill_names_the_suffixes_the_track_parser_and_gate_read():
+def test_the_plan_skill_names_every_suffix_the_plan_format_uses():
     text = (KIT / "skills" / "own" / "plan" / "SKILL.md").read_text()
     for token in ("(runbook:", "needs:", "(scenario:", "(removes:", "- [ ]"):
         assert token in text, token
