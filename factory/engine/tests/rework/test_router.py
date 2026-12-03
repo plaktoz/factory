@@ -1,0 +1,38 @@
+"""E14, the router's first step (feature-openspec.md section 4B.4): a failure on an edge with `route: owning-tracks` sends
+each problem to the track whose scope owns its file, not to every task of the target stage. Written before the router."""
+
+from factory_engine.rework import owning_tracks_for
+
+# A track owns the files its scope matches. A problem names one file.
+TRACKS = {"contract": ["api/**"], "backend": ["services/api/**"], "frontend": ["web/**"]}
+
+
+def test_a_problem_goes_only_to_the_track_whose_scope_owns_its_file():
+    assert owning_tracks_for("services/api/render.py", TRACKS) == ["backend"]
+    assert owning_tracks_for("web/src/App.tsx", TRACKS) == ["frontend"]
+
+
+def test_a_contract_file_goes_to_the_contract_track_alone():
+    assert owning_tracks_for("api/openapi.yaml", TRACKS) == ["contract"]
+
+
+def test_a_file_no_track_owns_has_no_owner():
+    """Gap G4: a problem in a file no track's scope covers is not routed to any track. It blocks the run for the owner."""
+    assert owning_tracks_for("config/settings.py", TRACKS) == []
+
+
+def test_a_file_two_tracks_own_goes_to_the_first_in_needs_order():
+    """Gap G7: a file in two scopes goes to one owner, the first in the order the tracks are listed (their needs order)."""
+    shared = {"contract": ["api/**"], "backend": ["api/**", "services/**"]}
+    assert owning_tracks_for("api/openapi.yaml", shared) == ["contract"]
+
+
+def test_a_route_with_no_owner_is_a_block_not_a_reset():
+    from factory_engine.rework import route_owning_tracks
+    assert route_owning_tracks(["config/settings.py"], TRACKS) == {"blocked": ["config/settings.py"], "routed": {}}
+
+
+def test_problems_on_two_tracks_are_grouped_so_each_track_gets_only_its_own():
+    from factory_engine.rework import route_owning_tracks
+    out = route_owning_tracks(["services/api/a.py", "web/b.tsx", "services/api/c.py"], TRACKS)
+    assert out == {"blocked": [], "routed": {"backend": ["services/api/a.py", "services/api/c.py"], "frontend": ["web/b.tsx"]}}

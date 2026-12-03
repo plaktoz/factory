@@ -479,3 +479,31 @@ def apply_pending_route(run: Run, wf: Workflow, pending: PendingRoute) -> Routin
     run.stage, run.status, run.attention = pending.goto, "running", None
     return Routing("goto", goto=pending.goto, reset=reset, loop=pending.loop, max=pending.max, reason=pending.reason,
                    code=pending.code, key=pending.loop_key)
+
+
+def owning_tracks_for(path: str, tracks: dict[str, list[str]]) -> list[str]:
+    """The track that owns a file (feature-openspec.md section 4B.4, G1 to G7). A track owns the files its scope matches,
+    using the same glob matcher as the scope check, so routing and the scope check never disagree.
+
+    A file two tracks own goes to one owner: the first in the order the tracks are listed, which is their needs order
+    (G7). A file no track owns has no owner, and the caller blocks the run for the owner (G4)."""
+    import fnmatch
+
+    for name, scope in tracks.items():
+        if any(fnmatch.fnmatch(path, pattern) for pattern in scope):
+            return [name]
+    return []
+
+
+def route_owning_tracks(files: list[str], tracks: dict[str, list[str]]) -> dict:
+    """Group the problems of a failure by owning track. A problem with no owner is listed as blocked, and the run is
+    blocked for the owner; a problem with an owner goes to that track only (gap G4, G7)."""
+    blocked: list[str] = []
+    routed: dict[str, list[str]] = {}
+    for path in files:
+        owner = owning_tracks_for(path, tracks)
+        if not owner:
+            blocked.append(path)
+            continue
+        routed.setdefault(owner[0], []).append(path)
+    return {"blocked": blocked, "routed": routed}
