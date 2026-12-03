@@ -175,15 +175,21 @@ FEATURE_TRIAGE = json.dumps({"schema_version": 1, "type": "feature", "workflow":
 
 
 def _feature_run(new_run, engine, repo_files, test_tasks):
-    """Runs the shipped feature.yaml, unedited, through propose (a person approves it), implement, verify and review.
-    Each name in `test_tasks` is a scripted test task; review's two skills pass with no findings."""
+    """Runs the shipped feature.yaml, unedited, through spec (a command, not a worker), plan (a person approves
+    tasks.md), implement, verify and review. Each name in `test_tasks` is a scripted test task; review's skills pass
+    with no findings."""
     run_dir = new_run()
     work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
-    script = {"rules": [ok(work("rules", "triage.json"))], "plan": [ok(work("plan", "plan.json"))],
+    script = {"rules": [ok(work("rules", "triage.json"))], "plan": [ok(work("plan", "tasks.md"))],
               "change": [ok(work("change", "change.json"))],
-              "standards": [ok(work("standards", "standards.json"))], "spec": [ok(work("spec", "spec.json"))]}
-    writes = {"rules": {"triage.json": FEATURE_TRIAGE}, "plan": {"plan.json": "{}"}, "change": {"change.json": "{}"},
-              "standards": {"standards.json": NO_FINDINGS}, "spec": {"spec.json": NO_FINDINGS}}
+              "standards": [ok(work("standards", "standards.json"))], "spec": [ok(work("spec", "spec.json"))],
+              "doubt": [ok(work("doubt", "doubt.json"))], "security": [ok(work("security", "security.json"))],
+              "validate": [ok(work("validate", "validate.log"))], "archive": [ok(work("archive", "archive.log"))]}
+    writes = {"rules": {"triage.json": FEATURE_TRIAGE}, "plan": {"tasks.md": "## 1. Work (runbook: backend)\n- [ ] 1.1 x\n"},
+              "change": {"change.json": "{}"}, "standards": {"standards.json": NO_FINDINGS},
+              "spec": {"spec.json": NO_FINDINGS}, "doubt": {"doubt.json": NO_FINDINGS},
+              "security": {"security.json": NO_FINDINGS}, "validate": {"validate.log": "valid\n"},
+              "archive": {"archive.log": "archived\n"}}
     for task in test_tasks:
         script[task] = [ok(work(task, "test.junit.xml"))]
         writes[task] = {"test.junit.xml": JUNIT_TWO}
@@ -191,8 +197,8 @@ def _feature_run(new_run, engine, repo_files, test_tasks):
     _change_writes(worker, repo_files)
     assert eng.run(["bump-q1w2e"]).runs["bump-q1w2e"] == "awaiting_approval"
     visit = 1
-    doc = D.read_decision(run_dir, "propose", visit)
-    D.record(run_dir, "propose", visit, packet_sha=doc["packet"]["sha"],
+    doc = D.read_decision(run_dir, "plan", visit)
+    D.record(run_dir, "plan", visit, packet_sha=doc["packet"]["sha"],
              choices={d["id"]: "approve" for d in doc["packet"]["decisions"]}, by="owner", channel="cli")
     eng.run(["bump-q1w2e"])
     return run_dir, worker

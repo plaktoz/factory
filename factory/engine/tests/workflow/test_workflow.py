@@ -87,31 +87,6 @@ def test_bug_fix_matches_the_spec_shape(repo):
     assert all(s.source == "workflow" for s in wf.stages)
 
 
-def test_feature_matches_the_owner_decided_shape(repo):
-    """ADR 2026-11-24-the-feature-workflow-stage-list, option 1: four stages, no architecture stage. Verify is one test
-    task per changed language with a test-report gate (owner decision 2026-11-25, `feature-verify-per-language`)."""
-    wf = load_workflow(repo, CFG, "feature")
-    assert wf.type == "feature" and wf.sink == "pull_request" and wf.policy.write is True
-    assert wf.policy.deny_paths == [".github/**"]
-    assert [s.id for s in wf.stages] == ["propose", "implement", "verify", "review"]
-    propose = next(s for s in wf.stages if s.id == "propose")
-    assert propose.approval == "human" and propose.on_reject == "propose"
-    assert [t.skill for t in propose.tasks] == ["propose"]
-    implement = next(s for s in wf.stages if s.id == "implement")
-    assert [t.skill for t in implement.tasks] == ["implement"] and implement.tasks[0].scope == ["**"]
-    assert [g.check for g in implement.gate if g.check] == ["scope-diff", "lint-clean"]
-    assert implement.on_fail.goto == "implement" and implement.on_fail.max == 2
-    verify = next(s for s in wf.stages if s.id == "verify")
-    assert verify.needs == ["implement"] and verify.tasks_from == "languages" and verify.tasks == []
-    assert [g.schema for g in verify.gate] == ["test-report"]
-    assert verify.on_fail.goto == "implement" and verify.on_fail.max == 2
-    review = next(s for s in wf.stages if s.id == "review")
-    assert sorted(t.skill for t in review.tasks) == ["review-spec", "review-standards"]
-    assert [g.check for g in review.gate if g.check] == ["no-blocking-findings"]
-    assert review.on_fail.goto == "implement" and review.on_fail.max == 1
-    assert all(s.source == "workflow" for s in wf.stages)
-
-
 def test_feature_has_no_architecture_stage(repo):
     wf = load_workflow(repo, CFG, "feature")
     assert "architecture" not in [s.id for s in wf.stages]
@@ -658,3 +633,44 @@ def test_a_task_may_carry_a_gate_list_in_the_same_shape_as_a_stage_gate(repo):
 def test_a_task_gate_that_names_nothing_is_refused_at_load(repo):
     err = fails(repo, wf_text("  - id: build\n    tasks:\n      - {id: backend, skill: implement, gate: [{}]}\n"))
     assert "gate" in err.message
+
+
+# ---- the feature workflow, the stages built so far (feature-openspec.md section 4B, decided 2026-12-03) -------------
+
+def test_feature_runs_spec_plan_implement_verify_review_security_archive_in_order(repo):
+    """The decided stage order. `implement` is one task per approved track: that needs tasks_from: tracks and runbooks
+    (E8, E9), which are not built, so this file carries `implement` as one task until they are."""
+    wf = load_workflow(repo, CFG, "feature")
+    assert [s.id for s in wf.stages] == ["spec", "plan", "implement", "verify", "review", "security", "archive"]
+
+
+def test_spec_is_a_command_task_that_validates_the_change(repo):
+    wf = load_workflow(repo, CFG, "feature")
+    spec = next(s for s in wf.stages if s.id == "spec")
+    assert [t.cmd for t in spec.tasks] == [["factory", "change", "validate"]]
+    assert spec.approval == "none" and spec.gate == []
+
+
+def test_plan_is_a_worker_task_with_one_approval_stop_that_gates_first(repo):
+    """E1: an approval stage with gates joins and gates before the owner is asked, so the owner approves only a plan
+    that already passed its checks. propose is no longer a stage."""
+    wf = load_workflow(repo, CFG, "feature")
+    plan = next(s for s in wf.stages if s.id == "plan")
+    assert [t.skill for t in plan.tasks] == ["plan"] and plan.approval == "human"
+    assert plan.gate and plan.on_reject == "plan"
+    assert "propose" not in [s.id for s in wf.stages]
+
+
+def test_security_is_required_and_its_gate_cannot_be_skipped(repo):
+    wf = load_workflow(repo, CFG, "feature")
+    sec = next(s for s in wf.stages if s.id == "security")
+    assert [t.skill for t in sec.tasks] == ["review-security"]
+    assert [g.check for g in sec.gate if g.check] == ["no-blocking-findings"]
+    assert not any(g.skippable for g in sec.gate) and sec.approval == "none"
+
+
+def test_archive_runs_last_in_the_branch_as_a_command_task(repo):
+    wf = load_workflow(repo, CFG, "feature")
+    arch = next(s for s in wf.stages if s.id == "archive")
+    assert [t.cmd for t in arch.tasks] == [["factory", "change", "archive"]]
+    assert arch.needs == ["security"]

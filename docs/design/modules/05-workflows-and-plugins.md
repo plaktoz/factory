@@ -56,7 +56,7 @@ stages:
 
 **Built-in workflows and scope**
 
-In phase 1a this module builds loading, validation, `expand_tasks_from` and `expand_helpers`. The engine runs the three shipped workflows. Plugins, hooks, plugin `when` and `tasks_from` for plugins are phase 1b, and so are new-app and research ([phase split](../phase-1.md#phase-split)); `feature` ships in phase 1b with four stages (see the feature section below). The research example below is described only so its shape can be built; no shipped file exists for it.
+In phase 1a this module builds loading, validation, `expand_tasks_from` and `expand_helpers`. The engine runs the three shipped workflows. Plugins, hooks, plugin `when` and `tasks_from` for plugins are phase 1b, and so are new-app and research ([phase split](../phase-1.md#phase-split)); `feature` ships in phase 1b with seven stages (see the feature section below). The research example below is described only so its shape can be built; no shipped file exists for it.
 
 | Workflow | Phase | Shipped file | Where it is specified |
 | --- | --- | --- | --- |
@@ -174,7 +174,7 @@ stages:
 
 **Feature workflow**
 
-The shipped file is `factory/workflows/feature.yaml`. It has four stages today. The owner decided on 2026-12-03 that a feature starts from an OpenSpec change and plans in tracks (Decisions, `2026-12-03-feature-workflow-on-openspec`, which supersedes `2026-11-24-the-feature-workflow-stage-list`). The shipped file changes when the remaining items land. Until each lands, its design is in [`feature-openspec.md`](../../proposals/feature-openspec.md): the stages and the workflow file in section 4B, tracks and `tasks_from: tracks` in section 5A, track tests in section 5B, the router in section 4B.4, and the build list in section 11. Each item moves into this file in the same commit as its code. Keyword triage sends a request with "add" to `feature`, and the file lets that route start (`triage.py` `KEYWORDS`).
+The shipped file is `factory/workflows/feature.yaml`. It has the seven stages the owner decided on 2026-12-03 (Decisions, `2026-12-03-feature-workflow-on-openspec`, which supersedes `2026-11-24-the-feature-workflow-stage-list`): `spec`, `plan`, `implement`, `verify`, `review`, `security` and `archive`. **One part is not built:** `implement` is one task, and becomes one task for each approved track when `tasks_from: tracks` and runbooks (E8, E9) land. The design of the unbuilt parts is in [`feature-openspec.md`](../../proposals/feature-openspec.md): tracks in section 5A, track tests in section 5B and the router in section 4B.4. Keyword triage sends a request with "add" to `feature`, and the file lets that route start (`triage.py` `KEYWORDS`).
 
 ```yaml
 name: feature
@@ -183,20 +183,31 @@ sink: pull_request
 policy:
   write: true
   deny_paths: [".github/**"]
-defaults: {retries: 2, timeout_minutes: 30, checkpoint_every_minutes: 10, max_restarts: 3}
+defaults:
+  retries: 2
+  timeout_minutes: 30
+  checkpoint_every_minutes: 10
+  max_restarts: 3
 stages:
-  - id: propose
-    tasks: [{id: plan, skill: propose, out: plan.json}]
-    approval: human                 # a person approves the plan before any code changes
-    on_reject: {goto: propose}      # rework sends the run back to write the plan again
+  # Command task: the request's change must validate with `openspec validate --strict` (E4, Q8, Q10).
+  - id: spec
+    tasks: [{id: validate, cmd: [factory, change, validate]}]
+  # A worker writes tasks.md from the change. The owner approves it, and gates run first (E1).
+  - id: plan
+    needs: [spec]
+    tasks: [{id: plan, skill: plan, scope: ["openspec/changes/*/tasks.md"], out: tasks.md}]
+    gate: [{check: scope-diff}]
+    approval: human
+    on_reject: {goto: plan}
+    on_fail: {goto: plan, max: 2}
   - id: implement
-    needs: [propose]
+    needs: [plan]
     tasks: [{id: change, skill: implement, scope: ["**"], helpers: {mode: off}, out: change.json}]
     gate: [{check: scope-diff}, {check: lint-clean}]
     on_fail: {goto: implement, max: 2}
   - id: verify
     needs: [implement]
-    tasks_from: languages           # one test task for each language the run changed (module 17A)
+    tasks_from: languages
     gate: [{schema: test-report}]
     on_fail: {goto: implement, max: 2}
   - id: review
@@ -204,20 +215,32 @@ stages:
     tasks:
       - {id: standards, skill: review-standards, out: standards.json}
       - {id: spec, skill: review-spec, out: spec.json}
+      - {id: doubt, skill: doubt, out: doubt.json}
     join: all
     gate: [{check: no-blocking-findings}]
     on_fail: {goto: implement, max: 1}
+  # Required: no `skippable`, and archive waits for it (4B.3).
+  - id: security
+    needs: [review]
+    tasks: [{id: security, skill: review-security, out: security.json}]
+    gate: [{check: no-blocking-findings}]
+    on_fail: {goto: implement, max: 1}
+  # Command task, in the run's branch, so the pull request carries the merged specs (E6).
+  - id: archive
+    needs: [security]
+    tasks: [{id: archive, cmd: [factory, change, archive]}]
 ```
 
-- **Human approval.** The approval sits on `propose`, as in bug-fix. A stage with `approval: human` and no gate goes straight to its human stop (`engine.py` `_run_stage`), so `propose` has no gate. A stage with `approval: human` and a gate joins and runs its gates first (E1, module 6). Its plan is checked by the person at the stop.
+- **Spec.** A command task, `factory change validate`, which runs `openspec validate <id> --strict` on the change the request names. A request with no change, a repo with no `openspec/` folder and a change not in the base branch each stop the run with a named code (`change.not_named`, `change.no_openspec`, `change.missing`).
+- **Plan and human approval.** The `plan` skill writes `tasks.md` into the change folder, and the owner approves it. This is the one approval stop. `plan` has a gate, so it joins and runs its gates before the owner is asked (E1, module 6). `propose` is no longer in this workflow and stays in `bug-fix`.
 - **Implement.** One worker writes the change and its tests in the whole repo (scope `**`, as in chore), so no two parallel tasks overlap. `implement` loops to itself on a failed gate, with the loop count of 2, as chore does.
 - **Verify.** One test task for each language the run changed, from the project's language profiles (`tasks_from: languages`, module 17A "Verify wiring"), run in parallel. Each task writes a JUnit file into its folder, and the `{schema: test-report}` gate reads them, so a run that changed no language with a test step has 0 test cases and blocks with `gate.no_test_results` (T1, module 8). A test that fails still leaves its report (module 17A, test step), so the gate fails with the failed cases and the run goes back to `implement`, at most twice. The zero-test-case block is not a rework: it blocks the run for a person. The stage no longer runs the repo's `scripts/check`: the owner chose per-language tests over keeping `scripts/check` and over running both (2026-11-25, `feature-verify-per-language`, in [`docs/decisions.md`](../../decisions.md)). Chore and bug-fix keep `scripts/check`.
 - **A repo with no language profile.** A profile is detected from a file such as `pyproject.toml` (module 17A), so a repo whose only check is `scripts/check` and that has no such file gets no test task, and its feature runs block on T1 until it has a profile or the owner skips the gate with `factory skip`. The pilot repo `plaktoz/test-adapters` is Python with only the standard library and `scripts/check`: a feature run there relies on the Python profile (pytest, detected from `pyproject.toml`) or needs a profile of its own.
 - **Review.** Two review skills, as bug-fix does. `no-blocking-findings` blocks on a medium or high finding, and a finding sends the run back to `implement` once.
 - **No architecture stage.** Module 11's architecture stage is not in this list. Its trigger rule is not evaluated by any engine code, and no code turns a skill's architect packet into a decision file (`decisions.request` is called only for the triage and approval templates). A feature that needs an architecture choice cannot get one from this workflow until the owner decides how the rule and the packet are built.
 - **Merge.** Feature is not in `auto.workflows`, so every feature pull request needs human review (module 13). Phase 1 keeps it that way.
-- **When a loop runs out.** Each `on_fail` and `on_conflict` edge counts its own loops. `on_reject` has no `max` and no limit ([module 8](08-gates-error-handling-and-rework.md)). When an `on_fail` or `on_conflict` loop would pass its `max`, the run is blocked for a person, with the reason naming the edge and its limit (`rework.py` `_go`). The `propose` approval has no limit: a rework answer goes to `propose` again, as the approval stop is always a person's choice.
-- **Test.** `test_feature_matches_the_owner_decided_shape` and `test_feature_has_no_architecture_stage` (`factory/engine/tests/workflow/test_workflow.py`) check the shape, including a verify stage with `tasks_from: languages`, a `test-report` gate and a loop of 2 back to `implement`. `test_built_in_workflow_loads_without_problems[feature]` checks that it loads. `test_a_request_with_the_word_add_routes_to_the_shipped_feature_workflow` (`tests/intake/test_intake.py`) checks that the keyword route now loads. `test_the_shipped_feature_verify_stage_builds_one_test_task_per_changed_language` and `test_a_feature_run_that_changes_no_tested_language_blocks_with_no_test_results` (`factory/engine/tests/engine/test_verify_languages.py`) run the shipped file through the engine for the verify stage.
+- **When a loop runs out.** Each `on_fail` and `on_conflict` edge counts its own loops. `on_reject` has no `max` and no limit ([module 8](08-gates-error-handling-and-rework.md)). When an `on_fail` or `on_conflict` loop would pass its `max`, the run is blocked for a person, with the reason naming the edge and its limit (`rework.py` `_go`). The `plan` approval has no limit: a rework answer goes to `plan` again, as the approval stop is always a person's choice.
+- **Test.** `test_feature_runs_spec_plan_implement_verify_review_security_archive_in_order`, `test_spec_is_a_command_task_that_validates_the_change`, `test_plan_is_a_worker_task_with_one_approval_stop_that_gates_first`, `test_security_is_required_and_its_gate_cannot_be_skipped` and `test_archive_runs_last_in_the_branch_as_a_command_task` (`factory/engine/tests/workflow/test_workflow.py`) check the shape. `test_built_in_workflow_loads_without_problems[feature]` checks that it loads. `test_the_shipped_feature_verify_stage_builds_one_test_task_per_changed_language` and `test_a_feature_run_that_changes_no_tested_language_blocks_with_no_test_results` (`factory/engine/tests/engine/test_verify_languages.py`) run the shipped file through the engine.
 
 **Plugins**
 
@@ -398,7 +421,7 @@ class TaskSpec: id: str; skill: str | None; cmd: list[str] | None; run: RunSpec 
 
 Acceptance criteria:
 
-- [x] The feature workflow loads with the four stages in order (propose, implement, verify, review), `propose` is a human approval that rejects back to `propose`, `implement` and `review` have the loop counts in the feature section, and `verify` is `tasks_from: languages` with a `test-report` gate and a loop of 2 back to `implement`. (test: factory/engine/tests/workflow/test_workflow.py::test_feature_matches_the_owner_decided_shape, ::test_feature_has_no_architecture_stage)
+- [x] The feature workflow loads with the seven stages in order (spec, plan, implement, verify, review, security, archive). `spec` and `archive` are command tasks, `plan` is a human approval with a gate, `security` has a gate that cannot be skipped, and `verify` is `tasks_from: languages` with a `test-report` gate. (test: factory/engine/tests/workflow/test_workflow.py::test_feature_runs_spec_plan_implement_verify_review_security_archive_in_order, ::test_spec_is_a_command_task_that_validates_the_change, ::test_plan_is_a_worker_task_with_one_approval_stop_that_gates_first, ::test_security_is_required_and_its_gate_cannot_be_skipped, ::test_archive_runs_last_in_the_branch_as_a_command_task)
 - [x] A request whose keyword triage picks `feature` resolves to a workflow that loads, and `feature` is offered at a triage stop. (test: factory/engine/tests/intake/test_intake.py::test_a_request_with_the_word_add_routes_to_the_shipped_feature_workflow, ::test_triage_candidates_offer_only_workflows_that_load; factory/engine/tests/engine/test_engine.py::test_a_triage_stop_offers_only_workflows_that_load)
 - [x] A feature run whose verify stage's report has zero test cases blocks with `gate.no_test_results`. (test: factory/engine/tests/engine/test_verify_languages.py::test_a_feature_run_that_changes_no_tested_language_blocks_with_no_test_results, which runs the shipped feature.yaml; the gate's own test is in test_verify_report.py)
 - [ ] All built-in workflows and `_triage` load without problems. (not ticked: new-app and research have no file in `factory/workflows/` yet, so "all" is not testable. The four that exist load: factory/engine/tests/workflow/test_workflow.py::test_built_in_workflow_loads_without_problems, parametrised over `_triage`, bug-fix, chore and feature)
