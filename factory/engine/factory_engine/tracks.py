@@ -95,3 +95,38 @@ def parse_tracks(text: str) -> list[Track]:
         tracks.append(Track(id=runbook, runbook=runbook, number=num, title=title,
                             needs=[by_number[n] for n in needs], lines=lines))
     return tracks
+
+
+_BOX = re.compile(r"^(?P<lead>\s*-\s)\[ \](?P<rest>\s.*)$")
+
+
+def tick_track(text: str, track_id: str) -> str:
+    """Tick every `- [ ]` line of one track in an approved tasks.md and change nothing else (E13, Q23). The engine does
+    this once, when the track has passed its gate, so a worker never writes tasks.md and two parallel tracks never write
+    one file. Ticking is idempotent. A line inside a code fence is never ticked, as `parse_tracks` never reads one.
+    The track must exist: an unknown id is refused with the ids that do."""
+    ids = [t.id for t in parse_tracks(text)]
+    if track_id not in ids:
+        raise FactoryError("config.invalid", f"tasks.md has no track {track_id!r}",
+                           hint="the tracks are " + ", ".join(ids))
+    out: list[str] = []
+    fenced = False
+    current: str | None = None
+    for raw in text.splitlines(keepends=True):
+        body = raw.rstrip("\r\n")
+        if _FENCE.match(body):
+            fenced = not fenced
+            out.append(raw)
+            continue
+        if not fenced:
+            m = _HEADING.match(body.rstrip())
+            if m:
+                current = _attrs(m["attrs"], f"tasks.md section {m['num']}")[0]
+            elif body.startswith("## "):
+                current = None
+            elif current == track_id:
+                box = _BOX.match(body)
+                if box:
+                    raw = box["lead"] + "[x]" + box["rest"] + raw[len(body):]
+        out.append(raw)
+    return "".join(out)
