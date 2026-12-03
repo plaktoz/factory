@@ -1,0 +1,3 @@
+description: "Client work: screens, components and state that call the contract, with their tests."
+skill: implement
+timeout_minutes: 30
