@@ -741,3 +741,14 @@ def test_an_unknown_route_value_is_refused_at_load_with_the_allowed_values(repo)
         "  - id: review\n    needs: [build]\n    tasks: [{id: r, skill: review-spec}]\n"
         "    on_fail: {goto: build, max: 1, route: everyone}\n"))
     assert "owning-tracks" in err.hint or "owning-tracks" in err.message
+
+
+def test_the_shipped_feature_implement_stage_builds_one_task_per_track(repo):
+    """Decided (feature-openspec.md section 4B, 5A): implement is one task per approved track, read from the approved plan
+    by tasks_from: tracks (E8). The stage has no tasks of its own, and it runs after the plan's approval."""
+    wf = load_workflow(repo, CFG, "feature")
+    implement = next(s for s in wf.stages if s.id == "implement")
+    assert implement.tasks_from == "tracks"
+    assert implement.tasks == []
+    assert implement.needs == ["plan"]
+

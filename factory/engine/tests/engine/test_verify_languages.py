@@ -59,12 +59,13 @@ def _shipped_feature_implement_and_verify() -> str:
     return yaml.safe_dump(doc, sort_keys=False)
 
 
-def _change_writes(worker, files):
-    """The `change` worker writes the product files into its task worktree, so the implement join commits them."""
+def _change_writes(worker, files, task_id="change"):
+    """The implementing worker writes the product files into its task worktree, so the implement join commits them. A
+    one-task workflow names it `change`; the feature workflow's tracks name it after the runbook (here `backend`)."""
     real_start = worker.start
 
     def start(ctx, conf, log):
-        if ctx.task_id == "change":
+        if ctx.task_id == task_id:
             for rel, text in files.items():
                 (ctx.worktree / rel).parent.mkdir(parents=True, exist_ok=True)
                 (ctx.worktree / rel).write_text(text)
@@ -174,19 +175,26 @@ FEATURE_TRIAGE = json.dumps({"schema_version": 1, "type": "feature", "workflow":
                              "type_source": "explicit"})
 
 
+def _feature_request():
+    from factory_engine.types import Request, Source
+    src = Source("cli", "acme/report#1", "Add the CSV export", "Export it.", ["feature"], "alice", [])
+    return Request("cli-1", src, "sha1", "repo", "Add the CSV export", "feature", "explicit", None, [],
+                   change="add-csv-export", runbooks=["backend"])
+
+
 def _feature_run(new_run, engine, repo_files, test_tasks):
     """Runs the shipped feature.yaml, unedited, through spec (a command, not a worker), plan (a person approves
-    tasks.md), implement, verify and review. Each name in `test_tasks` is a scripted test task; review's skills pass
-    with no findings."""
-    run_dir = new_run()
+    tasks.md), implement (one task per track), verify and review. Each name in `test_tasks` is a scripted test task;
+    review's skills pass with no findings."""
+    run_dir = new_run(_feature_request())
     work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
     script = {"rules": [ok(work("rules", "triage.json"))], "plan": [ok(work("plan", "tasks.md"))],
-              "change": [ok(work("change", "change.json"))],
+              "backend": [ok(work("backend", "artifact.json"))],
               "standards": [ok(work("standards", "standards.json"))], "spec": [ok(work("spec", "spec.json"))],
               "doubt": [ok(work("doubt", "doubt.json"))], "security": [ok(work("security", "security.json"))],
               "validate": [ok(work("validate", "validate.log"))], "archive": [ok(work("archive", "archive.log"))]}
-    writes = {"rules": {"triage.json": FEATURE_TRIAGE}, "plan": {"tasks.md": "## 1. Work (runbook: backend)\n- [ ] 1.1 x\n"},
-              "change": {"change.json": "{}"}, "standards": {"standards.json": NO_FINDINGS},
+    writes = {"rules": {"triage.json": FEATURE_TRIAGE}, "plan": {"tasks.md": PLAN},
+              "backend": {"artifact.json": "{}"}, "standards": {"standards.json": NO_FINDINGS},
               "spec": {"spec.json": NO_FINDINGS}, "doubt": {"doubt.json": NO_FINDINGS},
               "security": {"security.json": NO_FINDINGS}, "validate": {"validate.log": "valid\n"},
               "archive": {"archive.log": "archived\n"}}
@@ -194,8 +202,17 @@ def _feature_run(new_run, engine, repo_files, test_tasks):
         script[task] = [ok(work(task, "test.junit.xml"))]
         writes[task] = {"test.junit.xml": JUNIT_TWO}
     eng, worker = engine(script, writes)
-    _change_writes(worker, repo_files)
-    assert eng.run(["bump-q1w2e"]).runs["bump-q1w2e"] == "awaiting_approval"
+    rb = eng.repo / ".factory" / "config" / "runbooks"
+    rb.mkdir(parents=True, exist_ok=True)
+    (rb / "backend.yaml").write_text('description: "Server work."\nskill: implement\nscope: ["**"]\n')
+    _change_writes(worker, repo_files, task_id="backend")
+    # The approved plan is in the run's worktree once triage has created it (E4); the tracks stage reads it from there.
+    eng.run(["bump-q1w2e"])
+    run = state.read_run(run_dir)
+    plan_dir = run.worktree / "openspec" / "changes" / "add-csv-export"
+    plan_dir.mkdir(parents=True, exist_ok=True)
+    (plan_dir / "tasks.md").write_text(PLAN)
+    assert state.read_run(run_dir).status in ("awaiting_approval", "running")
     visit = 1
     doc = D.read_decision(run_dir, "plan", visit)
     D.record(run_dir, "plan", visit, packet_sha=doc["packet"]["sha"],
@@ -203,6 +220,8 @@ def _feature_run(new_run, engine, repo_files, test_tasks):
     eng.run(["bump-q1w2e"])
     return run_dir, worker
 
+
+PLAN = "## 1. Work (runbook: backend)\n- [ ] 1.1 Do the work (scenario: CSV flag)\n"
 
 NO_FINDINGS = json.dumps({"schema_version": 1, "findings": []})
 
