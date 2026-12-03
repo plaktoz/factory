@@ -22,7 +22,7 @@ sink: pull_request
 policy: {write: true}
 stages:
   - id: plan
-    tasks: [{id: plan, skill: plan, scope: ["openspec/changes/*/tasks.md"], out: tasks.md}]
+    tasks: [{id: plan, skill: plan, scope: ["openspec/changes/*/tasks.md", "openspec/changes/*/specs/*/spec.md"], out: tasks.md}]
     gate: [{check: scope-diff}]
     approval: human
     on_reject: {goto: plan}

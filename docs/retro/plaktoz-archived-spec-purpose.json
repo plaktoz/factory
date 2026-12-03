@@ -1,0 +1,337 @@
+{
+  "task": "archived-spec-purpose",
+  "branch": "plaktoz/archived-spec-purpose",
+  "base": "origin/main",
+  "sessions": [
+    "781b1287-ae9c-4bd5-a57b-e506aa504802"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 12,
+    "spec": 2,
+    "process": 1
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "archived-spec-purpose"
+  ],
+  "time": {
+    "wall_s": 58899.0,
+    "buckets": {
+      "agent_think": 3148.7,
+      "think_reply": 9561.4,
+      "investigate": 1305.9,
+      "write_spec": 32.6,
+      "records_checks": 466.7,
+      "commit_hooks": 21.9,
+      "wait_reply": 2685.6,
+      "write_adr": 56.5,
+      "mixed_shell": 9419.7,
+      "github": 362.9,
+      "deliver_chain": 217.3,
+      "run_tests": 2942.8,
+      "build_product": 234.0,
+      "wait_machine": 7645.1,
+      "delegate": 74.2,
+      "ask_owner": 2.4,
+      "wait_question": 16368.8,
+      "away": 4351.0,
+      "decision_pages": 1.4
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 2112,
+      "output": 790157,
+      "cache_creation": 45592097,
+      "cache_read": 439677561
+    },
+    "subagent": {
+      "input": 962,
+      "output": 346646,
+      "cache_creation": 5027673,
+      "cache_read": 36003092
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 22222522,
+        "reread": 191028536
+      },
+      "write_spec": {
+        "new": 156771,
+        "reread": 1406055
+      },
+      "records_checks": {
+        "new": 3515343,
+        "reread": 42090244
+      },
+      "commit_hooks": {
+        "new": 30826,
+        "reread": 3242663
+      },
+      "think_reply": {
+        "new": 2024392,
+        "reread": 41506079
+      },
+      "write_adr": {
+        "new": 11359,
+        "reread": 319207
+      },
+      "mixed_shell": {
+        "new": 12317068,
+        "reread": 54102580
+      },
+      "github": {
+        "new": 3966741,
+        "reread": 19386166
+      },
+      "deliver_chain": {
+        "new": 785006,
+        "reread": 6159637
+      },
+      "run_tests": {
+        "new": 4783341,
+        "reread": 95667682
+      },
+      "build_product": {
+        "new": 658854,
+        "reread": 8981924
+      },
+      "delegate": {
+        "new": 418608,
+        "reread": 2670542
+      },
+      "ask_owner": {
+        "new": 2677,
+        "reread": 336341
+      },
+      "decision_pages": {
+        "new": 408568,
+        "reread": 20949
+      },
+      "wait_machine": {
+        "new": 292795,
+        "reread": 8404964
+      },
+      "push_hooks": {
+        "new": 164776,
+        "reread": 357084
+      }
+    }
+  },
+  "prompts": {
+    "harness": 33,
+    "instruction": 5,
+    "interrupt": 1,
+    "deliver": 1,
+    "approve": 1,
+    "poll": 1,
+    "steer": 1,
+    "handoff": 4
+  },
+  "owner_decisions": [
+    {
+      "source": "question",
+      "header": "Merge #266",
+      "question": "PR #266 (E1) passes its check and is mergeable, but GitHub refuses it on a base-branch policy I can't read from this account. How should I proceed?",
+      "day": "2026-12-02",
+      "theme": "push, PR and merge approval",
+      "outcome": "followed",
+      "answer": "Admin-merge #266 (Recommended)",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "question",
+      "header": "ADR",
+      "question": "The feature-workflow ADR is still proposed. AGENTS.md makes the remaining build items (spec stage, E13, runbooks E9, tasks_from: tracks E8) stop triggers that need your acceptance. Should I build them now?",
+      "day": "2026-12-02",
+      "theme": "spec wording",
+      "outcome": "followed",
+      "answer": "Accept the ADR, then build (Recommended)",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "Whether the GitHub issue form stays",
+      "answer": "Keep the issue form, and it starts the change",
+      "day": "2026-12-03",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "Where two shared documents go",
+      "answer": "Remove the decisions file; move the walkthrough to docs/tutorial.md",
+      "day": "2026-12-03",
+      "outcome": "followed",
+      "theme": "where it lives",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D3",
+      "header": "Whether to migrate now, or after the first live feature run",
+      "answer": "Migrate now, as you decided",
+      "day": "2026-12-03",
+      "outcome": "overridden",
+      "theme": "other",
+      "category": "other",
+      "importance": "high",
+      "trigger": "costly-to-reverse"
+    },
+    {
+      "source": "page",
+      "id": "D4",
+      "header": "What to do when an archived spec fails validation",
+      "answer": "The plan step writes the Purpose from the proposal",
+      "day": "2026-12-03",
+      "outcome": "followed",
+      "theme": "spec wording",
+      "category": "spec and design",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "2026-12-03-archived-spec-purpose",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "6e2fb8805"
+    }
+  ],
+  "friction": {
+    "tool_errors": 10,
+    "interrupts": 1,
+    "secret_scans": 50,
+    "slow": [
+      [
+        252,
+        "cd /Users/tianhonglee/Developer/factory-feature-adr && for i"
+      ],
+      [
+        195,
+        "cd /Users/tianhonglee/Developer/factory-feature-adr && gh pr"
+      ],
+      [
+        199,
+        "for i in $(seq 1 12); do s=$(gh pr checks 265 2>&1 | awk -F'"
+      ],
+      [
+        206,
+        "gh pr close 265 --comment \"Closing and reopening to retrigge"
+      ],
+      [
+        252,
+        "H=$(git rev-parse HEAD); for i in $(seq 1 16); do n=$(gh api"
+      ],
+      [
+        263,
+        "for i in $(seq 1 16); do n=$(gh run list --limit 10 --json h"
+      ],
+      [
+        204,
+        "gh pr close 266 --comment \"Closing and reopening so docs-che"
+      ],
+      [
+        264,
+        "for i in $(seq 1 16); do n=$(gh run list --limit 10 --json h"
+      ],
+      [
+        282,
+        "for i in $(seq 1 16); do a=$(gh pr checks 266 2>/dev/null | "
+      ],
+      [
+        155,
+        "cd /Users/tianhonglee/Developer/factory-e1/factory/engine &&"
+      ],
+      [
+        16369,
+        "AskUserQuestion"
+      ],
+      [
+        144,
+        "cd /Users/tianhonglee/Developer/factory-e11 && python3 -I sc"
+      ],
+      [
+        291,
+        "cd /Users/tianhonglee/Developer/factory-runbook-dec/factory/"
+      ],
+      [
+        140,
+        "cd /Users/tianhonglee/Developer/factory/factory/engine && gi"
+      ],
+      [
+        601,
+        "cd /Users/tianhonglee/Developer/factory-answers/factory/engi"
+      ],
+      [
+        295,
+        "cd /Users/tianhonglee/Developer/factory-router/factory/engin"
+      ],
+      [
+        202,
+        "cd /Users/tianhonglee/Developer/factory-router && git commit"
+      ],
+      [
+        368,
+        "cd /Users/tianhonglee/Developer/factory-tick && python3 -I -"
+      ],
+      [
+        371,
+        "cd /Users/tianhonglee/Developer/factory-apps && python3 - <<"
+      ],
+      [
+        356,
+        "cd /Users/tianhonglee/Developer/factory-e9 && python3 - <<'P"
+      ],
+      [
+        356,
+        "cd /Users/tianhonglee/Developer/factory-e8 && python3 - <<'P"
+      ],
+      [
+        394,
+        "cd /Users/tianhonglee/Developer/factory-stage && python3 - <"
+      ],
+      [
+        439,
+        "cd /Users/tianhonglee/Developer/factory-e13call && python3 -"
+      ],
+      [
+        591,
+        "cd /Users/tianhonglee/Developer/factory-router2 && python3 -"
+      ],
+      [
+        237,
+        "cd /Users/tianhonglee/Developer/factory-failpath/factory/eng"
+      ],
+      [
+        524,
+        "cd /Users/tianhonglee/Developer/factory-wire && python3 - <<"
+      ],
+      [
+        519,
+        "cd /Users/tianhonglee/Developer/factory-featwire && python3 "
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.3,
+    "PreToolUse": 119.9,
+    "PostToolUse": 99.9,
+    "PostToolBatch": 94.9,
+    "Stop": 12.5,
+    "PostToolUseFailure": 0.6
+  }
+}

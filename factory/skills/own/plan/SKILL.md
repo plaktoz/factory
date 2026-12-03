@@ -5,7 +5,7 @@ description: Write a change's tasks.md, with one section per runbook and a task 
 
 Write `tasks.md` in the change folder, the plan a person approves before any code is written. The prompt names the change folder (`openspec/changes/<id>/`) and the runbooks the request names. Read `proposal.md`, every file under `specs/`, and `design.md` when it exists. For each runbook the request names, read its one-line `description` (the `description` field of its YAML file in `.factory/config/runbooks/` when the repo has one, otherwise in `factory/runbooks/`). You use the descriptions to decide which runbook builds which scenario, and nothing else from the runbooks.
 
-Your one artifact is `tasks.md` in the change folder, not a file in `$FACTORY_TASK_DIR`. The rule below about `$FACTORY_TASK_DIR` covers only `progress.md` for this skill. Write nothing else. You cannot run commands, so do not try to validate the change: the spec stage already did.
+Your artifact is `tasks.md` in the change folder, not a file in `$FACTORY_TASK_DIR`. The one other write is the `## Purpose` in a new capability's delta, described below. The rule below about `$FACTORY_TASK_DIR` covers only `progress.md` for this skill. Write nothing else. You cannot run commands, so do not try to validate the change: the spec stage already did.
 
 ## The shape of tasks.md
 
@@ -15,6 +15,15 @@ Your one artifact is `tasks.md` in the change folder, not a file in `$FACTORY_TA
 - Each REMOVED requirement gets one line: `- [ ] N.M <what to remove> (removes: <name>)`. Copy the name exactly from its `### Requirement:` line. Place it in a section that also holds a scenario task: choose the runbook whose `description` covers the removed work. If that runbook has no scenario in this change, put the line under the nearest runbook that has one, and name the choice in `progress.md`.
 - Write every box unticked. The engine ticks boxes after a track passes, never you.
 - Add no task that no scenario and no removal needs.
+
+## Purpose for a new capability
+
+A change that adds a capability (its delta has `specs/<name>/spec.md` and `openspec/specs/<name>/spec.md` does not exist yet) needs a real `## Purpose` in that delta. `openspec archive` writes a placeholder (`TBD - created by archiving change`) when it creates the capability, and `openspec validate --strict` then fails on it. OpenSpec reads a delta's `## Purpose` only for a new capability, so write it only then.
+
+- Take the Purpose from the change's `proposal.md`: its Why, in one or two sentences that say what the capability is for.
+- Put `## Purpose` above `## ADDED Requirements` in that delta. Write nothing else into the delta.
+- Refuse the placeholder. Never write `TBD` or `TODO` as the Purpose. If `proposal.md` gives no Why to take it from, write nothing into the delta and name the capability in `progress.md`, so the owner sees the gap at approval.
+- A change to an existing capability has no Purpose to write, and its delta is left as it is.
 
 ## Assigning scenarios
 
