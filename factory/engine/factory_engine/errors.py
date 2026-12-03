@@ -27,6 +27,7 @@ class CatalogueEntry:
 CATALOGUE: dict[str, CatalogueEntry] = {
     "config.invalid": CatalogueEntry("fail_fast", "Name the file, the line and the form to write"),
     "intake.invalid": CatalogueEntry("fail_fast", "The request is not usable: name the missing or bad field in the reason"),
+    "plan.no_tracks": CatalogueEntry("fail_fast", "The approved tasks.md names no track: add a section with (runbook: <name>)"),
     "config.no_credentials": CatalogueEntry(
         "fail_fast",
         "Set ANTHROPIC_API_KEY, or ANTHROPIC_AUTH_TOKEN with ANTHROPIC_BASE_URL; "
