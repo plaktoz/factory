@@ -492,7 +492,7 @@ The real project is public, and its `AGENTS.md` asks for approval before any pus
 
 ## Windows
 
-Phase 1 supports macOS and Linux only. Windows is phase 2 (`docs/design/phase-2.md`, P2-2). The code marks it: `factory schedule install` writes a launchd entry on macOS and a systemd user timer on Linux, and has nothing for Windows. So **do not run this tutorial in PowerShell or `cmd`.** Use WSL2, which gives you a Linux machine inside Windows. No part of this tutorial was run on Windows or WSL2, so treat the steps below as the expected path, not a checked one.
+Phase 1 supports macOS and Linux only. Windows is phase 2 (`openspec/specs/roadmap-phase-2/spec.md`, P2-2). The code marks it: `factory schedule install` writes a launchd entry on macOS and a systemd user timer on Linux, and has nothing for Windows. So **do not run this tutorial in PowerShell or `cmd`.** Use WSL2, which gives you a Linux machine inside Windows. No part of this tutorial was run on Windows or WSL2, so treat the steps below as the expected path, not a checked one.
 
 1. In an administrator PowerShell, run `wsl --install -d Ubuntu`, restart, and open the Ubuntu terminal.
 2. Do everything in this tutorial **inside** that Ubuntu terminal: install `git`, `gh`, `uv`, Node, `claude` and `srt` there, not on the Windows side. A tool installed on Windows is not on the Linux `PATH`.

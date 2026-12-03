@@ -8,7 +8,7 @@
 
 A session that starts on `main` needs only this file and the repo. Read in this order.
 
-1. **Repo files this file leans on.** `AGENTS.md` (stop triggers and working rules), `docs/vision.md` (principles P1 to P4), `docs/design/shared/18-shared-contracts.md` (shared contracts), and `docs/design/modules/05-workflows-and-plugins.md` (the workflow format). Every `factory/` and `docs/` path cited below is a path in this repo on `main`.
+1. **Repo files this file leans on.** `AGENTS.md` (stop triggers and working rules), `docs/vision.md` (principles P1 to P4), `openspec/specs/shared-contracts/spec.md` (shared contracts), and `openspec/specs/workflows-and-plugins/spec.md` (the workflow format). Every `factory/` and `docs/` path cited below is a path in this repo on `main`.
 2. **Section 10A** lists everything still open, with the files and the commands that settle each item.
 3. **Section 3** is the table of settled answers. Q is a question the owner answered, E is an engine change, and G is a router gap. Section 11 is what the ADR must carry.
 4. **Labels.** Sections are numbered (4B.4) or lettered when the Markdown has no number (a plain `###` heading under 5G is 5G.a, 5G.b and so on, in file order). A figure is `D` for a diagram, `T` for a table and `C` for a file sample, then the section, then its position: `T4B.4-1` is the first table in 4B.4. A row of a decision table has its own id, such as `Q16`.
@@ -26,7 +26,7 @@ A session that starts on `main` needs only this file and the repo. Read in this 
 - **2026-12-01, comparison.** This repo was compared with two other public factory designs (zazencodes v1 and v2, named here as the owner's label for them). Q30 to Q32 came from it. Nothing else in this file depends on that comparison, and its notes were not kept.
 - **2026-12-01, round 7.** Q30 and Q31 accepted. Q32 was investigated (section 5D). The owner asked whether a feature should split by language and how to make a runbook composable. Section 5E holds the assessment. Round 8 questions were asked in section 10.
 - **2026-12-01, round 8.** Q28 to Q36 accepted at the recommendation. The owner then asked how an ADR works with OpenSpec. Section 5F answers it, and round 9 in section 10 holds the new questions.
-- **2026-12-01, round 9.** Q39 to Q42 accepted at the recommendation. The owner asked how ADRs, `docs/design/` and OpenSpec relate and how to manage all three. Section 5G answers it.
+- **2026-12-01, round 9.** Q39 to Q42 accepted at the recommendation. The owner asked how ADRs, `openspec/specs/` and OpenSpec relate and how to manage all three. Section 5G answers it.
 - **2026-12-01, round 10.** Q11 to Q43 accepted in one answer. Where a question had no written recommendation, the answer below is mine, and the owner accepted it with the rest. Section 11 is now the build list for the ADR.
 - **2026-12-01, round 11.** The owner asked for two edits. Section 4 is now two parts, split at "Merged to main" (4A finalizes the spec, 4B is the implementation). Section 11 gets a task that pins OpenSpec to 2.2.0 and re-runs the nine tests. Q46 (the migration ADR) has no answer, and this file does not record it as settled.
 - **2026-12-02, round 12.** Part 4B got the feature workflow file, the answers to five questions, a doubt agent and the error paths. The owner asked for one flow on the OpenSpec model, and that draft was reverted: section 5G keeps the Decisions row and the accepted-ADR path. The owner chose option B (the router) for 4B.4. The reverted draft is not kept. The OpenSpec sample is section 5G, under "Sample: one capability in the customized format".
@@ -58,7 +58,7 @@ A feature run starts from an OpenSpec change that the owner wrote and approved. 
 | Q5 | Scope of the engine change | Feature only, first | `bug-fix`, `chore` and `_triage` keep their behavior. Other workflows change later, each by its own decision. |
 | Q6 | Approval stops | One stop, on `tasks.md` at the end of `plan` | The spec gets its own approval through its PR. The owner also approves the tracks and their order at this stop (section 5A). |
 | Q7 | Validator | The OpenSpec CLI | A pinned Node dependency (section 7). A new dependency is a stop trigger, so the ADR names it. |
-| Q8 | Where the change id comes from | A `change: <id>` line in the request, stored in a new `Request` field | A shared-contract change ([shared contracts](../design/shared/18-shared-contracts.md)), so the ADR names it. A `factory` subcommand reads the id and runs `openspec validate <id> --strict`. |
+| Q8 | Where the change id comes from | A `change: <id>` line in the request, stored in a new `Request` field | A shared-contract change ([shared contracts](../../openspec/specs/shared-contracts/spec.md)), so the ADR names it. A `factory` subcommand reads the id and runs `openspec validate <id> --strict`. |
 | Q9 | Where the OpenSpec version is pinned | One line in `factory/` config, checked by `factory doctor` | The owner installs `openspec`. The factory never installs it. |
 | Q10 | A repo with no `openspec/` folder | The run blocks at `spec` and names `openspec init` as the fix | Chore and bug-fix runs never check for the folder. |
 | Q16 | Who the orchestrator is | A: the engine, from the approved plan | The `plan` worker proposes tracks in `tasks.md`. The owner approves them, and the engine builds one task per track. No model decides after the approval (vision P2). |
@@ -78,7 +78,7 @@ A feature run starts from an OpenSpec change that the owner wrote and approved. 
 | Q36 | Practice packs for a track | A track gets only the packs of the languages its own scope matches | Fixes the whole-run diff rule at `engine.py:878-887`. |
 | Q39 | Where lasting decisions live | B: the owner writes an ADR in the target repo's `docs/adr/`, in the same PR as the spec. `design.md` links to it. | No engine code. The ADR keeps `supersedes`, which `design.md` lacks. |
 | Q40 | How the engine guards a lasting choice | No new gate. `implement` cannot edit `docs/adr/**`, `review-spec` flags a dependency change with no named decision, and the merge policy sends it to a person. | A gate would have to parse prose. |
-| Q41 | This repo's own specs | ~~Keep `docs/design/` and the fold rule. Do not adopt OpenSpec here yet.~~ Replaced by Q46 on 2026-12-02. | The fold rule stays: section 5H keeps it, with the Decisions table inside each spec. |
+| Q41 | This repo's own specs | ~~Keep `openspec/specs/` and the fold rule. Do not adopt OpenSpec here yet.~~ Replaced by Q46 on 2026-12-02. | The fold rule stays: section 5H keeps it, with the Decisions table inside each spec. |
 | Q42 | The unused `write_adr` | Leave it. The ADR names it as not built. | Wiring it needs the architecture stage that module 5 leaves out. |
 | Q11 | How a task names the scenario it covers | A `(scenario: <name>)` suffix on the task line. The `plan` gate checks that every scenario in the change is named by at least one task. | Section 5. A convention this proposal adds, because OpenSpec defines none. |
 | Q14 | Two open changes to one capability | No new rule. The engine already warns when two active runs change the same files (module 7). A repo sets `serialize_overlapping_runs: true` to make the later run wait. | The second PR can still conflict on `openspec/specs/<cap>/spec.md`, because both runs archive into it. That conflict appears at the GitHub merge, not at a join (a join covers task branches inside one run). The PR then waits for a person. Not tested. |
@@ -91,7 +91,7 @@ A feature run starts from an OpenSpec change that the owner wrote and approved. 
 | Q37 | Ports for two command gates | No engine change. The integration test runs only after the join (Q18). A repo whose track gate needs a port names it in its runbook override. | Section 5D: no worker competes for a port. |
 | Q38 | The missing TypeScript practice pack | Flagged, not built here. A React track works without it, with no practice pack. | A product item for the owner to schedule. |
 | Q43 | When to revisit Q41 | ~~After the first live feature run on a target repo, from `scripts/task-record.py report`~~ No longer needed: Q46 moves the specs now. | |
-| Q46 | Move this repo's own specs to OpenSpec | Migrate every module now (owner, 2026-12-02, decision page item 5, option `migrate-all`, not the recommendation). It replaces Q41. | Section 5H holds the plan. A stop trigger that changes two rows of `docs/process.md`, so it is the `proposed` ADR [`2026-12-02-move-this-repos-specs-to-openspec`](../adr/2026-12-02-move-this-repos-specs-to-openspec.md), which records the owner's answer and supersedes `2026-11-14-one-file-per-module` and `2026-11-21-spec-rules-live-in-agents-md-and-issue-form`. Not chosen: keep Q41 and revisit after a live run (recommended), and a one-spec trial. |
+| Q46 | Move this repo's own specs to OpenSpec | Migrate every module now (owner, 2026-12-02, decision page item 5, option `migrate-all`, not the recommendation). It replaces Q41. | Section 5H holds the plan. A stop trigger that changes two rows of `openspec/specs/process/spec.md`, so it is the `proposed` ADR [`2026-12-02-move-this-repos-specs-to-openspec`](../../openspec/specs/process/spec.md), which records the owner's answer and supersedes `2026-11-14-one-file-per-module` and `2026-11-21-spec-rules-live-in-agents-md-and-issue-form`. Not chosen: keep Q41 and revisit after a live run (recommended), and a one-spec trial. |
 | Q47 | How the owner's OpenSpec skills learn the factory's format | Config: the `rules` block in `openspec/config.yaml`. The factory writes no copies of OpenSpec's shipped skills. | Accepted on 2026-12-02 (row `T5G.g-1.r1`). A copy would drift with each OpenSpec release. A config rule costs one line. The check script still enforces the format. Depends on test 10 in section 11 passing on 2.2.0. |
 | Q48 | Where OpenSpec's shipped skills live | Pin OpenSpec 2.2.0, run `openspec init --tools claude --scope project`, and commit what it writes: seven skills in `.agents/skills/` and seven links in `.claude/skills/` that point at them (owner, 2026-12-02, decision page item 1, option `pin-2-2-0-copy`, not the recommendation). Never run `init` without `--scope project`. | The owner chose "commit `.agents/skills/` and copy it into `.claude/skills/`". A test the same day showed that `init` makes the copy itself, as relative links, so no copy step is needed. Not chosen: pin 1.6.0 (recommended), and commit no skills. |
 | Q32 | Ports for parallel tracks | Investigated, section 5D. The engine grants no port range, so the answer is Q37. | Raised in the 2026-12-01 comparison. Answered in the same round as Q37. |
@@ -389,7 +389,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | G1 | A test failure has no file. `parse_junit` keeps only the test name and drops the JUnit `classname` (`gates.py:43-58`). | Two steps. First, the tracks whose own diff changed a file in the failed test's language are the candidates, and if there is only one, it owns the failure. If there are more, the language profile turns the `classname` into a test file, and the track whose scope holds that file owns it. The runbook names no test paths. | A wrong map sends a test failure to the wrong track. | Accepted, 2026-12-02, as written. The recommendation changed on 2026-12-02 (4B.4.a). The earlier answer had each runbook name its test paths, which put Java knowledge into a runbook. |
 | G2 | The engine resets whole stages (`rework.py:241-255`). It cannot reset one track. | A task-level reset in `rework.py`. The join and the stage gates then run again. | It changes module 6 (lifecycle). A stop trigger. | Accepted, 2026-12-02. |
-| G3 | The workflow file has no way to turn the router on. | A field on the edge: `on_fail: {goto: implement, max: 1, route: owning-tracks}`. An edge with no `route` works as today. | A new field in `workflow.schema.json` is a shared contract ([shared contracts](../design/shared/18-shared-contracts.md)). A stop trigger. | Accepted, 2026-12-02, as written. The value changed from `owner` to `owning-tracks`, because "owner" means the person in this file (4B.4.a). |
+| G3 | The workflow file has no way to turn the router on. | A field on the edge: `on_fail: {goto: implement, max: 1, route: owning-tracks}`. An edge with no `route` works as today. | A new field in `workflow.schema.json` is a shared contract ([shared contracts](../../openspec/specs/shared-contracts/spec.md)). A stop trigger. | Accepted, 2026-12-02, as written. The value changed from `owner` to `owning-tracks`, because "owner" means the person in this file (4B.4.a). |
 | G4 | Two kinds of problem that no track can fix: a problem in a spec file, and a problem in a file that no track's scope covers. | Both kinds block the run for the owner, with the file named. Neither is routed to `implement`. | Otherwise the router sends a problem no worker can fix, and the run loops until the limit. | Accepted, 2026-12-02, as written. The recommendation changed on 2026-12-02 (4B.4.a). The earlier answer sent an unowned file to every track, but `scope-diff` stops every track from editing it. |
 | G5 | The feedback record has no field for a finding's file or message, and `feedback.schema.json` allows no extra fields (`additionalProperties: false`). | Add an optional `findings` list to `feedback.schema.json`, with one item per problem: `file`, `line`, `rule`, `severity` and `message`. `check_findings` puts its findings in `details`, as `lint-clean` already does (`toolchains.py:278`), and `feedback_doc` copies them. The router reads the list, and the prompt shows it. | The router needs each problem's file in a form it can read without parsing text. | Accepted, 2026-12-02, as a schema change. The field design is mine. The field is optional, so old records stay valid and `schema_version` stays 1. |
 | G6 | The loop limit is per edge today. The router needs it per track. | The key is `implement:<track>`, and the max comes from the edge. | The limit decides when a run is blocked. | Accepted, 2026-12-02. |
@@ -798,7 +798,7 @@ So a track-level test needs new engine work:
 
 ## 5C. Deck and document (answers Q25)
 
-The owner asked how a customer slide deck and a written document fit. Neither kind has checks built today. The vision requires each kind to earn autonomy through its own ADR. That ADR names three things: a deterministic gate on the output, a delivery sink, and a record of clean runs (row `2026-11-29-first-non-software-kinds-are-deck-and-document`, `docs/design/phase-2.md`). Until then, the work ends in a human approval.
+The owner asked how a customer slide deck and a written document fit. Neither kind has checks built today. The vision requires each kind to earn autonomy through its own ADR. That ADR names three things: a deterministic gate on the output, a delivery sink, and a record of clean runs (row `2026-11-29-first-non-software-kinds-are-deck-and-document`, `openspec/specs/roadmap-phase-2/spec.md`). Until then, the work ends in a human approval.
 
 ### The shape does not change
 
@@ -962,7 +962,7 @@ flowchart LR
 
 Use the front matter the engine already writes (`scope`, `repo`, `topic`, `status`, `supersedes`), so hand-written and engine-written ADRs read the same. The owner sets `status: accepted`, because the merged spec PR is the approval. The name is `<date>-<slug>.md`. The engine's own name, `<date>-<run id>.md`, needs a run, and the owner has none yet.
 
-## 5G. ADRs, `docs/design/` and OpenSpec: how the three relate
+## 5G. ADRs, `openspec/specs/` and OpenSpec: how the three relate
 
 ### Two repos, two systems
 
@@ -970,7 +970,7 @@ The three are not one system. They live in two kinds of repo, and each repo has 
 
 | | This repo (the factory) | A target repo (where the factory works) |
 | --- | --- | --- |
-| Current behavior | `docs/design/`: one file per module, with acceptance criteria and a `Decisions` table at the end | `openspec/specs/<capability>/spec.md` |
+| Current behavior | `openspec/specs/`: one file per module, with acceptance criteria and a `Decisions` table at the end | `openspec/specs/<capability>/spec.md` |
 | A change in progress | A branch, with the module file changed in the same commit as its code (`AGENTS.md`, step 5) | `openspec/changes/<id>/`: proposal, deltas, design, tasks |
 | A pending question | A `proposed` ADR in `docs/adr/` | Not used. The owner settles questions while writing the change (Q3). |
 | A settled decision | A row in the `Decisions` table of the module file. The ADR file is then deleted. | An `accepted` ADR in `docs/adr/`, kept for good (Q39) |
@@ -991,7 +991,7 @@ flowchart TB
   subgraph F["This repo"]
     direction LR
     fq["Question:<br/>proposed ADR"] -->|owner accepts| fr["Decision:<br/>Decisions row"]
-    fr --> fs["Behavior:<br/>docs/design/ module"]
+    fr --> fs["Behavior:<br/>openspec/specs/ module"]
   end
   subgraph T["Target repo"]
     direction LR
@@ -1003,7 +1003,7 @@ flowchart TB
 
 | Job | This repo | Target repo |
 | --- | --- | --- |
-| Say what the system does | `docs/design/` module file | `openspec/specs/` |
+| Say what the system does | `openspec/specs/` module file | `openspec/specs/` |
 | Record why, for good | `Decisions` row (Rule, Why, Not chosen, Id) | Accepted ADR |
 | Hold an open question | Proposed ADR | None. The change is written once its questions are settled. |
 
@@ -1192,26 +1192,26 @@ Yes, but fewer than it first seems. Most of the format can be taught through con
 
 ## 5H. Migrating this repo's own specs to OpenSpec (Q46)
 
-**Decision.** The owner chose on 2026-12-02 to move every spec in this repo to OpenSpec now (Q46), on the 2.2.0 pin (Q48). It replaces Q41. It is a stop trigger, because it changes where every spec lives, what every docs check reads, and two rows of `docs/process.md`. So it has its own `proposed` ADR, separate from the feature-workflow ADR: [`docs/adr/2026-12-02-move-this-repos-specs-to-openspec.md`](../adr/2026-12-02-move-this-repos-specs-to-openspec.md). It records the owner's answer, and the migration commit folds it into the new `process` spec. The plan below is what that ADR carries.
+**Decision.** The owner chose on 2026-12-02 to move every spec in this repo to OpenSpec now (Q46), on the 2.2.0 pin (Q48). It replaces Q41. It is a stop trigger, because it changes where every spec lives, what every docs check reads, and two rows of `openspec/specs/process/spec.md`. So it has its own `proposed` ADR, separate from the feature-workflow ADR: [`docs/adr/2026-12-02-move-this-repos-specs-to-openspec.md`](../../openspec/specs/process/spec.md). It records the owner's answer, and the migration commit folds it into the new `process` spec. The plan below is what that ADR carries.
 
 **The owner was told the cost.** The recommendation was to wait until the first live feature run, because `AGENTS.md` says to build product before process until item 12 of `docs/tasks.md` is done. Item 12 is in "Resume here" and is not ticked done. The owner chose to migrate now anyway.
 
 ### What OpenSpec lacks, and how this repo keeps it
 
-Each row is something `docs/design/` does today, with a check behind it. OpenSpec has none of these, so each becomes a fixed section that OpenSpec leaves alone. Counts were taken on 2026-12-02 from `main` at `f8f6dea` and the module files.
+Each row is something `openspec/specs/` does today, with a check behind it. OpenSpec has none of these, so each becomes a fixed section that OpenSpec leaves alone. Counts were taken on 2026-12-02 from `main` at `f8f6dea` and the module files.
 
 | # | Item | Today | Kept as | Check that keeps it |
 | --- | --- | --- | --- | --- |
 | 1 | Contracts (signatures, fields, schemas) | 184 `def` and `class` lines in the 16 module files, more in the shared files | A `## Contract` section at the end of each spec, with the signatures in a fenced block | `spec-contracts/`, pointed at the new paths |
 | 2 | Evidence (criterion to test) | 259 acceptance criteria, 242 ticked with a test path, 17 open | A `**Test:**` line in each scenario. An open scenario says why it has none. | `criteria.py`, reading scenarios |
-| 3 | Settled decisions | 116 `Decisions` rows across the module files, the shared files, `phase-2.md` and `docs/process.md` | A `## Decisions` table at the end of each spec, with the same four columns (Rule, Why, Not chosen, Id) | `records.py` check 10 |
+| 3 | Settled decisions | 116 `Decisions` rows across the module files, the shared files, `phase-2.md` and `openspec/specs/process/spec.md` | A `## Decisions` table at the end of each spec, with the same four columns (Rule, Why, Not chosen, Id) | `records.py` check 10 |
 | 4 | Open questions | `proposed` ADRs in `docs/adr/` | Unchanged. An ADR is still a question, folded into a spec's `## Decisions` on acceptance. | `records.py` check 5 |
 | 5 | Module dependencies | "Depends on" lists and the dependency map in `shared/20` | A `## Depends on` section in each spec, and one `dependencies` spec for the map | `contracts.py` |
 | 6 | Build waves and phases | Each module's title block, `phase-1.md`, `phase-2.md` | Front matter at the top of each spec (`wave`, `phase`), and one `roadmap` spec | A small new check, or none |
 | 7 | Examples that must validate | Every YAML and JSON example is checked against its schema | The same fenced examples, kept in `## Contract` | `spec-contracts/` |
 | 8 | Diagrams | 14 Mermaid blocks | Kept in the spec, outside `## Requirements` | `mermaid.mjs` |
 | 9 | Glossary | Section 2 of `phase-1.md` | One `glossary` spec, named in `openspec/config.yaml` `context` | None |
-| 10 | Process rules | `docs/process.md` and its `Decisions` table | One `process` spec | `records.py` |
+| 10 | Process rules | `openspec/specs/process/spec.md` and its `Decisions` table | One `process` spec | `records.py` |
 
 Tests 1 to 3 in section 11 already show that OpenSpec 2.2.0 accepts the extra sections and the `**Test:**` line under `validate --strict`, and that `archive` keeps them.
 
@@ -1241,7 +1241,7 @@ openspec/
     dependencies/spec.md            was shared/20
     glossary/spec.md                was phase-1.md section 2
     roadmap/spec.md                 was phase-1.md and phase-2.md
-    process/spec.md                 was docs/process.md
+    process/spec.md                 was openspec/specs/process/spec.md
   changes/                          one folder per change in progress
     archive/                        finished changes, dated
 .agents/skills/                     OpenSpec's seven skills (Q48)
@@ -1272,15 +1272,15 @@ Each step ends in a state the docs checks can verify. History is not migrated: g
 2. **Write a converter.** A script turns one module file into one spec: title block to front matter, criteria to scenarios, signatures to `## Contract`, the `Decisions` table as it is. A criterion it cannot turn into WHEN and THEN goes on a list for a person.
 3. **Convert one module first.** Module 12 (live view), the smallest. `openspec validate --strict` must pass, and the converted spec must read well. Section 5G has a hand-made sample of it.
 4. **Move the checks.** Point `criteria.py`, `records.py`, `contracts.py` and `spec-contracts/` at `openspec/specs/`. Each must report the same totals as before: 259 criteria and 116 decision rows.
-5. **Convert the rest in one commit.** All 16 modules, the shared files, the phase files and `docs/process.md`. Delete `docs/design/` in the same commit, so there is one source of truth.
-6. **Update the readers.** 21 files name `docs/design`: `AGENTS.md` (9 places), 8 scripts, 4 skill files and 8 other docs. Each is updated or removed in the same commit as step 5. `revise-spec` scores files under `docs/design/`, so it changes too.
+5. **Convert the rest in one commit.** All 16 modules, the shared files, the phase files and `openspec/specs/process/spec.md`. Delete `openspec/specs/` in the same commit, so there is one source of truth.
+6. **Update the readers.** 21 files name `docs/design`: `AGENTS.md` (9 places), 8 scripts, 4 skill files and 8 other docs. Each is updated or removed in the same commit as step 5. `revise-spec` scores files under `openspec/specs/`, so it changes too.
 7. **Record the start.** The first commit after the move is the new baseline. Every later spec change goes through `openspec/changes/`.
 
 ### Risks
 
 1. **Criteria that are not behavior.** A rough count on 2026-12-01 found that only 43 of the 259 criteria mention a condition (when, then or if). The rest may state a rule that a scenario must still phrase as an event. Step 2's list gives the real number. It was not counted again.
 2. **A process change needs a delta.** OpenSpec refuses a change with no spec delta (test 7). A process rule lives in the `process` spec, so a rule change is a delta to it. A typo fix skips OpenSpec and is a plain commit.
-3. **Work in progress.** Every open branch that edits `docs/design/` must land or rebase before step 5, or it needs converting.
+3. **Work in progress.** Every open branch that edits `openspec/specs/` must land or rebase before step 5, or it needs converting.
 4. **The rule on process work.** `AGENTS.md` asks the owner before new process work until item 12 is done. The owner's answer to Q46 is that ask.
 5. **Windows.** The `.claude/skills/` links need symlinks. Windows is phase 2, so this waits.
 
@@ -1292,7 +1292,7 @@ This is the part that changes processing logic. Each change touches a shared con
 | --- | --- | --- | --- |
 | E1 | **Decided.** An approval stage joins its tasks into the run branch, runs its gates, and only then stops for the owner | So `tasks.md` is checked before the owner sees it, and it is on the run branch when `implement` starts. Today the approval path calls neither the join nor the gates (`engine.py:600-607`). | `_run_stage` and `_human_stop` in `engine.py`, module 6 (lifecycle) and module 11. See "E1 in detail." |
 | E2 | The approval page shows the change's files | Without it, the owner approves blind. The page renders from disk with no LLM, so P2 holds. | Module 11 (decision packet), `page.py`, `decisions.py`. |
-| E3 | The request names the change and its runbooks | The engine needs to know which folder to read (Q8) and which tracks to build (Q28). | Two new request fields, `change` and `runbooks`. Shared contract ([section 18](../design/shared/18-shared-contracts.md)), and `request.schema.json`. |
+| E3 | The request names the change and its runbooks | The engine needs to know which folder to read (Q8) and which tracks to build (Q28). | Two new request fields, `change` and `runbooks`. Shared contract ([section 18](../../openspec/specs/shared-contracts/spec.md)), and `request.schema.json`. |
 | E4 | The change exists in the base branch before the run starts | The run worktree is created from the base when triage ends (`engine.py:504`). A change that is not in the base cannot be read. | Process and intake check. Recommended: the spec is its own PR, merged first. This matches `AGENTS.md`, which requires a spec approved before code. |
 | E5 | `implement` cannot change the specs or the checks that judge it (Q30) | `scope-diff` checks changed files against scope and deny, and deny wins (`gitops.py:362`). Specs, `proposal.md`, `design.md`, `tasks.md` (the engine ticks it, Q23), `docs/adr/**`, the repo's check script and its test config go in deny. The gate runs the base branch's copy of those files. | `feature.yaml` task or policy. A task already has a `deny` field (`workflow.schema.json`, `$defs.task`), so the deny list needs no schema change. The base-branch copy needs new gate code. |
 | E6 | A command task runs `openspec archive` | See section 4B. | `feature.yaml`, plus a command task allowed to write `openspec/specs/`. |
@@ -1309,7 +1309,7 @@ This is the part that changes processing logic. Each change touches a shared con
 
 - Module 5: the Decisions row `2026-11-24-the-feature-workflow-stage-list` (needs a superseding ADR), the feature section, and the tests `test_feature_matches_the_owner_decided_shape` and `test_feature_has_no_architecture_stage` (`factory/engine/tests/workflow/test_workflow.py`). Both assert the four-stage shape, so they fail by design.
 - Module 5 acceptance criteria (lines 397 to 399 of `05-workflows-and-plugins.md`) are ticked against the old shape. They need new evidence.
-- `docs/design/phase-1.md`: the pilot line and the feature row (lines 51, 56, 59).
+- `openspec/specs/roadmap-phase-1/spec.md`: the pilot line and the feature row (lines 51, 56, 59).
 - `docs/decisions.md`: any line that records the old feature choice.
 
 ## 7. Tools

@@ -58,11 +58,11 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 12. Module: live view and steering
 
-Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared-contracts/spec.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../roadmap-phase-1/spec.md#2-glossary).
 
 You watch any running task through its live log and steer it with notes, which the engine delivers at the next checkpoint. Workers stay headless, so results stay repeatable.
 
-1. The adapter writes the worker's output to `tasks/<id>/worker.log` while the task runs, about once a second, one complete line at a time. The dashboard shows the last 200 lines for each running task. A Claude task shows each message, tool call and tool result as it arrives ([module 9](09-worker-adapters-and-governed-helpers.md), Live log). A tool call that prints nothing adds no line until it ends.
+1. The adapter writes the worker's output to `tasks/<id>/worker.log` while the task runs, about once a second, one complete line at a time. The dashboard shows the last 200 lines for each running task. A Claude task shows each message, tool call and tool result as it arrives ([module 9](../worker-adapters/spec.md), Live log). A tool call that prints nothing adds no line until it ends.
 2. You send a note with `factory note <run>/<task> "text"` or the Add note box. The engine appends it to `notes.jsonl` as queued.
 3. At the next checkpoint, the engine stops the worker and starts a new attempt. The new prompt carries `progress.md`, every delivered note and the scope reminder. Each restart counts toward `max_restarts`.
 4. For a hard rule, add a deny path: `factory note <run>/<task> --deny "auth/**" "text"`. The scope check then fails any edit there, whether or not the worker follows the note.
@@ -71,7 +71,7 @@ You watch any running task through its live log and steer it with notes, which t
 - A note restarts the worker with `progress.md`, the same path as crash recovery. Resuming the harness's own session with the note appended is not used in phase 1; an adapter can add it later without changing how notes are stored or delivered.
 - Before a restart that delivers a note, the engine formats the task's files and makes a final WIP commit, so the restart loses no work.
 - Notes are kept with the task artifacts for audit. `notes.jsonl` is append-only: a `queued` line holds `id`, `text`, `deny`, `by` and `ts`, and a later `delivered` line with the same `id` holds the attempt. Marking a delivered note again changes nothing.
-- A run where notes were used is never auto-merged ([module 13](13-delivery.md)).
+- A run where notes were used is never auto-merged ([module 13](../delivery/spec.md)).
 - A note waits for the next checkpoint, so set `checkpoint_every_minutes` short for risky tasks. Takeover on demand (pause, attach, hand back) is planned for later and needs no change to checkpoints.
 
 **Module contract: 12 Live view and steering**

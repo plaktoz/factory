@@ -229,7 +229,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 3. Module: kit and configuration
 
-Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 1. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#module-map). Build wave: 1. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared-contracts/spec.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../roadmap-phase-1/spec.md#2-glossary).
 
 The kit lives in `factory/` and is replaced whole on update. Local settings live in `.factory/config/` and are committed. All run state lives outside the repo, in the machine's factory home (`~/.factory`), so a moved or deleted repo never loses its runs.
 
@@ -246,7 +246,7 @@ factory/                    the kit: replaced whole on update, never edited
                             factory-config (factory.yaml), merge-policy
                             (12 are written in wave 0. `stage-report`, `test-report`, `source-notes` and `review-findings` had no fields in the
                             spec; the owner accepted the wave 3 drafts as the phase 1 schemas, see
-                            [module 5](05-workflows-and-plugins.md#report-schemas)). `merge` is checked by `factory/schemas/merge.schema.json`, written by hand because module 13 builds the file from a dict; its tests are in `tests/delivery/test_delivery.py`)
+                            [module 5](../workflows-and-plugins/spec.md#report-schemas)). `merge` is checked by `factory/schemas/merge.schema.json`, written by hand because module 13 builds the file from a dict; its tests are in `tests/delivery/test_delivery.py`)
   engine/                   Python engine and the factory CLI (copied by init and upgrade without its tests/ folder, so each snapshot carries it)
   adapters/tracker/         file, github
   adapters/worker/          claude, command, fake
@@ -283,7 +283,7 @@ factory/                    the kit: replaced whole on update, never edited
 
 `.factory/.gitignore` ignores everything except `config/`, so the factory never edits the repo's own `.gitignore`. It needs `!config/**` as well as `!config/`: `*` also matches the files inside `config/`, and `!config/` alone re-includes only the folder, so git tracked none of its files (found in wave 1, 2026-11-14, with `git add --dry-run`).
 
-**YAML is read with YAML 1.2 booleans** (found in wave 0, 2026-11-14). A plain `yaml.safe_load` reads `off`, `on`, `yes` and `no` as booleans, so `helpers: {mode: off}` becomes `False` and a plugin hook key `on:` becomes `True`. Both appear in the spec's own examples ([module 5](05-workflows-and-plugins.md)). Every YAML file the factory reads (config, workflows, plugins, decision files) goes through one safe loader in `config.py` that treats only `true` and `false` as booleans. The loader is a subclass of `SafeLoader` and never runs code. Test: the spec's own examples load with `mode == "off"`.
+**YAML is read with YAML 1.2 booleans** (found in wave 0, 2026-11-14). A plain `yaml.safe_load` reads `off`, `on`, `yes` and `no` as booleans, so `helpers: {mode: off}` becomes `False` and a plugin hook key `on:` becomes `True`. Both appear in the spec's own examples ([module 5](../workflows-and-plugins/spec.md)). Every YAML file the factory reads (config, workflows, plugins, decision files) goes through one safe loader in `config.py` that treats only `true` and `false` as booleans. The loader is a subclass of `SafeLoader` and never runs code. Test: the spec's own examples load with `mode == "off"`.
 
 **Settings**
 
@@ -313,9 +313,9 @@ max_workers: 6                   # machine-wide cap on running workers, shared b
 
 | Repo rule | How the engine meets it |
 | --- | --- |
-| "No commit without a request" | Checkpoint commits stay on a local task branch that is never pushed, and only the join commit is pushed ([module 7](07-git-and-github-operations.md)). The owner accepts this by running `factory init` in the repo; the decision is P1, in [module 7](07-git-and-github-operations.md). |
-| "Remove a worktree only after comparing its files" | `cleanup_check` names the comparison. Unset: a worktree that is not clean is skipped and reported. Set: its exit code decides ([module 17](17-housekeeping.md)). |
-| "No model override" | The engine sends no model flag unless a model is set in config, and records the model the harness reports ([module 9](09-worker-adapters-and-governed-helpers.md), [module 14](14-token-tracking.md)). |
+| "No commit without a request" | Checkpoint commits stay on a local task branch that is never pushed, and only the join commit is pushed ([module 7](../git-and-github/spec.md)). The owner accepts this by running `factory init` in the repo; the decision is P1, in [module 7](../git-and-github/spec.md). |
+| "Remove a worktree only after comparing its files" | `cleanup_check` names the comparison. Unset: a worktree that is not clean is skipped and reported. Set: its exit code decides ([module 17](../housekeeping/spec.md)). |
+| "No model override" | The engine sends no model flag unless a model is set in config, and records the model the harness reports ([module 9](../worker-adapters/spec.md), [module 14](../token-tracking/spec.md)). |
 
 ```mermaid
 flowchart LR
@@ -332,7 +332,7 @@ Machine settings (worktree root, tool paths) come from the per-machine file. Not
 
 **Missing files.** A missing `~/.factory/config.yaml` is the defaults above, not an error. A missing `.factory/config/factory.yaml` is a repo with no config: `load_config` still loads, with only the repo defaults, and `doctor` reports `repo-config` failed with the fix `factory init`.
 
-**One `Config`.** `load_config` returns one `Config` type ([section 18](../shared/18-shared-contracts.md)) with two parts. `.machine` holds the keys of the per-machine file, and `.repo` holds the keys of `factory.yaml`. With `repo=None`, `.repo` is `None` and only machine keys are available. `factory tick` and the other machine commands load it that way ([module 16](16-drivers.md)). There is no separate machine configuration type, loader or schema, so the precedence rule below applies in one place.
+**One `Config`.** `load_config` returns one `Config` type ([section 18](../shared-contracts/spec.md)) with two parts. `.machine` holds the keys of the per-machine file, and `.repo` holds the keys of `factory.yaml`. With `repo=None`, `.repo` is `None` and only machine keys are available. `factory tick` and the other machine commands load it that way ([module 16](../drivers/spec.md)). There is no separate machine configuration type, loader or schema, so the precedence rule below applies in one place.
 
 ```mermaid
 flowchart LR
@@ -343,7 +343,7 @@ flowchart LR
   mo --> t["tick: reads each repo's<br/>settings with load_config(repo)"]
 ```
 
-Harness, model and API key settings are described in [module 9](09-worker-adapters-and-governed-helpers.md). The `harnesses` entry that a repo's `harness` names is read at startup: `default_workers` builds the Codex adapter only after `resolve_harness` accepts that entry, and for `codex` that is its only use in this build. The engine starts each worker with an empty `HarnessConfig` (`engine.py`, `_start_task`), so the command, model and env in the entry do not reach a worker for either harness yet. A Codex worker runs `codex` from `PATH` and takes its key from the scheduler's environment. Passing the resolved entry to workers is open. Run state, worktrees, archives and logs live in the factory home, described next.
+Harness, model and API key settings are described in [module 9](../worker-adapters/spec.md). The `harnesses` entry that a repo's `harness` names is read at startup: `default_workers` builds the Codex adapter only after `resolve_harness` accepts that entry, and for `codex` that is its only use in this build. The engine starts each worker with an empty `HarnessConfig` (`engine.py`, `_start_task`), so the command, model and env in the entry do not reach a worker for either harness yet. A Codex worker runs `codex` from `PATH` and takes its key from the scheduler's environment. Passing the resolved entry to workers is open. Run state, worktrees, archives and logs live in the factory home, described next.
 
 **Factory home**
 
@@ -422,7 +422,7 @@ Housekeeping deletes a snapshot when no unarchived run uses it.
 
 **Upgrade**
 
-`factory upgrade <version>` replaces `factory/` and validates `.factory/config/` against the new schemas. It does not need to wait for active runs: they keep their own snapshots, and new runs use the upgraded kit. It generates no shims: the engine generates them in each worktree when a run starts ([module 10](10-skills.md)).
+`factory upgrade <version>` replaces `factory/` and validates `.factory/config/` against the new schemas. It does not need to wait for active runs: they keep their own snapshots, and new runs use the upgraded kit. It generates no shims: the engine generates them in each worktree when a run starts ([module 10](../skills/spec.md)).
 
 How it fails:
 
@@ -435,13 +435,13 @@ How it fails:
 
 Phase 1 supports macOS and Linux. Windows (Task Scheduler install, `.bat` and `.ps1` handling, retrying atomic replaces, Windows path rules) is phase 2. The code already uses `pathlib` and argument lists, so nothing blocks it.
 
-Python 3.10 or later, `pathlib` for paths, `subprocess` with argument lists, and no shell scripts in the kit's engine. Commands that workflows call, such as `scripts/repro-fails.sh`, belong to the repo; a repo on Windows supplies its own. The external tools are `git`, `gh` when the tracker is GitHub, and `srt` (`@anthropic-ai/sandbox-runtime`, which needs Node 22.12 or later; the factory itself runs on Node 26, tested on 26.13.0) for the sandbox around commands ([module 9](09-worker-adapters-and-governed-helpers.md)). `factory doctor` checks `git` and `gh` itself and the rest through the driver (see Module contract). Python dependencies (PyYAML, jsonschema) are pinned in `factory/requirements.lock`. The launcher builds one virtual environment per distinct lock hash under `$FACTORY_HOME/venvs/` on first use and runs the repo's engine from it, so repos on different kit versions never share packages. *Phase 1b: in phase 1a the launcher builds no venv and the kit has no `requirements.lock`; see the run snapshot rules in the Layout section.*
+Python 3.10 or later, `pathlib` for paths, `subprocess` with argument lists, and no shell scripts in the kit's engine. Commands that workflows call, such as `scripts/repro-fails.sh`, belong to the repo; a repo on Windows supplies its own. The external tools are `git`, `gh` when the tracker is GitHub, and `srt` (`@anthropic-ai/sandbox-runtime`, which needs Node 22.12 or later; the factory itself runs on Node 26, tested on 26.13.0) for the sandbox around commands ([module 9](../worker-adapters/spec.md)). `factory doctor` checks `git` and `gh` itself and the rest through the driver (see Module contract). Python dependencies (PyYAML, jsonschema) are pinned in `factory/requirements.lock`. The launcher builds one virtual environment per distinct lock hash under `$FACTORY_HOME/venvs/` on first use and runs the repo's engine from it, so repos on different kit versions never share packages. *Phase 1b: in phase 1a the launcher builds no venv and the kit has no `requirements.lock`; see the run snapshot rules in the Layout section.*
 
-Phase 1 logs in to Claude with an API key or a gateway token. An OAuth login is out of scope. `factory doctor` starts a probe worker with CLI flags that keep your own plugins, hooks and MCP servers out, and fails if one appears ([module 9](09-worker-adapters-and-governed-helpers.md)). Before the phase 1a pilot, `factory doctor` must pass its canary on Linux.
+Phase 1 logs in to Claude with an API key or a gateway token. An OAuth login is out of scope. `factory doctor` starts a probe worker with CLI flags that keep your own plugins, hooks and MCP servers out, and fails if one appears ([module 9](../worker-adapters/spec.md)). Before the phase 1a pilot, `factory doctor` must pass its canary on Linux.
 
 **Module contract: 3 Kit and configuration**
 
-- **Depends on:** 18 (shared types and schemas). `doctor` here checks only what this module owns: `git`, `gh`, credentials, `factory.yaml` and that the repo's `factory/` matches the installed kit. The checks of 9 (harness binaries, the sandbox canary, the probe worker), 10 (the skills lock and pack size) and 17A (toolchains) are added by the driver's `api.doctor` ([module 16](16-drivers.md)), because those modules depend on 3 and 3 may not import them. Today `api.doctor` adds the 10 checks (`skills-lock`, `practice-packs`) and the 17A checks; the 9 checks (canary, probe, harness binaries) are not wired in yet, and their criteria stay unticked.
+- **Depends on:** 18 (shared types and schemas). `doctor` here checks only what this module owns: `git`, `gh`, credentials, `factory.yaml` and that the repo's `factory/` matches the installed kit. The checks of 9 (harness binaries, the sandbox canary, the probe worker), 10 (the skills lock and pack size) and 17A (toolchains) are added by the driver's `api.doctor` ([module 16](../drivers/spec.md)), because those modules depend on 3 and 3 may not import them. Today `api.doctor` adds the 10 checks (`skills-lock`, `practice-packs`) and the 17A checks; the 9 checks (canary, probe, harness binaries) are not wired in yet, and their criteria stay unticked.
 - **Writes:** `factory/`, `.factory/config/*`, `.factory/.gitignore`, `~/.factory/config.yaml`, the env file.
 - **CLI it backs:** `init`, `upgrade`, `doctor`, `config init`.
 
@@ -480,6 +480,8 @@ def doctor(repo: Path | None, *, as_scheduler: bool = False) -> list[CheckResult
 
 Acceptance criteria:
 
+
+The repo's `factory.yaml` may carry an `apps` list, set up once (`2026-12-03-repo-structure-in-factory-config` D1). Each app has a `name`, a `path`, a `role` (`contract`, `backend` or `frontend`), its `languages` (a list, so an app that holds two languages lists both), and optional `tags`. The schema refuses an unknown role, a missing field and an unknown key. `check_app_paths` refuses two apps whose paths can overlap, with the same rule the workflow loader applies to scopes, so two tracks cannot write one file. `default_scope_for_role` gives a runbook's default scope from the apps whose role matches it; a role with no app gets none. The runbooks themselves (E9) are not built.
 
 
 ## Decisions

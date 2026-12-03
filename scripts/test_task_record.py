@@ -189,7 +189,7 @@ def test_edits_are_sorted_by_where_the_file_lives():
     edit = lambda p: tr.tool_activity("Edit", {"file_path": p})
     assert edit(f"{ROOT}/factory/engine/factory_engine/engine.py") == "build_product"
     assert edit(f"{ROOT}/factory/skills/own/fix/SKILL.md") == "build_product"
-    assert edit(f"{ROOT}/docs/design/modules/06-engine-core.md") == "write_spec"
+    assert edit(f"{ROOT}/openspec/specs/engine-core/spec.md") == "write_spec"
     assert edit(f"{ROOT}/docs/decisions.md") == "edit_records"
     assert edit(f"{ROOT}/AGENTS.md") == "edit_records"
     assert edit("docs/retro/x.json") == "edit_records"
@@ -249,7 +249,7 @@ def test_human_prompts_are_sorted_by_what_they_cost_in_supervision():
     assert k("continue") == k("yes") == "approve"
     assert k("push and PR") == k("yes. push and then create PR") == k("commit, PR for me to merge to main") == "deliver"
     assert k("issue #56 pattern is incorrect. it needs to be designed so that it can start earlier") == "steer"
-    assert k("work on @docs/design/phase-2.md P2-1") == "instruction"
+    assert k("work on @openspec/specs/roadmap-phase-2/spec.md P2-1") == "instruction"
     assert k("Task: Apply four decisions to the spec") == "handoff"
     assert k("<task-notification><task-id>a</task-id></task-notification>") == "harness"
     assert k("<command-name>/clear</command-name>") == "harness"
@@ -279,13 +279,14 @@ def _git(repo, *args):
 
 def test_git_side_rates_each_agent_decision_by_where_it_was_recorded(tmp_path):
     repo = tmp_path / "r"
-    for d in ("docs/adr", "docs/design/modules", "factory/engine"):
+    for d in ("docs/adr", "openspec/specs", "factory/engine"):
         (repo / d).mkdir(parents=True)
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "config", "user.email", "a@b")
     _git(repo, "config", "user.name", "a")
     (repo / "docs/decisions.md").write_text("# d\n")
-    (repo / "docs/design/modules/01-x.md").write_text("## Decisions\n\n| Rule | Why | Not chosen | Id |\n| --- | --- | --- | --- |\n")
+    (repo / "openspec/specs/x").mkdir(parents=True)
+    (repo / "openspec/specs/x/spec.md").write_text("## Decisions\n\n| Rule | Why | Not chosen | Id |\n| --- | --- | --- | --- |\n")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "checkout", "-q", "-b", "feat/x")
@@ -296,7 +297,7 @@ def test_git_side_rates_each_agent_decision_by_where_it_was_recorded(tmp_path):
         _git(repo, "add", ".")
         _git(repo, "commit", "-q", "-m", subject, "-m", f"Agent-Run: r1\n{trailer}")
 
-    commit({"docs/design/modules/01-x.md": "## Decisions\n\n| Rule | Why | Not chosen | Id |\n| --- | --- | --- | --- |\n| a | b | c | 2026-11-23-big |\n"},
+    commit({"openspec/specs/x/spec.md": "## Decisions\n\n| Rule | Why | Not chosen | Id |\n| --- | --- | --- | --- |\n| a | b | c | 2026-11-23-big |\n"},
            "spec row", "Decision: 2026-11-23-big")
     commit({"docs/decisions.md": "# d\n- 2026-11-23 `small`: x. Undo: y.\n"}, "log line", "Decision: small")
     commit({"factory/engine/a.py": "a\nb\nc\n"}, "code", "Decision: mid")

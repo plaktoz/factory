@@ -15,12 +15,13 @@ The spec SHALL hold the reference content of `docs/design/phase-1.md`, unchanged
 
 ## Design
 
+# Software factory phase 1 design
 
 Nov 14, 2026 · @gohleemarble
 
 Phase 1 spec for a reusable software factory, organized by module. Each module states what it owns, its files, its rules, and which parts run without an LLM.
 
-This file is the overview: the route to the vision, decisions made, the glossary and the module map. Every module has its own file under `modules/`, and the cross-cutting sections are under `shared/`. Items moved out of phase 1 are in [phase-2.md](phase-2.md).
+This file is the overview: the route to the vision, decisions made, the glossary and the module map. Every module has its own file under `modules/`, and the cross-cutting sections are under `shared/`. Items moved out of phase 1 are in [phase-2.md](../roadmap-phase-2/spec.md).
 
 ## 1. Overview
 
@@ -28,37 +29,37 @@ The factory is a reusable kit that turns a request into reviewed work through a 
 
 **Vision and principles**
 
-They are in [`docs/vision.md`](../vision.md), which describes the end state and names no phase. This file is the route: what phase 1 builds. Its constraints, so a reader here has them:
+They are in [`docs/vision.md`](../../../docs/vision.md), which describes the end state and names no phase. This file is the route: what phase 1 builds. Its constraints, so a reader here has them:
 
-- Phase 1 runs Claude on macOS and Linux; a repo may also choose Codex (owner decision 2026-11-24), whose remaining proofs are in [phase-2.md](phase-2.md) P2-1. Windows follows in phase 2.
+- Phase 1 runs Claude on macOS and Linux; a repo may also choose Codex (owner decision 2026-11-24), whose remaining proofs are in [phase-2.md](../roadmap-phase-2/spec.md) P2-1. Windows follows in phase 2.
 - Minimal intrusion: a repo gets the `factory/` kit, the factory skills and a `.factory/` folder. An update replaces `factory/` and the skill shims only.
 - Plugin-style workflows: stages adapt to the kind of work (bug fix, feature, new app, chore, research), and tasks inside a stage run in parallel.
-- A workflow must pass with helpers off before native helpers are switched on ([module 9](modules/09-worker-adapters-and-governed-helpers.md)).
+- A workflow must pass with helpers off before native helpers are switched on ([module 9](../worker-adapters/spec.md)).
 
 ### Module map
 
 | # | Module | Owns | Uses an LLM |
 | --- | --- | --- | --- |
-| 3 | [Kit and configuration](modules/03-kit-and-configuration.md) | Layout, settings, worktree root, upgrades | No |
-| 4 | [Intake and triage](modules/04-intake-and-triage.md) | `request.json` from CLI, markdown and GitHub; workflow choice | Only when rules cannot classify |
-| 5 | [Workflows and plugins](modules/05-workflows-and-plugins.md) | Workflow YAML, stages, gates, plugins | No |
-| 6 | [Engine core](modules/06-engine-core.md) | 6A state store (state files, locks, run scanner); 6B engine loop (scheduler, lifecycle, recovery) | No |
-| 7 | [Git and GitHub operations](modules/07-git-and-github-operations.md) | Branches, worktrees, checkpoints, merges, pull requests, issue updates | No |
-| 8 | [Gates, error handling and rework](modules/08-gates-error-handling-and-rework.md) | Retries, routing back, blocked runs | No |
-| 9 | [Worker adapters and helpers](modules/09-worker-adapters-and-governed-helpers.md) | Launching Claude, helper rules, logs, usage | The workers are the LLM |
-| 10 | [Skills](modules/10-skills.md) | Stage-to-skill mapping, lockfile, overrides | Skills are worker instructions |
-| 11 | [Human stops](modules/11-human-stops.md) | Decision files, attention items, notifications, resume | No |
-| 12 | [Live view and steering](modules/12-live-view-and-steering.md) | Log tail, notes | No |
-| 13 | [Delivery](modules/13-delivery.md) | Pull request, merge policy, sinks, run summary | No |
-| 14 | [Token tracking](modules/14-token-tracking.md) | Usage records and reports | No |
-| 15 | [Dashboard](modules/15-dashboard.md) | Server, run scanner, plain page (1a), React UI (1b) | No |
-| 16 | [Drivers](modules/16-drivers.md) | CLI, router skill | The router skill runs inside a chat |
-| 17 | [Housekeeping](modules/17-housekeeping.md) | Cleanup, archive, retention | No |
-| 17A | [Language toolchains, lint and format](modules/17a-language-toolchains.md) | Toolchain profiles per language, detection, format and lint steps | No |
+| 3 | [Kit and configuration](../kit-and-configuration/spec.md) | Layout, settings, worktree root, upgrades | No |
+| 4 | [Intake and triage](../intake-and-triage/spec.md) | `request.json` from CLI, markdown and GitHub; workflow choice | Only when rules cannot classify |
+| 5 | [Workflows and plugins](../workflows-and-plugins/spec.md) | Workflow YAML, stages, gates, plugins | No |
+| 6 | [Engine core](../engine-core/spec.md) | 6A state store (state files, locks, run scanner); 6B engine loop (scheduler, lifecycle, recovery) | No |
+| 7 | [Git and GitHub operations](../git-and-github/spec.md) | Branches, worktrees, checkpoints, merges, pull requests, issue updates | No |
+| 8 | [Gates, error handling and rework](../gates-and-rework/spec.md) | Retries, routing back, blocked runs | No |
+| 9 | [Worker adapters and helpers](../worker-adapters/spec.md) | Launching Claude, helper rules, logs, usage | The workers are the LLM |
+| 10 | [Skills](../skills/spec.md) | Stage-to-skill mapping, lockfile, overrides | Skills are worker instructions |
+| 11 | [Human stops](../human-stops/spec.md) | Decision files, attention items, notifications, resume | No |
+| 12 | [Live view and steering](../live-view/spec.md) | Log tail, notes | No |
+| 13 | [Delivery](../delivery/spec.md) | Pull request, merge policy, sinks, run summary | No |
+| 14 | [Token tracking](../token-tracking/spec.md) | Usage records and reports | No |
+| 15 | [Dashboard](../dashboard/spec.md) | Server, run scanner, plain page (1a), React UI (1b) | No |
+| 16 | [Drivers](../drivers/spec.md) | CLI, router skill | The router skill runs inside a chat |
+| 17 | [Housekeeping](../housekeeping/spec.md) | Cleanup, archive, retention | No |
+| 17A | [Language toolchains, lint and format](../language-toolchains/spec.md) | Toolchain profiles per language, detection, format and lint steps | No |
 
 ### Phase split
 
-Phase 1 is delivered in two steps, and each step has a done line. **Phase 1a is done** when every integration box in [section 20](shared/20-dependencies-and-plan.md) tagged 1a, or tagged for no phase, is ticked, live runs included (owner decision 2026-11-26). **Phase 1b is done** when the boxes in section 20 tagged 1b are ticked too (the research run, and a decision submitted on the dashboard page resumes the right run). Which open module criteria also gate 1b is not settled: module files mark them in different ways ("phase 1b", "(1b)", "1b behavior") and about a dozen open criteria carry no marker, so no command lists them (`criteria.py` lists every open criterion, not by phase). The wave order in [section 20](shared/20-dependencies-and-plan.md) is the same for both; the split decides what each wave leaves out first. Phase 1b is built in this order (owner decision 2026-11-24): the feature workflow, practice packs and MCP, plugins and hooks, then dashboard writes.
+Phase 1 is delivered in two steps, and each step has a done line. **Phase 1a is done** when every integration box in [section 20](../dependencies/spec.md) tagged 1a, or tagged for no phase, is ticked, live runs included (owner decision 2026-11-26). **Phase 1b is done** when the boxes in section 20 tagged 1b are ticked too (the research run, and a decision submitted on the dashboard page resumes the right run). Which open module criteria also gate 1b is not settled: module files mark them in different ways ("phase 1b", "(1b)", "1b behavior") and about a dozen open criteria carry no marker, so no command lists them (`criteria.py` lists every open criterion, not by phase). The wave order in [section 20](../dependencies/spec.md) is the same for both; the split decides what each wave leaves out first. Phase 1b is built in this order (owner decision 2026-11-24): the feature workflow, practice packs and MCP, plugins and hooks, then dashboard writes.
 
 | Area | Phase 1a (walking skeleton) | Phase 1b |
 | --- | --- | --- |
@@ -69,7 +70,7 @@ Phase 1 is delivered in two steps, and each step has a done line. **Phase 1a is 
 | Merge policy | Chores auto-merge, the rest human review | More workflows added to `auto` from `history.jsonl` |
 | Plugins | None | Plugins, hooks and `tasks_from` for plugins |
 | MCP servers, practice packs | None | Both |
-| Toolchains (17A) | Profile loader and the profiles the first target repos need. The spec names one: Python, because the pilot repo is Python ([phase 2](phase-2.md#p2-5-java-application-support), P2-5, "Why it moved": "the pilot repo is Python"; [P2-7](phase-2.md#p2-7-python-application-support) says the same); `plaktoz/test-adapters` is Python and Shell (checked 2026-11-26, GitHub's language list). Shell has no profile. A repo with no matching profile gets no test task, so a feature run there blocks on `gate.no_test_results` until it has a profile or the owner skips the gate ([module 5](modules/05-workflows-and-plugins.md), "A repo with no language profile"; [module 17A](modules/17a-language-toolchains.md), "Verify wiring"). Five profiles ship (`csharp`, `go`, `java`, `python`, `typescript` in `factory/languages/`) | The other shipped languages |
+| Toolchains (17A) | Profile loader and the profiles the first target repos need. The spec names one: Python, because the pilot repo is Python ([phase 2](../roadmap-phase-2/spec.md#p2-5-java-application-support), P2-5, "Why it moved": "the pilot repo is Python"; [P2-7](../roadmap-phase-2/spec.md#p2-7-python-application-support) says the same); `plaktoz/test-adapters` is Python and Shell (checked 2026-11-26, GitHub's language list). Shell has no profile. A repo with no matching profile gets no test task, so a feature run there blocks on `gate.no_test_results` until it has a profile or the owner skips the gate ([module 5](../workflows-and-plugins/spec.md), "A repo with no language profile"; [module 17A](../language-toolchains/spec.md), "Verify wiring"). Five profiles ship (`csharp`, `go`, `java`, `python`, `typescript` in `factory/languages/`) | The other shipped languages |
 | Dashboard | A plain HTML page, read-only: overview, Needs you, run detail, usage, Show JSON. Answers go through `factory decide` and the other CLI commands | The React bundle replaces the plain page. Writes: Submit, notes, retry, goto, skip, abort |
 | Operating systems | macOS and Linux | Windows is phase 2 |
 | Pilot repo | One `factory`-labelled chore or bug-fix issue in `plaktoz/test-adapters`, human merge | Feature work, once the feature workflow lands |
@@ -106,9 +107,9 @@ flowchart LR
   del --> done["Merge and cleanup<br/>issue closed, clean worktree removed"]
 ```
 
-Every request follows this path. A failed gate sends the run back to an earlier stage with a feedback record, and each such edge has a limit (`max` on its `on_fail` or `on_conflict`, for example `{goto: fix, max: 3}`). When the limit is used up, or a worker's retries run out, the run is **Blocked** and waits for a human ([module 6](modules/06-engine-core.md), "Statuses"; [module 8](modules/08-gates-error-handling-and-rework.md), errors). Two edges are different: a person's rework answer (`on_reject`) has no limit, because a person is in the loop each time, and an exhausted interruption limit (`max_interruptions`) fails that task, not the run. Human stops happen inside stages.
+Every request follows this path. A failed gate sends the run back to an earlier stage with a feedback record, and each such edge has a limit (`max` on its `on_fail` or `on_conflict`, for example `{goto: fix, max: 3}`). When the limit is used up, or a worker's retries run out, the run is **Blocked** and waits for a human ([module 6](../engine-core/spec.md), "Statuses"; [module 8](../gates-and-rework/spec.md), errors). Two edges are different: a person's rework answer (`on_reject`) has no limit, because a person is in the loop each time, and an exhausted interruption limit (`max_interruptions`) fails that task, not the run. Human stops happen inside stages.
 
-**Where a failure is specified.** A task that runs past its timeout (`timeout_minutes`, default 30, [module 5](modules/05-workflows-and-plugins.md)) is killed and recorded ([module 6](modules/06-engine-core.md), "Scheduler"), and a crash is recovered from the last checkpoint ("Lock and recovery"). A worker error starts a new attempt, up to `retries` for each task (default 2), and each error class (worker, infrastructure, gate, human) and its handling is in [module 8](modules/08-gates-error-handling-and-rework.md). A sandbox the OS refuses to start fails the attempt with `sandbox.unavailable`, and a settings file that is not JSON is refused before the worker starts ([module 9](modules/09-worker-adapters-and-governed-helpers.md), acceptance criteria and "Threat model and isolation"); a missing `srt` fails with `sandbox.srt_missing` ([section 18](shared/18-shared-contracts.md), "Error-code catalogue"). The tests replay these with a stub, and Linux is not yet verified. A configuration file that is not valid fails with `config.invalid`, naming the file and the form to write ([module 3](modules/03-kit-and-configuration.md)), and a request that is not usable fails with `intake.invalid`, marks the issue `factory:invalid` and creates no run ([module 4](modules/04-intake-and-triage.md)). Every code is in [section 18](shared/18-shared-contracts.md), "Error-code catalogue", including `git.auth_expired` for an expired GitHub login.
+**Where a failure is specified.** A task that runs past its timeout (`timeout_minutes`, default 30, [module 5](../workflows-and-plugins/spec.md)) is killed and recorded ([module 6](../engine-core/spec.md), "Scheduler"), and a crash is recovered from the last checkpoint ("Lock and recovery"). A worker error starts a new attempt, up to `retries` for each task (default 2), and each error class (worker, infrastructure, gate, human) and its handling is in [module 8](../gates-and-rework/spec.md). A sandbox the OS refuses to start fails the attempt with `sandbox.unavailable`, and a settings file that is not JSON is refused before the worker starts ([module 9](../worker-adapters/spec.md), acceptance criteria and "Threat model and isolation"); a missing `srt` fails with `sandbox.srt_missing` ([section 18](../shared-contracts/spec.md), "Error-code catalogue"). The tests replay these with a stub, and Linux is not yet verified. A configuration file that is not valid fails with `config.invalid`, naming the file and the form to write ([module 3](../kit-and-configuration/spec.md)), and a request that is not usable fails with `intake.invalid`, marks the issue `factory:invalid` and creates no run ([module 4](../intake-and-triage/spec.md)). Every code is in [section 18](../shared-contracts/spec.md), "Error-code catalogue", including `git.auth_expired` for an expired GitHub login.
 
 **Decisions made**
 
@@ -137,19 +138,19 @@ Every request follows this path. A failed gate sends the run back to an earlier 
 | Run ownership | The engine holds an OS file lock for its whole life. A crash releases it, a sleeping machine does not. Heartbeats are for display only. |
 | Kit per run | The kit and config are snapshotted from the base branch when a run is created, and the run uses only the snapshot. |
 | Dashboard access | Localhost, Host and Origin checks, and a per-session token. |
-| Worker isolation | Tool allowlist, scrubbed environment, no GitHub token, and Claude Code's own sandbox on for every worker: reads of secrets denied, writes allowed only to the worktree and `$FACTORY_TASK_DIR`. `doctor` runs a canary each time. The factory writes no sandbox wrapper of its own. Residual risk stated in [module 9](modules/09-worker-adapters-and-governed-helpers.md). |
+| Worker isolation | Tool allowlist, scrubbed environment, no GitHub token, and Claude Code's own sandbox on for every worker: reads of secrets denied, writes allowed only to the worktree and `$FACTORY_TASK_DIR`. `doctor` runs a canary each time. The factory writes no sandbox wrapper of its own. Residual risk stated in [module 9](../worker-adapters/spec.md). |
 | Operating systems | macOS and Linux in phase 1. Windows in phase 2. |
-| Harnesses | Claude by default. A repo may choose Codex (`harness: codex`, owner decision 2026-11-24); its live proofs are open in [phase 2](phase-2.md) P2-1. The adapter contract stays harness-neutral, so Codex adds no workflow change. |
+| Harnesses | Claude by default. A repo may choose Codex (`harness: codex`, owner decision 2026-11-24); its live proofs are open in [phase 2](../roadmap-phase-2/spec.md) P2-1. The adapter contract stays harness-neutral, so Codex adds no workflow change. |
 | Phases | Phase 1a is a walking skeleton; phase 1b adds the rest (see Phase split). |
 
 ### Shared sections
 
 | # | Section | Holds |
 | --- | --- | --- |
-| 18 | [Shared contracts](shared/18-shared-contracts.md) | Package layout and ownership, shared types, conventions, CLI exit codes |
-| 19 | [Error handling types](shared/19-error-handling-types.md) | The five handling types every module maps its failures onto |
-| 20 | [Dependencies and plan](shared/20-dependencies-and-plan.md) | Dependency map, interface check, waves and integration tests |
-| A | [Operator walkthrough](../operator-walkthrough.md) | From a clean machine to a merged fix |
+| 18 | [Shared contracts](../shared-contracts/spec.md) | Package layout and ownership, shared types, conventions, CLI exit codes |
+| 19 | [Error handling types](../error-handling-types/spec.md) | The five handling types every module maps its failures onto |
+| 20 | [Dependencies and plan](../dependencies/spec.md) | Dependency map, interface check, waves and integration tests |
+| A | [Operator walkthrough](../../../docs/operator-walkthrough.md) | From a clean machine to a merged fix |
 
 ## 2. Glossary
 

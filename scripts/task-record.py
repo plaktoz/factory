@@ -71,9 +71,9 @@ GH_READ = re.compile(r"\bgh\s+(pr|issue)\s+(view|checks|list|status)\b(?:\s+#?(\
 REPEAT_READ_S = 600
 LONG_WAIT_S = 1800
 SKILL_ACTIVITY = {"decision-page": "decision_pages", "revise-spec": "records_checks"}
-EDIT_RECORDS = {"docs/decisions.md", "docs/tasks.md", "docs/tasks-archive.md", "docs/approvals.md", "docs/process.md",
+EDIT_RECORDS = {"docs/decisions.md", "docs/tasks.md", "docs/tasks-archive.md", "docs/approvals.md",
                 "docs/README.md", "AGENTS.md"}
-MARKERS = ("/factory/", "/docs/", "/scripts/", "/.github/")
+MARKERS = ("/factory/", "/docs/", "/scripts/", "/.github/", "/openspec/")
 
 REOPEN = re.compile(r"\breopen|\bDecisions? row|\bD\d+\b")
 COSTLY = re.compile(r"rotat|secret|token|credential|delete|publish|public|deploy|migrat|data format|schema|"
@@ -108,7 +108,7 @@ def classify(path):
         return None
     if path.startswith("factory/"):
         return "product"
-    if path.startswith("docs/design/"):
+    if path.startswith(("openspec/specs/")):
         return "spec"
     return "process"
 
@@ -130,7 +130,7 @@ def file_activity(path):
         return "edit_records"
     if rel.startswith("docs/adr/"):
         return "write_adr"
-    if rel.startswith("docs/"):
+    if rel.startswith("docs/") or rel.startswith("openspec/specs/"):
         return "write_spec"
     return "build_product"
 
@@ -550,7 +550,7 @@ def _git(repo, *args):
 
 
 def _importance(files):
-    if any(f.startswith(("docs/design/", "docs/adr/")) for f in files):
+    if any(f.startswith(("openspec/specs/", "docs/adr/")) for f in files):
         return "high"
     if files and all(f == "docs/decisions.md" for f in files):
         return "low"
@@ -559,7 +559,7 @@ def _importance(files):
 
 def _category(files):
     first = files[0] if files else ""
-    if first.startswith(("docs/design/", "docs/adr/")):
+    if first.startswith(("openspec/specs/", "docs/adr/")):
         return "spec and design"
     if first == "docs/decisions.md":
         return "reversible choice"

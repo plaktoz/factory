@@ -81,10 +81,10 @@ The module SHALL meet the criterion named in the scenario below.
 - **THEN** `factory/engine/tests/intake/test_intake.py::test_explicit_type_wins_over_every_other_rule` passes
 - **Test:** factory/engine/tests/intake/test_intake.py::test_explicit_type_wins_over_every_other_rule
 
-### Requirement: A `feature` request with an empty `runbooks` list resolves to workflow `feature-oneshot`, and one that names runbooks resolves to `feature`
+### Requirement: A `feature` request with an empty `runbooks` list resolves to workflow `feature-oneshot`, and one that names r
 The module SHALL meet the criterion named in the scenario below.
 
-#### Scenario: A `feature` request with an empty `runbooks` list resolves to workflow `feature-oneshot`, and one that names runbooks resolves to `feature`
+#### Scenario: A `feature` request with an empty `runbooks` list resolves to workflow
 - **CRITERION:** A `feature` request with an empty `runbooks` list resolves to workflow `feature-oneshot`, and one that names runbooks resolves to `feature`. The type stays `feature`, and the type-resolved gate accepts the pair. A person's answer of `feature-oneshot` at a triage stop maps back to type `feature`. (test: factory/engine/tests/intake/test_intake.py::test_a_feature_request_that_names_no_runbook_resolves_to_the_one_shot_workflow, ::test_a_feature_request_that_names_runbooks_resolves_to_the_planned_workflow, ::test_the_other_types_are_unchanged_by_the_one_shot_rule, ::test_the_one_shot_workflow_loads_and_the_type_resolved_gate_accepts_it, ::test_workflow_for_names_the_one_shot_workflow_only_for_a_feature_with_no_runbook; factory/engine/tests/engine/test_engine.py::test_a_person_can_choose_the_one_shot_feature_workflow_at_a_triage_stop)
 - **WHEN** the module is built and its tests run
 - **THEN** `factory/engine/tests/intake/test_intake.py::test_a_feature_request_that_names_no_runbook_resolves_to_the_one_shot_workflow` passes
@@ -94,7 +94,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 4. Module: intake and triage
 
-Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared-contracts/spec.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../roadmap-phase-1/spec.md#2-glossary).
 
 Every source is converted into the same `request.json` at pick-up, before the run is created, because the run's name needs the title. A triage stage then picks the workflow by rules, using an LLM only when the rules fail.
 

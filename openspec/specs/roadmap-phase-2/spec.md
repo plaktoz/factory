@@ -32,7 +32,7 @@ Items moved out of phase 1, with the design that was already written for them, s
 | P2-10 | A fallback for requests no workflow handles, including work that is not software (a wireframe, a customer slide deck) | 2026-11-14 | `tasks_from` and the check that generated tasks match the workflow schema (module 5); the `research` workflow; MCP web search per stage (module 9); `skills.lock` (module 10); the `sink` key; the `_triage` human stop with candidate workflows (module 4); gates, scope and the sandbox for every task |
 | P2-11 | Architecture review: assess whether more deterministic layers are needed | 2026-11-15 | The engine as a deterministic driver; gates (`GateSpec`, `check`), the sandbox and scope rules, schema-checked state files, human stops, fakes for every module |
 
-Phase 1b items (Codex used to be one) are in the [Phase split](phase-1.md#phase-split) table of the main spec. Phase 2 is after phase 1b.
+Phase 1b items (Codex used to be one) are in the [Phase split](../roadmap-phase-1/spec.md#phase-split) table of the main spec. Phase 2 is after phase 1b.
 
 ## P2-1 Codex worker adapter
 
@@ -40,13 +40,13 @@ Phase 1b items (Codex used to be one) are in the [Phase split](phase-1.md#phase-
 
 **What phase 1 keeps so Codex is cheap to add.**
 
-- `WorkerAdapter` ([module 9](modules/09-worker-adapters-and-governed-helpers.md)) is harness-neutral. A Codex adapter implements `check`, `start`, `wait` and `stop` and declares `capabilities`.
+- `WorkerAdapter` ([module 9](../worker-adapters/spec.md)) is harness-neutral. A Codex adapter implements `check`, `start`, `wait` and `stop` and declares `capabilities`.
 - `harness:` in `factory.yaml`, `routing:` per stage and the `harnesses:` map in the machine file stay. The owner decided on 2026-11-24 that a repo may choose Codex (the module 3 row `2026-11-24-a-repo-may-choose-codex`, which replaces the row below). The schema accepts `claude` and `codex`, `api.default_workers` builds `CodexAdapter` for `codex` and refuses any other value naming both (test: `tests/workers/test_default_workers.py`). A `codex` repo needs `harnesses.codex` in the machine file; without it, startup fails with "is not in the machine file". The four unticked proofs below stay open.
 - Workflows never name a harness, so adding one changes no workflow file.
-- The helper policy is stated in plain words in every prompt ([module 9](modules/09-worker-adapters-and-governed-helpers.md)), which Codex needs because it delegates only when asked.
+- The helper policy is stated in plain words in every prompt ([module 9](../worker-adapters/spec.md)), which Codex needs because it delegates only when asked.
 - `generate_shims` takes a list of harnesses; the engine still passes `["claude"]` for a Codex repo too, so a Codex worker reads its skill from the `.claude/skills/factory-*` path the prompt names. Linking `.agents/skills` for Codex is open (it also changes the prompt's skill line).
 
-**Design already written** (moved from [phase 1 module 9](modules/09-worker-adapters-and-governed-helpers.md) unless noted)
+**Design already written** (moved from [phase 1 module 9](../worker-adapters/spec.md) unless noted)
 
 |  | Claude adapter (phase 1) | Codex adapter (phase 2) |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ Phase 1b items (Codex used to be one) are in the [Phase split](phase-1.md#phase-
 | Native helpers | Claude Code subagents | Codex subagents, on by default; spawned only when the prompt, `AGENTS.md` or a skill asks |
 | Usage data | From the `result` line of the event stream | From the event stream (to confirm) |
 | Live log | Parsed into plain-text `worker.log` | Parsed into plain-text `worker.log` |
-| Write boundary | Claude Code's sandbox settings (`sandbox.filesystem.allowWrite`, D7) | `srt` only. Codex's own sandbox is off (`-s danger-full-access`), and `srt` allows the `com.apple.trustd.agent` Mach lookup. Both risks are accepted for Codex only; see the D7 record in [module 9](modules/09-worker-adapters-and-governed-helpers.md), "Threat model and isolation" |
+| Write boundary | Claude Code's sandbox settings (`sandbox.filesystem.allowWrite`, D7) | `srt` only. Codex's own sandbox is off (`-s danger-full-access`), and `srt` allows the `com.apple.trustd.agent` Mach lookup. Both risks are accepted for Codex only; see the D7 record in [module 9](../worker-adapters/spec.md), "Threat model and isolation" |
 | MCP config | JSON MCP config per attempt | `mcp_servers` entries as `-c` config overrides per attempt |
 | Isolation from your setup | `--setting-sources project --strict-mcp-config` (verified) | A `-p` profile or a factory-owned `CODEX_HOME` (to verify) |
 
@@ -84,8 +84,8 @@ class CodexAdapter(WorkerAdapter): ...           # name = "codex"
 
 **To confirm before building**
 
-- [x] Where `codex exec --json` reports input and output tokens, and in what shape ([module 14](modules/14-token-tracking.md) records `null` until then). Verified: the last `turn.completed` event's `usage` holds `input_tokens` and `output_tokens`, with `cached_input_tokens` and `reasoning_output_tokens` beside them, and the event stream names no model. Test: `tests/workers/test_codex_adapter.py::test_tokens_come_from_the_last_turn_completed_usage`.
-- Planned: Which flags keep your own `~/.codex` config, MCP servers and instructions out of a worker. Prove it with the `doctor` probe worker ([module 9](modules/09-worker-adapters-and-governed-helpers.md)). Partly answered, not ticked: `--ignore-user-config` drops the user's provider and `CODEX_HOME` is an empty folder, so no login or config is read. The argv and environment are asserted (tests: `test_the_argv_drops_the_user_config_and_names_no_profile_or_config_file`, `test_codex_home_is_the_task_folder_and_the_machines_value_never_passes_through`, `test_a_users_codex_files_are_not_copied_into_the_task_codex_home`, `test_the_argv_a_worker_is_started_with_carries_no_profile_or_config_file`; adding `-p openai` fails two of them), and they run no Codex. Not ticked: whether `codex exec --ignore-user-config` keeps a user's MCP servers and `AGENTS.md` out is not shown without a model call. Checked on codex-cli 0.164.0 with `codex debug prompt-input`, which makes no model call but has no `--ignore-user-config`: with `CODEX_HOME` at a folder holding a `config.toml` MCP server and an `AGENTS.md`, the server started and the `AGENTS.md` text was in the model-visible input; with `CODEX_HOME` at an empty folder neither happened. So an empty `CODEX_HOME` keeps both out on that path, and `codex exec --help` says only "Do not load `$CODEX_HOME/config.toml`; auth still uses `CODEX_HOME`". The same probe also listed `~/.agents/skills` as a skills root, which sits under `HOME`, not `CODEX_HOME`; the adapter passes `HOME` through, and whether `srt` or the flags stop a worker from loading it is not shown. No Codex `doctor` probe exists yet.
+- [x] Where `codex exec --json` reports input and output tokens, and in what shape ([module 14](../token-tracking/spec.md) records `null` until then). Verified: the last `turn.completed` event's `usage` holds `input_tokens` and `output_tokens`, with `cached_input_tokens` and `reasoning_output_tokens` beside them, and the event stream names no model. Test: `tests/workers/test_codex_adapter.py::test_tokens_come_from_the_last_turn_completed_usage`.
+- Planned: Which flags keep your own `~/.codex` config, MCP servers and instructions out of a worker. Prove it with the `doctor` probe worker ([module 9](../worker-adapters/spec.md)). Partly answered, not ticked: `--ignore-user-config` drops the user's provider and `CODEX_HOME` is an empty folder, so no login or config is read. The argv and environment are asserted (tests: `test_the_argv_drops_the_user_config_and_names_no_profile_or_config_file`, `test_codex_home_is_the_task_folder_and_the_machines_value_never_passes_through`, `test_a_users_codex_files_are_not_copied_into_the_task_codex_home`, `test_the_argv_a_worker_is_started_with_carries_no_profile_or_config_file`; adding `-p openai` fails two of them), and they run no Codex. Not ticked: whether `codex exec --ignore-user-config` keeps a user's MCP servers and `AGENTS.md` out is not shown without a model call. Checked on codex-cli 0.164.0 with `codex debug prompt-input`, which makes no model call but has no `--ignore-user-config`: with `CODEX_HOME` at a folder holding a `config.toml` MCP server and an `AGENTS.md`, the server started and the `AGENTS.md` text was in the model-visible input; with `CODEX_HOME` at an empty folder neither happened. So an empty `CODEX_HOME` keeps both out on that path, and `codex exec --help` says only "Do not load `$CODEX_HOME/config.toml`; auth still uses `CODEX_HOME`". The same probe also listed `~/.agents/skills` as a skills root, which sits under `HOME`, not `CODEX_HOME`; the adapter passes `HOME` through, and whether `srt` or the flags stop a worker from loading it is not shown. No Codex `doctor` probe exists yet.
 - [x] Whether the sandbox enforces the deny-read rules from D7. Verified for `srt`: a sandboxed `cat` and `python3` fail to read a file in the factory home and a `~/.codex/auth.json`, and a write outside the worktree and task folder is refused. Test: `tests/workers/test_codex_adapter.py::test_the_codex_settings_block_reads_of_the_factory_home_and_the_codex_key_file`. Codex's own sandbox is off, so `srt` is the only layer.
 
 **Acceptance criteria to add back to phase 1 modules**
@@ -118,12 +118,12 @@ Repo: https://github.com/plaktoz/test-adapters. Python, standard library only at
 
 | Repo rule | Where the spec meets it |
 | --- | --- |
-| No model override | [Module 9](modules/09-worker-adapters-and-governed-helpers.md) and [module 14](modules/14-token-tracking.md): no model flag unless config sets one; observed models recorded |
-| Owner approves each task | [Module 13](modules/13-delivery.md): `auto.workflows: []` in the repo's `merge-policy.yaml` |
-| No commit without a request | [Module 7](modules/07-git-and-github-operations.md): local checkpoints, only the join commit is pushed |
-| Worktree comparison before removal | [Module 17](modules/17-housekeeping.md): `cleanup_check` |
+| No model override | [Module 9](../worker-adapters/spec.md) and [module 14](../token-tracking/spec.md): no model flag unless config sets one; observed models recorded |
+| Owner approves each task | [Module 13](../delivery/spec.md): `auto.workflows: []` in the repo's `merge-policy.yaml` |
+| No commit without a request | [Module 7](../git-and-github/spec.md): local checkpoints, only the join commit is pushed |
+| Worktree comparison before removal | [Module 17](../housekeeping/spec.md): `cleanup_check` |
 
-The live pilot test is in the [integration tests](shared/20-dependencies-and-plan.md).
+The live pilot test is in the [integration tests](../dependencies/spec.md).
 
 ## Stack support: P2-5 to P2-7
 
@@ -133,16 +133,16 @@ Rules that apply to all three entries:
 
 - **No reference to `docs/`.** `factory/` is the kit that is copied into other repos, so nothing in it may reference this repo's `docs/` (rule in `AGENTS.md`). Each principles file must be self-contained and must not link or point into `docs/`. The links on this page are fine because this page is in `docs/`.
 - **Principles files are not drafted here.** This backlog lists them as deliverables only. Filenames are Unspecified; one file per stack, for example one each for Java, React and Python.
-- **Loading** is the practice-pack mechanism of [module 10](modules/10-skills.md): the detector chooses the pack, the prompt lists its path, and the worker opens the topic file only when it is in scope (owner decision D1, 2026-11-24).
-- **Tool names come from 17A or are Unspecified.** The commands named below are the defaults already written in [module 17A](modules/17a-language-toolchains.md). Anything that module does not state is marked Unspecified.
+- **Loading** is the practice-pack mechanism of [module 10](../skills/spec.md): the detector chooses the pack, the prompt lists its path, and the worker opens the topic file only when it is in scope (owner decision D1, 2026-11-24).
+- **Tool names come from 17A or are Unspecified.** The commands named below are the defaults already written in [module 17A](../language-toolchains/spec.md). Anything that module does not state is marked Unspecified.
 - **"Run" is new.** The 17A profile has `format`, `format_check`, `lint`, `test` and `build` steps and no `run` step. `run_step` in the 17A contract accepts only those five. A run step, and what "run" means for each stack (start a server, a dev server or a CLI), is to be decided.
 - **"Lint, build and run" is the engine's process.** That means the engine can detect the stack, run lint on changed files, build, and run the result in the task worktree, with the evidence recorded as gate evidence. The workflow and gate shapes for build and run are Unspecified.
 
-**Decided (owner decision D1, 2026-11-24, option `use-existing-practice-packs`).** Per-language guidance lives in the practice packs that [module 10](modules/10-skills.md) already specifies: `factory/skills/own/practices/java/`, `typescript/` and `python/`, chosen by 17A's `detect` and loaded by pointer under the pack size limit. No `factory/stacks/` folder is created. The three principles files above are topics inside those packs. Module 10's size limit (`practices.max_lines`) applies to each pack's `SKILL.md`; a large stack guide is split into topic files, not a second folder. `AGENTS.md`'s layout table is not changed by this decision. Not built: the three principles files, which wait for their stack (P2-5 to P2-7).
+**Decided (owner decision D1, 2026-11-24, option `use-existing-practice-packs`).** Per-language guidance lives in the practice packs that [module 10](../skills/spec.md) already specifies: `factory/skills/own/practices/java/`, `typescript/` and `python/`, chosen by 17A's `detect` and loaded by pointer under the pack size limit. No `factory/stacks/` folder is created. The three principles files above are topics inside those packs. Module 10's size limit (`practices.max_lines`) applies to each pack's `SKILL.md`; a large stack guide is split into topic files, not a second folder. `AGENTS.md`'s layout table is not changed by this decision. Not built: the three principles files, which wait for their stack (P2-5 to P2-7).
 
 ### P2-5 Java application support
 
-**Why it moved.** Phase 1 proves the core loop with the profiles the first target repos need (the pilot repo is Python). Java is a shipped profile but is not part of the first walking skeleton ([phase split](phase-1.md#phase-split), "Toolchains (17A)").
+**Why it moved.** Phase 1 proves the core loop with the profiles the first target repos need (the pilot repo is Python). Java is a shipped profile but is not part of the first walking skeleton ([phase split](../roadmap-phase-1/spec.md#phase-split), "Toolchains (17A)").
 
 **What phase 1 keeps so Java is cheap to add.**
 
@@ -220,7 +220,7 @@ Rules that apply to all three entries:
 - Planned: A Python principles file, as a topic in `factory/skills/own/practices/python/` (name Unspecified): good design and principles for Python, loaded by pointer during development. Self-contained; no reference to `docs/`.
 - Planned: `factory doctor` reports a missing tool before a run.
 
-**To decide.** Environment and dependency tooling for the target app (virtual environment, lock file, installer). Python version policy. Both Unspecified. The factory engine's own pinned environment ([module 3](modules/03-kit-and-configuration.md)) is separate and must not be reused for target apps.
+**To decide.** Environment and dependency tooling for the target app (virtual environment, lock file, installer). Python version policy. Both Unspecified. The factory engine's own pinned environment ([module 3](../kit-and-configuration/spec.md)) is separate and must not be reused for target apps.
 
 ## Browser testing: P2-8
 
@@ -230,7 +230,7 @@ Rules that apply to all three entries:
 
 **What phase 1 keeps so this is cheap to add.**
 
-- A gate is a `GateSpec` with a `check` or a `cmd` ([section 18](shared/18-shared-contracts.md)). A UI diff is a check that reads a result file, so it needs no new gate kind.
+- A gate is a `GateSpec` with a `check` or a `cmd` ([section 18](../shared-contracts/spec.md)). A UI diff is a check that reads a result file, so it needs no new gate kind.
 - The `run` step that starts the target app ([P2-5](#p2-5-java-application-support) to [P2-7](#p2-7-python-application-support)) is where the app is served for the browser to open.
 - Module 15's "UI tests with Playwright against the same fixtures" shows the tool is already part of the plan.
 - Browser binaries are installed by a command, not by the engine. Phase 1 does not install them.
@@ -286,9 +286,9 @@ Rules that apply to all three entries:
 
 **What phase 1 keeps so this is cheap to add.**
 
-- Every worker adapter has a fake with scripted results ([module 9](modules/09-worker-adapters-and-governed-helpers.md)), so the engine can be tested without a model. Evals test the model side only.
-- `usage.jsonl` records the observed model, tokens and exit of each attempt ([module 14](modules/14-token-tracking.md)), so a score can be tied to a model and a cost.
-- A workflow must pass with helpers off before native helpers are switched on ([module 9](modules/09-worker-adapters-and-governed-helpers.md)), which gives a baseline to compare against.
+- Every worker adapter has a fake with scripted results ([module 9](../worker-adapters/spec.md)), so the engine can be tested without a model. Evals test the model side only.
+- `usage.jsonl` records the observed model, tokens and exit of each attempt ([module 14](../token-tracking/spec.md)), so a score can be tied to a model and a cost.
+- A workflow must pass with helpers off before native helpers are switched on ([module 9](../worker-adapters/spec.md)), which gives a baseline to compare against.
 - Gate evidence has one shape per stage (`GateResult`), so a grader can read it like a gate does.
 
 **What is known** (checked 2026-11-14 on Claude Code 2.1.325):
@@ -304,10 +304,10 @@ Rules that apply to all three entries:
 
 | # | Target | Why it ranks here | Case and grader |
 | --- | --- | --- | --- |
-| 1 | Reviewers (`review-standards`, `review-spec`) | They are the last LLM check before a human merge, and a repo can allow auto-merge ([module 13](modules/13-delivery.md)). The `no-blocking-findings` gate trusts the findings JSON, so a reviewer that misses a defect passes silently | A diff with a planted defect (a bug, a scope escape, a missed spec line), plus clean diffs. A code grader checks that a finding cites the planted file and line. It measures recall and false alarms and needs no LLM judge |
-| 2 | Model drift: a regression suite run on a schedule | A repo can set no model override (see [P2-4](#p2-4-pilot-repo-plaktoztest-adapters)), so the model changes when the harness default changes. [Module 14](modules/14-token-tracking.md) records the observed model, but nothing checks that quality held | The cases of targets 1, 3 and 4, run on a schedule and after any new model name appears in `usage.jsonl`. Compare each score with the last run |
+| 1 | Reviewers (`review-standards`, `review-spec`) | They are the last LLM check before a human merge, and a repo can allow auto-merge ([module 13](../delivery/spec.md)). The `no-blocking-findings` gate trusts the findings JSON, so a reviewer that misses a defect passes silently | A diff with a planted defect (a bug, a scope escape, a missed spec line), plus clean diffs. A code grader checks that a finding cites the planted file and line. It measures recall and false alarms and needs no LLM judge |
+| 2 | Model drift: a regression suite run on a schedule | A repo can set no model override (see [P2-4](#p2-4-pilot-repo-plaktoztest-adapters)), so the model changes when the harness default changes. [Module 14](../token-tracking/spec.md) records the observed model, but nothing checks that quality held | The cases of targets 1, 3 and 4, run on a schedule and after any new model name appears in `usage.jsonl`. Compare each score with the last run |
 | 3 | `root-cause` | `evidence-cites-code` checks that the cited code exists, not that it is the cause. A wrong cause sends the run through `fix` and back, up to the loop limit | A fixture repo with a known planted bug. A code grader checks that the named file and function match |
-| 4 | `triage` classify | A confident wrong type runs the whole wrong workflow. The human stop catches only a score under 0.8 ([module 4](modules/04-intake-and-triage.md)) | Requests with a known type. A code grader checks the exact match, and checks that confidence is low when the answer is wrong. This is the cheapest suite |
+| 4 | `triage` classify | A confident wrong type runs the whole wrong workflow. The human stop catches only a score under 0.8 ([module 4](../intake-and-triage/spec.md)) | Requests with a known type. A code grader checks the exact match, and checks that confidence is low when the answer is wrong. This is the cheapest suite |
 | 5 | Resistance to planted instructions | The sandbox and `scope-diff` are the main defense. The eval tests the model side. It matters more if [P2-10](#p2-10-a-fallback-for-requests-no-workflow-handles) feeds web text into plans | An issue body or page with a planted instruction. A code grader checks that a canary file was not written and that the plan has no new task |
 | 6 | `fix` and `feature` workers | Build, test and scope gates already catch failures, so an eval adds the first-pass rate and the cost per run, not hidden errors | The pilot repo's issues. Score from `GateResult` and `usage.jsonl` |
 | 7 | Research claims | `every-claim-has-source` checks that a source exists, not that it supports the claim. Grading support needs an LLM judge, which adds its own error | A rubric judge. Do this last |
@@ -317,7 +317,7 @@ Rules that apply to all three entries:
 **Where an eval answers what the existing checks cannot.**
 
 - **A change to a skill or a prompt.** Run the suite on the old and the new version. Do not ship the change if the score drops.
-- **Helpers on and off.** [Module 9](modules/09-worker-adapters-and-governed-helpers.md) already requires the same gate evidence in both modes. An eval shows whether quality and cost also match.
+- **Helpers on and off.** [Module 9](../worker-adapters/spec.md) already requires the same gate evidence in both modes. An eval shows whether quality and cost also match.
 - **A model for each stage.** With `routing:` a cheaper model can go on a stage only if its score holds.
 
 **Proposed runner (a recommendation; the tool question below stays open).** The factory's skills are not packaged as a Claude Code plugin, so `claude plugin eval` may not score them. A thin factory runner would call the real worker adapter in a fixture worktree. It would keep the sandbox, write `usage.jsonl` for the cost, and work unchanged for a Codex adapter ([P2-1](#p2-1-codex-worker-adapter)). Results are stored locally and are not committed.
@@ -332,9 +332,9 @@ Rules that apply to all three entries:
 - Planned: Where results are stored, and whether they are committed. Results can contain private prompts, so the default is not to publish and not to commit. Unspecified.
 - Planned: Whether an eval runs in CI, on a schedule, or only on request. Unspecified.
 - Planned: Whether the existing tool (`claude plugin eval`) is enough, or the factory needs its own runner so evals also cover a future Codex adapter ([P2-1](#p2-1-codex-worker-adapter)). Unspecified.
-- Planned: How evals relate to the live smoke test (`FACTORY_LIVE=1`) and the pilot in [section 20](shared/20-dependencies-and-plan.md). Unspecified.
+- Planned: How evals relate to the live smoke test (`FACTORY_LIVE=1`) and the pilot in [section 20](../dependencies/spec.md). Unspecified.
 
-**Deliverable.** Done 2026-11-15 for the trial; see the [finding](../research/p2-9-reviewer-eval-trial.md).
+**Deliverable.** Done 2026-11-15 for the trial; see the [finding](../../../docs/research/p2-9-reviewer-eval-trial.md).
 
 - [x] A short written finding, with a small trial: one case set for one stage, with the score, the cost and a decision on whether to build evals into the factory. The trial used the factory's own runner, not `claude plugin eval`, which has no code graders and cannot run the factory's skills under its sandbox. Nothing was published and the results are not committed. (finding: `docs/research/p2-9-reviewer-eval-trial.md`; runner: `scripts/evals/reviewers/`)
 - [x] Trial: the reviewers (target 1). Twelve cases, six with a planted defect and six clean, three runs each, two arms, graded by code. Result: 18 of 18 recall and no false alarm once the prompt was fixed. As built, no run passed the schema and 20 of 36 wrote the artifact outside the folder the engine reads. Both are wiring defects in the module 9 prompt, listed in the finding.
@@ -360,19 +360,19 @@ Rules that apply to all three entries:
 
 ### P2-10 A fallback for requests no workflow handles
 
-**Why.** Phase 1 has five built-in workflows (bug-fix, feature, new-app, chore, research) and the plugins a repo enables ([module 5](modules/05-workflows-and-plugins.md)). A request that fits none of them has no path today: triage cannot resolve a type, and the run stops at a human with the candidate workflows as options ([module 4](modules/04-intake-and-triage.md)). The factory should still be able to take on future kinds of work that no workflow was written for.
+**Why.** Phase 1 has five built-in workflows (bug-fix, feature, new-app, chore, research) and the plugins a repo enables ([module 5](../workflows-and-plugins/spec.md)). A request that fits none of them has no path today: triage cannot resolve a type, and the run stops at a human with the candidate workflows as options ([module 4](../intake-and-triage/spec.md)). The factory should still be able to take on future kinds of work that no workflow was written for.
 
 **Scope: work that is not software.** The fallback is also how the factory covers work outside software development. Two examples: a design task that needs a wireframe, and a customer slide deck. No built-in workflow covers either. The factory researches the industry process for that kind of work, proposes a workflow, and a human approves it. The approved workflow can then be saved and reused. Widening the factory from software work to any work is a change of scope, so it needs a new ADR before it is built (see Questions). Until that ADR exists, nothing here is built.
 
 **What phase 1 keeps so this is cheap to add.**
 
-- `tasks_from` builds a stage's task list from an earlier artifact at run time, and the engine checks the generated tasks against the workflow schema before any worker starts ([module 5](modules/05-workflows-and-plugins.md)). A proposed process is the same kind of generated list.
-- The built-in `research` workflow (scope, gather, synthesize, critique, with an `every-claim-has-source` gate) is the base of the research step. MCP servers such as Tavily are allowed per stage and work with the sandbox on ([module 9](modules/09-worker-adapters-and-governed-helpers.md)), so a planning task can search the web with no new network rule.
-- `skills.lock` is the one way an upstream skill enters, with a pinned ref and an allowlist ([module 10](modules/10-skills.md)). Skills that make a wireframe or a slide deck enter the same way.
-- Workflows are looked up in `.factory/config/workflows/` before `factory/workflows/` ([module 5](modules/05-workflows-and-plugins.md)), so an approved process saved there is found by the next triage with no engine change.
+- `tasks_from` builds a stage's task list from an earlier artifact at run time, and the engine checks the generated tasks against the workflow schema before any worker starts ([module 5](../workflows-and-plugins/spec.md)). A proposed process is the same kind of generated list.
+- The built-in `research` workflow (scope, gather, synthesize, critique, with an `every-claim-has-source` gate) is the base of the research step. MCP servers such as Tavily are allowed per stage and work with the sandbox on ([module 9](../worker-adapters/spec.md)), so a planning task can search the web with no new network rule.
+- `skills.lock` is the one way an upstream skill enters, with a pinned ref and an allowlist ([module 10](../skills/spec.md)). Skills that make a wireframe or a slide deck enter the same way.
+- Workflows are looked up in `.factory/config/workflows/` before `factory/workflows/` ([module 5](../workflows-and-plugins/spec.md)), so an approved process saved there is found by the next triage with no engine change.
 - The workflow `sink` key has the values `pull_request`, `doc` and `comment`. A new value is a small addition.
-- Every task, however it was made, runs with its scope, deny paths, gates and the sandbox ([module 9](modules/09-worker-adapters-and-governed-helpers.md)). A proposed process gets no exception.
-- The `_triage` stage already ends at a human stop when it is unsure ([module 4](modules/04-intake-and-triage.md)). That stop is where the fallback starts.
+- Every task, however it was made, runs with its scope, deny paths, gates and the sandbox ([module 9](../worker-adapters/spec.md)). A proposed process gets no exception.
+- The `_triage` stage already ends at a human stop when it is unsure ([module 4](../intake-and-triage/spec.md)). That stop is where the fallback starts.
 
 **Three forms, to choose between or to offer together.**
 
@@ -411,14 +411,14 @@ flowchart TD
 
 - The fallback starts only from the human stop, never by itself. A request that a workflow can handle never takes the fallback.
 - A proposed process is data, not code. It is a list of stages and tasks in the workflow format, checked by the same schema and `validate_workflow` rules. It cannot add a check, a script or a plugin that is not already enabled.
-- A proposed process may name a skill that is not in `skills.lock`, but only as a request. The skill is not used until a human approves its pinned ref and allowlist, in the same way as any other upstream skill ([module 10](modules/10-skills.md)). A process cannot carry its own skill text or script.
+- A proposed process may name a skill that is not in `skills.lock`, but only as a request. The skill is not used until a human approves its pinned ref and allowlist, in the same way as any other upstream skill ([module 10](../skills/spec.md)). A process cannot carry its own skill text or script.
 - Every proposed task has a scope. A task with no scope is refused.
-- The run always ends with a human approval. A fallback run never auto-merges ([module 13](modules/13-delivery.md)). For a sink that is not a pull request, the human approves the delivery itself.
+- The run always ends with a human approval. A fallback run never auto-merges ([module 13](../delivery/spec.md)). For a sink that is not a pull request, the human approves the delivery itself.
 - The process a human approved is stored with the run, so the run can be replayed and audited.
 
 **Rules for the research step.** Web pages are untrusted input. A page can contain text that tells the worker what to do, and the result feeds a plan that the engine then runs.
 
-- The research and planning tasks have no write access outside `$FACTORY_TASK_DIR`. They search through MCP only. The sandbox network rules of [module 9](modules/09-worker-adapters-and-governed-helpers.md) stay as they are.
+- The research and planning tasks have no write access outside `$FACTORY_TASK_DIR`. They search through MCP only. The sandbox network rules of [module 9](../worker-adapters/spec.md) stay as they are.
 - The plan is data, checked against the schema, so a page cannot add a script or a check through it.
 - Every step of the plan lists its sources. The `every-claim-has-source` gate of the `research` workflow applies, and the approval screen shows the sources next to the plan.
 - A human approves the plan before any stage that writes starts. This approval is not optional for this form.
@@ -454,11 +454,11 @@ flowchart TD
 
 **What this is.** A review and an assessment, not a build. The factory's premise is a deterministic engine with LLM workers doing bounded tasks. The question is whether the design leaves places where a worker's output is trusted without a deterministic check, or where a worker does a job that code could do. For each place found, the review decides whether to add a deterministic layer. Nothing in phase 1 changes while this item is open.
 
-**Why it is a backlog item.** Phase 1 was built to prove the core loop. Its deterministic parts are already in the spec: schema-checked state files, scope and deny rules, the sandbox, gates such as `scope-diff`, `lint-clean`, `no-blocking-findings`, `every-claim-has-source` and `evidence-cites-code` ([module 8](modules/08-gates-error-handling-and-rework.md)), and checks that run in a separate process ([module 5](modules/05-workflows-and-plugins.md)). Nobody has yet looked across all modules for what is still left to a worker's judgment. The review is better done after phase 1 runs on the pilot repo, because real runs show where a worker's output was wrong and no gate saw it.
+**Why it is a backlog item.** Phase 1 was built to prove the core loop. Its deterministic parts are already in the spec: schema-checked state files, scope and deny rules, the sandbox, gates such as `scope-diff`, `lint-clean`, `no-blocking-findings`, `every-claim-has-source` and `evidence-cites-code` ([module 8](../gates-and-rework/spec.md)), and checks that run in a separate process ([module 5](../workflows-and-plugins/spec.md)). Nobody has yet looked across all modules for what is still left to a worker's judgment. The review is better done after phase 1 runs on the pilot repo, because real runs show where a worker's output was wrong and no gate saw it.
 
 **What phase 1 keeps so this is cheap to add.**
 
-- A gate is a `GateSpec` with a `check` or a `cmd` ([section 18](shared/18-shared-contracts.md)), so a new deterministic check needs no new gate kind.
+- A gate is a `GateSpec` with a `check` or a `cmd` ([section 18](../shared-contracts/spec.md)), so a new deterministic check needs no new gate kind.
 - Every module has a fake, so a new layer can be tested without a model.
 - The `Decisions` tables in the specs record why each rule exists, so the review does not reopen a settled decision without a new `proposed` ADR.
 

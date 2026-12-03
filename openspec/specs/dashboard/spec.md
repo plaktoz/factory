@@ -112,7 +112,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 15. Module: dashboard
 
-Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 3. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#module-map). Build wave: 3. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared-contracts/spec.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../roadmap-phase-1/spec.md#2-glossary).
 
 One local Python server, started with `factory dashboard`, serves the dashboard page: a plain HTML page in phase 1a, the prebuilt React bundle in phase 1b (owner decision, 2026-11-15). It reads every run's files in the factory home directly and refreshes every 5 seconds. Its writes go through the same engine functions the CLI uses.
 
@@ -133,7 +133,7 @@ An OS file watcher could replace polling later, but polling stays the default be
 - **Overview:** counters (running, Needs you, blocked, conflict warnings, done today) and runs grouped by repo.
 - **Needs you:** every attention item across repos, oldest first. A decision item has Open page and Copy path buttons; a blocked run has its action buttons.
 - **Run detail:** the stage strip with rework loops, tasks with status and attempts, log tail, notes, failure panel, decisions, usage, merge result and conflict signals.
-- **Decision page:** the generated HTML file, served as is ([module 11](11-human-stops.md)).
+- **Decision page:** the generated HTML file, served as is ([module 11](../human-stops/spec.md)).
 - **Usage:** token totals by observed model, repo and day.
 - **Show JSON:** the exact document the page is rendering.
 
@@ -152,7 +152,7 @@ An OS file watcher could replace polling later, but polling stays the default be
 **Rules**
 
 - The server binds to localhost and rejects any request whose `Host` is not the configured dashboard address, and any `POST` whose `Origin` is not the dashboard itself, so a web page in your browser cannot send commands to it.
-- **Session token.** At start the server makes a random token, stores it with its pid and port in `$FACTORY_HOME/dashboard.json` (mode 0600; workers run as the same user, so the factory-home deny-read rule in [module 9](09-worker-adapters-and-governed-helpers.md) is what keeps them out, and the residual risk there applies), and `factory dashboard` prints and opens `http://127.0.0.1:8765/?token=...`. The page keeps the token in memory and sends it on every API call; the server refuses any `/api` or decision-page request without it. A new token is made at each start, so an old bookmark stops working.
+- **Session token.** At start the server makes a random token, stores it with its pid and port in `$FACTORY_HOME/dashboard.json` (mode 0600; workers run as the same user, so the factory-home deny-read rule in [module 9](../worker-adapters/spec.md) is what keeps them out, and the residual risk there applies), and `factory dashboard` prints and opens `http://127.0.0.1:8765/?token=...`. The page keeps the token in memory and sends it on every API call; the server refuses any `/api` or decision-page request without it. A new token is made at each start, so an old bookmark stops working.
 - A decision page served by the dashboard gets the token injected when it is served, never saved in the file on disk. Opened from disk, the page still shows the command and cannot submit.
 - It has no user accounts. Do not expose it beyond your machine without an authenticating proxy.
 - It reads only these files under `$FACTORY_HOME/runs/`: `request.json`, `run.json`, `task.json`, `events.jsonl`, `usage.jsonl`, `decisions/*.yaml`, `decisions/*.html`, `merge.json`, `summary.md` and `worker.log`. JSON and YAML are validated against their schemas and rejected if invalid. Every reader of `events.jsonl`, the dashboard included, skips or ignores `run_snapshot` events; only the rebuild in module 6 reads them.

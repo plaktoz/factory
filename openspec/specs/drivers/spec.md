@@ -139,7 +139,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 16. Module: drivers
 
-Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 4. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#module-map). Build wave: 4. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared-contracts/spec.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../roadmap-phase-1/spec.md#2-glossary).
 
 The CLI is the primary driver and the only path that changes state. The router skill is a chat front end that calls the CLI and never starts tasks.
 
@@ -147,7 +147,7 @@ The CLI is the primary driver and the only path that changes state. The router s
 | --- | --- |
 | `factory init` | Creates `.factory/` with its `.gitignore`, a starter `config/` and the shim excludes |
 | `factory upgrade <version>` | Replaces `factory/`, regenerates shims, validates config |
-| `factory doctor [--as-scheduler]` | Checks git, gh, harness binaries, variables and auth, and runs the worker sandbox canary ([module 9](09-worker-adapters-and-governed-helpers.md)); optionally in a cron-like environment |
+| `factory doctor [--as-scheduler]` | Checks git, gh, harness binaries, variables and auth, and runs the worker sandbox canary ([module 9](../worker-adapters/spec.md)); optionally in a cron-like environment |
 | `factory tick [--all-repos] [--env-file]` | One scheduled pass: sync, start and resume engines, reminders, housekeeping |
 | `factory schedule install --every 10m` / `remove` | Adds or removes the OS scheduler entry for `tick` |
 | `factory schedule at --at <local time> --name <job> -- <command>` / `remove --name <job>` | Writes or deletes an OS entry that runs one command once, from the current folder. Like `install`, it only writes the file and prints the `launchctl bootstrap` or `systemctl --user enable --now` line; the user loads it. Once loaded it outlives the session that asked for it. The time is local, with no year, and must be in the future. The command's output goes to `~/.factory/logs/once-<name>.log`; a command that fails still removes the entry, and the entry exits with its code. A second `at` with the same name overwrites the file. A machine that is off at the time is untested. |
@@ -155,7 +155,7 @@ The CLI is the primary driver and the only path that changes state. The router s
 | `factory sync` / `factory watch [--every 10m]` | Reads issues and the inbox once / runs `tick` in a foreground loop |
 | `factory run [<run> \| --all] [--detach]` | Starts an engine on runs that can proceed |
 | `factory resume <run>` | Continues a run whose engine has died (lock free). There is no `--force` option (decision `resume-has-no-force`) |
-| `factory recover <run> [--rebuild]` | Closes open attempts; `--rebuild` writes `run.json` from the last `run_snapshot` in `events.jsonl` (decision E1, [module 6](06-engine-core.md)) |
+| `factory recover <run> [--rebuild]` | Closes open attempts; `--rebuild` writes `run.json` from the last `run_snapshot` in `events.jsonl` (decision E1, [module 6](../engine-core/spec.md)) |
 | `factory status [<run>]` | Runs and stages in this repo; --here inside a worktree shows that run. Related: factory where, factory events |
 | `factory inbox` | Attention items across all repos, with decision page paths |
 | `factory open <run> [--stage <s>]` | Opens the decision page in the default browser |
@@ -221,7 +221,7 @@ def install_once(name: str, at: datetime, command: list[str], *, home: Path, cwd
 | Command | Parameters | Behavior | Exit codes |
 | --- | --- | --- | --- |
 | `factory run` | `[<run> ...] \| --all`, `--detach`, `--poll 5`, `--json` | Takes each run's lock and drives it until done, failed, aborted, blocked or waiting. `--detach` starts the engine in the background and returns its pid | 0, 1, 3, 4, 5 |
-| `factory tick` | `--all-repos \| --repo <path>`, `--env-file <path>`, `--json` | The scheduled pass in [module 6](06-engine-core.md). Never runs a worker, and returns within seconds. `--all-repos` syncs every repo listed in `repos` in the machine config and every repo that has a run | 0, 1, 2 |
+| `factory tick` | `--all-repos \| --repo <path>`, `--env-file <path>`, `--json` | The scheduled pass in [module 6](../engine-core/spec.md). Never runs a worker, and returns within seconds. `--all-repos` syncs every repo listed in `repos` in the machine config and every repo that has a run | 0, 1, 2 |
 | `factory decide` | `<run> [--stage <s>] --packet <sha> D1=opt-a ... [--notes] [--question D1="..."] [--by] [--json]` | Records the answer, then starts an engine if none holds the lock. Answers are trailing `ID=option` tokens, in any position | 0, 2 (stale packet, bad choice, or a token that is not `ID=option`) |
 | `factory add` | `"title" [--type] [--body file] [--files a.md b.md] [--repo]` | Creates the run and prints its id; starts an engine unless `--no-run` | 0, 2 |
 | `factory sync` | `[--repo] [--json]` | Reads sources once and creates runs without starting engines | 0, 1 |

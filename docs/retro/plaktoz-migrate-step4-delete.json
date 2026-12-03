@@ -1,0 +1,42 @@
+{
+  "task": "migrate-step4-delete",
+  "branch": "plaktoz/migrate-step4-delete",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 197,
+    "process": 159
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "migrate-step4-delete"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2026-12-02-move-this-repos-specs-to-openspec",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "7a0bca8fb"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {}
+}

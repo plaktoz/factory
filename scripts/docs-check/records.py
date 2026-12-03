@@ -14,9 +14,9 @@ Run from the repo root: python3 -I scripts/docs-check/records.py .
    3 merges behind. Every merge made it stale, so it was removed; `git log origin/main` is the source for the sha.
 4. A PR that docs/tasks.md calls open or blocked (the same item says "not merged", "open and
    not merged" or "blocked") must not already be merged on origin/main.
-5. docs/adr/ holds only proposed ADRs (docs/process.md, the fold rule). Each one has front matter with
+5. docs/adr/ holds only proposed ADRs (the process spec, the fold rule). Each one has front matter with
    status: proposed and a body. An accepted or superseded ADR is folded into a spec's Decisions table and
-   its file deleted. No file under docs/design/, AGENTS.md or docs/process.md links to an ADR that is not
+   its file deleted. No file under openspec/specs/ or AGENTS.md links to an ADR that is not
    a proposed ADR in docs/adr/.
 6. docs/reviews/ is retired (last commit 746ec67): the folder must not exist, and
    docs/tasks.md must not name it. ADRs may still cite it; they are not edited.
@@ -27,7 +27,7 @@ Run from the repo root: python3 -I scripts/docs-check/records.py .
    choice made at the recommendation can be found and reversed.
 9. A pull request merged on main since 2026-11-22 must not name an open issue in its title (AGENTS.md,
    "Close the ticket with the work"). Skipped, with a note, when `gh` cannot answer.
-10. A Decisions-table row in docs/design/ or docs/process.md has a real Why and Not chosen, not a placeholder such
+10. A Decisions-table row in openspec/specs/ has a real Why and Not chosen, not a placeholder such
    as "Not recorded in the ADR" (decision_rows.py).
 """
 import json, re, subprocess, sys
@@ -104,12 +104,12 @@ for adr in sorted(p for p in adr_dir.rglob("*") if p.is_file() and p.name != "RE
     if len(statuses) != 1:
         problems.append(f"{adr.name}: needs exactly one status line, found {len(statuses)}")
     elif statuses[0] != "proposed":
-        problems.append(f"{adr.name}: status is {statuses[0]}; fold it into a spec Decisions table and delete the file (docs/process.md)")
+        problems.append(f"{adr.name}: status is {statuses[0]}; fold it into a spec Decisions table and delete the file (openspec/specs/process/spec.md)")
     else:
         proposed.add(adr.name)
 # Specs, AGENTS.md and process.md must not depend on an ADR that is not proposed. Skills and
 # calibration records may name a folded ADR as history.
-scanned = [root / "AGENTS.md", root / "docs/process.md", *sorted((root / "docs/design").rglob("*.md"))]
+scanned = [root / "AGENTS.md", *sorted((root / "openspec/specs").rglob("*.md"))]
 for doc in scanned:
     if doc.exists():
         for name in set(re.findall(r"adr/(2\d{3}-[0-9a-z_-]+)(?:\.md)?", doc.read_text(encoding="utf-8"))):
@@ -139,7 +139,7 @@ else:
 
 import decision_rows  # noqa: E402
 
-for spec in sorted([*(root / "docs/design").rglob("*.md"), root / "docs/process.md"]):
+for spec in sorted((root / "openspec/specs").rglob("*.md")):
     if spec.is_file():
         problems += decision_rows.placeholder_problems(spec.relative_to(root).as_posix(), spec.read_text(encoding="utf-8"))
 

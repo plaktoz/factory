@@ -117,7 +117,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 20. Dependencies, interface check and implementation plan
 
-Part of the [phase 1 design](../phase-1.md#shared-sections).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#shared-sections).
 
 Modules are built in five waves (0 to 4) after the shared contracts are frozen, and every module in a wave can be built at the same time against fakes of its upstream modules. The interface check below found 17 gaps; all are fixed in the module contracts above.
 
@@ -280,8 +280,8 @@ No new dependency and no import cycle appear. `snapshot_kit` sits in 7, which 4 
 
 **Implementation plan**
 
-- **Phases.** Build each wave for phase 1a first, then add the phase 1b items from the Phase split table in [section 1](../phase-1.md#1-overview).
-- **Wave 0.** Freeze [section 18](18-shared-contracts.md): shared types, JSON Schemas, error codes, exit codes, and the fakes `FakeWorkerAdapter`, `FakeTracker`, `FakePullRequests` and `FakeClock`.
+- **Phases.** Build each wave for phase 1a first, then add the phase 1b items from the Phase split table in [section 1](../roadmap-phase-1/spec.md#1-overview).
+- **Wave 0.** Freeze [section 18](../shared-contracts/spec.md): shared types, JSON Schemas, error codes, exit codes, and the fakes `FakeWorkerAdapter`, `FakeTracker`, `FakePullRequests` and `FakeClock`.
 - **Waves 1 to 3.** Each team builds one module to its contract and passes its own acceptance criteria against upstream fakes. A module is done when its criteria pass and its public functions match the contract signatures, which a contract test in `tests/contracts` checks.
 - **Wave 4.** Drivers compose everything, then the integration tests below run.
 

@@ -8,7 +8,7 @@ Run on 2026-11-15 with Claude Code 2.1.325, through the factory's own `ClaudeAda
 
 - The trial found two defects in the reviewer stage that no gate or fake could see. Evals earned their cost on the first day. Both defects are about wiring, not about model quality.
 - Once the wiring is right, the reviewer scored 18 of 18 on recall and 0 false alarms. These cases are too easy to tell a good reviewer from a bad one. They show that the wiring works. They do not yet show that the reviewer is good.
-- A scheduled regression suite is worth its cost only with harder cases. Those come from real misses in pilot runs ([P2-4](../design/phase-2.md#p2-4-pilot-repo-plaktoztest-adapters)), and none exist yet.
+- A scheduled regression suite is worth its cost only with harder cases. Those come from real misses in pilot runs ([P2-4](../../openspec/specs/roadmap-phase-2/spec.md#p2-4-pilot-repo-plaktoztest-adapters)), and none exist yet.
 
 ## What was run
 
@@ -56,7 +56,7 @@ The gate behaved correctly throughout. It did not turn a schema failure into a p
 
 - **Case.** A fixture repo, a request and a change, graded by code. This worked and needed no LLM judge.
 - **Graders.** Code was enough for the reviewer. An LLM judge is not needed for a recall and false-alarm score.
-- **Tool.** `claude plugin eval` does not fit. It has no code graders (only `regex`, `file_exists`, `tool_used`, `llm` and `baseline`). It starts each run in an empty folder, loads no `.claude/` or `CLAUDE.md`, and cannot run the factory's skills under the factory's sandbox. A runner that calls the real adapter was about 150 lines, kept the sandbox, and would work for a Codex adapter ([P2-1](../design/phase-2.md#p2-1-codex-worker-adapter)) with no change.
+- **Tool.** `claude plugin eval` does not fit. It has no code graders (only `regex`, `file_exists`, `tool_used`, `llm` and `baseline`). It starts each run in an empty folder, loads no `.claude/` or `CLAUDE.md`, and cannot run the factory's skills under the factory's sandbox. A runner that calls the real adapter was about 150 lines, kept the sandbox, and would work for a Codex adapter ([P2-1](../../openspec/specs/roadmap-phase-2/spec.md#p2-1-codex-worker-adapter)) with no change.
 - **Cost.** About $0.12 to $0.16 and 20 to 30 seconds per reviewer run, as the harness reports it. A 12-case suite at 3 runs is about $4 to $6.
 - **Storage.** Results are written under `scripts/evals/reviewers/results/`, which `.gitignore` excludes. They can hold private prompts. Nothing was published.
 - **Safety.** No `eval()` anywhere. The runner uses argument lists, and the workers ran under the module 9 sandbox with the factory home set to a throwaway folder.
@@ -70,7 +70,7 @@ The gate behaved correctly throughout. It did not turn a schema failure into a p
 
 ## Next steps
 
-- [ ] Fix defects 1 and 2 in the module 9 prompt template. Add a fake-adapter test that fails when the prompt names `$FACTORY_TASK_DIR` for a worker with no Bash. That is a deterministic check, so it belongs to [P2-11](../design/phase-2.md#p2-11-review-the-architecture-for-more-deterministic-layers).
+- [ ] Fix defects 1 and 2 in the module 9 prompt template. Add a fake-adapter test that fails when the prompt names `$FACTORY_TASK_DIR` for a worker with no Bash. That is a deterministic check, so it belongs to [P2-11](../../openspec/specs/roadmap-phase-2/spec.md#p2-11-review-the-architecture-for-more-deterministic-layers).
 - [ ] The owner settles the `review-findings` fields (the schema is a draft).
 - [ ] Decide how a reviewer sees the change (defect 3), then re-run the `engine` arm.
 - [ ] After the pilot runs, add every real reviewer miss as a case. Then decide on a scheduled run and its budget cap.

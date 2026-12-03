@@ -292,18 +292,18 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 6. Module: engine core
 
-Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 1 (6A), 3 (6B). Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#module-map). Build wave: 1 (6A), 3 (6B). Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared-contracts/spec.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../roadmap-phase-1/spec.md#2-glossary).
 
 The engine owns the run lifecycle, the state files, the scheduler, the lock on each run and crash recovery. Nothing in it calls an LLM.
 
-**Boundary.** This file gives the scheduler pass ("What one tick does", below) for context. The `factory tick` command that runs it is built in [module 16](16-drivers.md), which also writes `tick.json`. The word *tick* has two meanings: the **scheduler tick** is the machine-wide pass of `factory tick` that starts engines; `Engine.tick(run_id)` is one pass of one run's engine. Only the second writes a run's state.
+**Boundary.** This file gives the scheduler pass ("What one tick does", below) for context. The `factory tick` command that runs it is built in [module 16](../drivers/spec.md), which also writes `tick.json`. The word *tick* has two meanings: the **scheduler tick** is the machine-wide pass of `factory tick` that starts engines; `Engine.tick(run_id)` is one pass of one run's engine. Only the second writes a run's state.
 
 **Run lifecycle**
 
 1. `factory add` or `factory sync` creates the run: run id, branch, worktree, `request.json`, `run.json`, event `run_created`.
 2. `factory run` starts an engine process. It takes the lock on each run it drives, schedules tasks, runs gates, joins and moves stages.
 3. A stage with `approval: human` and at least one gate joins its tasks and runs its gates before it stops, as any stage does. A failed gate routes back through the stage's `on_fail` edge and the owner is not asked. A stage with `approval: human` and no gate stops straight away. (E1, `feature-openspec.md` section 6.) At a human stop, the run waits as `awaiting_approval` or `blocked`; while GitHub or the network is down it waits as `retrying`. When every run it drives is done or waiting on a human, the engine process exits.
-4. An answer (dashboard, CLI, chat or file edit) restarts an engine on that run, which continues where it stopped ([module 11](11-human-stops.md)).
+4. An answer (dashboard, CLI, chat or file edit) restarts an engine on that run, which continues where it stopped ([module 11](../human-stops/spec.md)).
 5. Delivery opens the pull request or writes the sink and writes `summary.md`. A run with a pull request then waits as `awaiting_approval` at its merge review, and ends `done` when GitHub merges the pull request or `aborted` when it is closed; red CI sends it back through the last stage's `on_fail` edge, with the failing check output as feedback. Red CI pushes the fix to the open pull request; it opens no second pull request. A run with any other sink ends `done` at once. A run can also end `failed`.
 
 **Scheduled ticks**
@@ -504,7 +504,7 @@ The dashboard derives one more, `stale`, when a run's status is `running` but no
 }
 ```
 
-The example above is the frozen `Run` type of [section 18](../shared/18-shared-contracts.md) written to `run.json`. Per-task detail (attempts, helpers used, `needs`) is not in `run.json`: it is in each `task.json` and in `usage.jsonl`, so the run file stays one shape. The earlier example of this file nested task detail under each stage and used a short `request` object; section 18 supersedes it (decision R1).
+The example above is the frozen `Run` type of [section 18](../shared-contracts/spec.md) written to `run.json`. Per-task detail (attempts, helpers used, `needs`) is not in `run.json`: it is in each `task.json` and in `usage.jsonl`, so the run file stays one shape. The earlier example of this file nested task detail under each stage and used a short `request` object; section 18 supersedes it (decision R1).
 
 **Scheduler**
 
@@ -664,7 +664,7 @@ class TickResult:   started: list[str]; finished: list[str]; gates: list[GateRes
                     routed_to: str | None; attention: AttentionItem | None
 ```
 
-`EngineResult.exit_code` is one code for every run the call drove, the first of these that holds: 4 if any run is blocked, 3 if any waits on a human, 1 if any failed, else 0 (the codes are in [section 18](../shared/18-shared-contracts.md)). A failed run next to a waiting one gives 3, so a script that must see every failure reads `runs` (owner decision D7, 2026-11-22).
+`EngineResult.exit_code` is one code for every run the call drove, the first of these that holds: 4 if any run is blocked, 3 if any waits on a human, 1 if any failed, else 0 (the codes are in [section 18](../shared-contracts/spec.md)). A failed run next to a waiting one gives 3, so a script that must see every failure reads `runs` (owner decision D7, 2026-11-22).
 
 All collaborators are injected, so 6B is tested end to end with `FakeWorkerAdapter`, `FakeTracker`, `FakePullRequests` and `FakeClock` before the real adapters exist. The engine never spawns itself; drivers (16) start detached engines.
 
