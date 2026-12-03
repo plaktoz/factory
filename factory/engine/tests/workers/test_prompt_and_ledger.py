@@ -55,6 +55,23 @@ def test_every_schema_example_in_a_prompt_passes_its_own_schema():
         validate(doc, name, file=f"the {name} example")
 
 
+def test_the_prompt_shows_each_finding_of_a_feedback_record(worktree, task_dir):
+    """E17 (G5): a feedback record's findings, with file, line, rule, severity and message, reach the worker's prompt."""
+    import dataclasses
+    record = {"schema_version": 1, "from_stage": "review", "to_stage": "fix", "loop": 1, "max": 2,
+              "gate": "no-blocking-findings", "exit_code": None, "failed_tests": [], "output_tail": "",
+              "changed_files": [], "at": "2026-12-03T10:00:00+08:00", "findings": [
+                  {"file": "services/auth.py", "line": 3, "rule": "no-plaintext-token", "severity": "high",
+                   "message": "The token is logged in plain text."}]}
+    feedback = task_dir / "feedback"
+    feedback.mkdir()
+    (feedback / "001-review-to-fix.json").write_text(json.dumps(record))
+    ctx = dataclasses.replace(ctx_for(worktree, task_dir), feedback=sorted(feedback.glob("*.json")))
+    text = build_prompt(ctx)
+    assert "services/auth.py:3" in text and "no-plaintext-token" in text
+    assert "high" in text and "The token is logged in plain text." in text
+
+
 def test_a_task_with_no_schema_says_so(worktree, task_dir):
     assert "It has no fixed schema." in build_prompt(ctx_for(worktree, task_dir, output_schema=None))
 

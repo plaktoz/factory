@@ -130,6 +130,19 @@ def test_a_human_rework_feedback_record_with_notes_is_valid():
         check("feedback", dict(FEEDBACK, notes=["not", "a", "string"]))
 
 
+def test_a_feedback_record_with_findings_is_valid_and_one_without_still_is():
+    """E17 (G5): `findings` is optional, so a record written before it existed validates."""
+    finding = {"file": "services/api/auth.py", "line": 3, "rule": "no-plaintext-token", "severity": "high",
+               "message": "The token is logged in plain text."}
+    check("feedback", FEEDBACK)
+    check("feedback", dict(FEEDBACK, findings=[finding]))
+    check("feedback", dict(FEEDBACK, findings=[]))
+    for bad in ({k: v for k, v in finding.items() if k != "file"}, dict(finding, severity="urgent"),
+                dict(finding, surprise=1), dict(finding, line="3")):
+        with pytest.raises(jsonschema.ValidationError):
+            check("feedback", dict(FEEDBACK, findings=[bad]))
+
+
 def test_enum_fields_are_closed():
     with pytest.raises(jsonschema.ValidationError):
         check("run", dict(RUN, status="sleeping"))

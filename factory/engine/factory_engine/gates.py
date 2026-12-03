@@ -258,8 +258,11 @@ def check_findings(spec: GateSpec, ctx: GateContext) -> GateResult:
     blocking = [f for _, d in docs for f in d["findings"] if f["severity"] in BLOCKING_SEVERITIES]
     if blocking:
         tail_text = "\n".join(f"{f['severity']} {f['file']}:{f['line']} {f['rule']}" for f in blocking)
+        # The full finding goes in details, so rework can pass file, line and message on (E17, G5).
+        findings = [{"file": f["file"], "line": f["line"], "rule": f["rule"], "severity": f["severity"],
+                     "message": f.get("message", "")} for f in blocking]
         return GateResult(passed=False, gate=gate, code="gate.blocking_findings", output_tail=tail(tail_text),
-                          details={"blocking": len(blocking)})
+                          details={"blocking": len(blocking), "findings": findings})
     return GateResult(passed=True, gate=gate, code="ok", output_tail="", details={"blocking": 0})
 
 
