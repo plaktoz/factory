@@ -539,14 +539,14 @@ def _triage_that_cannot_decide(new_run, engine):
 
 def test_a_triage_stop_offers_only_workflows_that_load(new_run, engine):
     run_dir, eng = _triage_that_cannot_decide(new_run, engine)
-    # the shipped kit has bug-fix, chore and feature; new-app and research do not load yet
+    # the shipped kit has bug-fix, chore and feature-oneshot (a request with no runbook); new-app and research do not load
     result = eng.run(["bump-q1w2e"])
     run = state.read_run(run_dir)
     assert result.runs["bump-q1w2e"] == "awaiting_approval" and result.exit_code == 3
     from factory_engine import decisions as D
     options = [o["id"] for o in D.read_decision(run_dir, "triage", 1)["packet"]["decisions"][0]["options"]]
-    assert sorted(options) == ["bug-fix", "chore", "feature"]
-    assert "new-app" not in options and "research" not in options
+    assert sorted(options) == ["bug-fix", "chore", "feature-oneshot"]
+    assert "new-app" not in options and "research" not in options and "feature" not in options
     assert run.attention is not None and run.attention.kind == "triage"
 
 
@@ -631,6 +631,17 @@ def test_an_unanswered_approval_stop_stays_parked_when_an_engine_starts(new_run,
     _approve_implement(eng)
     eng.run(["bump-q1w2e"])
     assert eng.run(["bump-q1w2e"]).runs["bump-q1w2e"] == "awaiting_approval"   # no answer: nothing moves
+
+
+def test_a_person_can_choose_the_one_shot_feature_workflow_at_a_triage_stop(new_run, engine):
+    """The answer names a workflow id, so a type is found from `feature-oneshot` too (the type stays `feature`)."""
+    run_dir, eng = _triage_that_cannot_decide(new_run, engine)
+    eng.run(["bump-q1w2e"])
+    _answer(run_dir, "triage", "feature-oneshot")
+    eng.tick("bump-q1w2e")   # one tick ends triage; the `spec` command task that follows is not scripted here
+    run = state.read_run(run_dir)
+    assert run.workflow == "feature-oneshot" and run.request.type == "feature" and run.request.type_source == "explicit"
+    assert [e.type for e in state.read_events(run_dir) if e.type == "triage_answered"]
 
 
 def test_an_answered_triage_stop_continues_with_the_chosen_workflow(new_run, engine):

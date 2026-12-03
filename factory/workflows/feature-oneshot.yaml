@@ -1,0 +1,48 @@
+# The one-shot feature workflow (decided by the owner on 2026-12-03). Triage picks it, instead of `feature`, for a
+# feature request that names no runbook (its `runbooks` list is empty). The type stays `feature`.
+# It has no `plan` stage and no approval stop: `spec` validates the change the request names, and `implement` runs
+# once, after it. Every other stage is the same as in feature.yaml; keep the two files in step.
+name: feature-oneshot
+type: feature
+sink: pull_request
+policy:
+  write: true
+  deny_paths: [".github/**"]
+defaults:
+  retries: 2
+  timeout_minutes: 30
+  checkpoint_every_minutes: 10
+  max_restarts: 3
+stages:
+  # Command task: the request's change must validate with `openspec validate --strict` (E4, Q8, Q10).
+  - id: spec
+    tasks: [{id: validate, cmd: [factory, change, validate]}]
+  - id: implement
+    needs: [spec]
+    tasks: [{id: change, skill: implement, scope: ["**"], helpers: {mode: off}, out: change.json}]
+    gate: [{check: scope-diff}, {check: lint-clean}]
+    on_fail: {goto: implement, max: 2}
+  - id: verify
+    needs: [implement]
+    tasks_from: languages
+    gate: [{schema: test-report}]
+    on_fail: {goto: implement, max: 2}
+  - id: review
+    needs: [verify]
+    tasks:
+      - {id: standards, skill: review-standards, out: standards.json}
+      - {id: spec, skill: review-spec, out: spec.json}
+      - {id: doubt, skill: doubt, out: doubt.json}
+    join: all
+    gate: [{check: no-blocking-findings}]
+    on_fail: {goto: implement, max: 1}
+  # Required: no `skippable`, and archive waits for it (4B.3).
+  - id: security
+    needs: [review]
+    tasks: [{id: security, skill: review-security, out: security.json}]
+    gate: [{check: no-blocking-findings}]
+    on_fail: {goto: implement, max: 1}
+  # Command task, in the run's branch, so the pull request carries the merged specs (E6).
+  - id: archive
+    needs: [security]
+    tasks: [{id: archive, cmd: [factory, change, archive]}]

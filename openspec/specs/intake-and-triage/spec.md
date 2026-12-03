@@ -81,6 +81,15 @@ The module SHALL meet the criterion named in the scenario below.
 - **THEN** `factory/engine/tests/intake/test_intake.py::test_explicit_type_wins_over_every_other_rule` passes
 - **Test:** factory/engine/tests/intake/test_intake.py::test_explicit_type_wins_over_every_other_rule
 
+### Requirement: A `feature` request with an empty `runbooks` list resolves to workflow `feature-oneshot`, and one that names runbooks resolves to `feature`
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A `feature` request with an empty `runbooks` list resolves to workflow `feature-oneshot`, and one that names runbooks resolves to `feature`
+- **CRITERION:** A `feature` request with an empty `runbooks` list resolves to workflow `feature-oneshot`, and one that names runbooks resolves to `feature`. The type stays `feature`, and the type-resolved gate accepts the pair. A person's answer of `feature-oneshot` at a triage stop maps back to type `feature`. (test: factory/engine/tests/intake/test_intake.py::test_a_feature_request_that_names_no_runbook_resolves_to_the_one_shot_workflow, ::test_a_feature_request_that_names_runbooks_resolves_to_the_planned_workflow, ::test_the_other_types_are_unchanged_by_the_one_shot_rule, ::test_the_one_shot_workflow_loads_and_the_type_resolved_gate_accepts_it, ::test_workflow_for_names_the_one_shot_workflow_only_for_a_feature_with_no_runbook; factory/engine/tests/engine/test_engine.py::test_a_person_can_choose_the_one_shot_feature_workflow_at_a_triage_stop)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/intake/test_intake.py::test_a_feature_request_that_names_no_runbook_resolves_to_the_one_shot_workflow` passes
+- **Test:** factory/engine/tests/intake/test_intake.py::test_a_feature_request_that_names_no_runbook_resolves_to_the_one_shot_workflow
+
 ## Design
 
 # 4. Module: intake and triage
@@ -144,6 +153,7 @@ stages:
 
 **Rules**
 
+- Workflow choice. The rules set a type, and `workflow_for` (`triage.py`) turns it into a workflow. A `feature` request with an empty `runbooks` list gets `feature-oneshot`, the one-shot file with no `plan` stage (section 10A item 11 of `feature-openspec.md`). A `feature` request that names runbooks gets `feature`. The type in `triage.json` stays `feature` either way, and the type-resolved gate accepts the pair. Any other type gets its `TYPE_WORKFLOW` workflow.
 - Triage order: explicit type, then label, then front matter, then keyword rules. Only if all fail does an LLM task propose a type with a confidence score. A low score becomes a human stop with the candidate workflows as options. The candidates are the request types whose workflow loads, best keyword match first, at most four (`triage_candidates` in `triage.py`); the engine supplies the load check, and blocks the run when fewer than two load.
 - Before a `cmd` task starts, the engine copies the run's `request.json` into that task's `work/` folder. `factory triage` reads `$FACTORY_TASK_DIR/request.json` and writes `$FACTORY_TASK_DIR/triage.json`, so it needs no access to the factory home.
 - Duplicates are caught by source ref plus body hash, so the same issue never starts two runs. The check covers active runs, archived runs and `history.jsonl`. When a run ends, the engine removes the `factory` label from its GitHub issue, so a finished issue is not picked up again.
@@ -193,6 +203,8 @@ def triage_rules(request: Request, cfg: Config) -> TriageResult
     the classify task writes `type_source: llm`, which the merge policy never auto-merges (module 13)."""
 def triage_candidates(request: Request, loads: Callable[[str], bool]) -> list[tuple[str, str, str]]
     """(workflow id, name, reason) for a triage stop: only workflows `loads` accepts, best match first, at most 4."""
+def workflow_for(rtype: str, request: Request) -> str       # feature with no runbook -> feature-oneshot (Q19, Q28)
+def type_for_workflow(workflow: str) -> str | None          # the type a workflow id belongs to; both feature files map to feature
 def check_type_resolved(spec: GateSpec, ctx: GateContext) -> GateResult      # used by 8
 ```
 

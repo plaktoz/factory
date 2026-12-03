@@ -36,11 +36,20 @@ The module SHALL meet the criterion named in the scenario below.
 - **THEN** `factory/engine/tests/engine/test_verify_languages.py::test_a_feature_run_that_changes_no_tested_language_blocks_with_no_test_results` passes
 - **Test:** factory/engine/tests/engine/test_verify_languages.py::test_a_feature_run_that_changes_no_tested_language_blocks_with_no_test_results
 
+### Requirement: The one-shot feature workflow loads with six stages, has no plan stage or approval stop, and triage chooses it for a feature request with no runbook
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: The one-shot feature workflow loads with six stages, has no plan stage or approval stop, and triage chooses it for a feature request with no runbook
+- **CRITERION:** The one-shot feature workflow loads with the six stages in order (spec, implement, verify, review, security, archive), has no `plan` stage and no approval stop, and `implement` needs `spec`. Triage chooses it for a `feature` request that names no runbook, and `feature` for one that names runbooks. (test: factory/engine/tests/workflow/test_workflow.py::test_feature_oneshot_runs_spec_implement_verify_review_security_archive_in_order, ::test_feature_oneshot_has_no_plan_stage_and_no_approval_stop, ::test_feature_oneshot_implement_is_one_task_that_needs_spec, ::test_feature_oneshot_keeps_security_required_and_archive_last, ::test_feature_oneshot_is_feature_without_its_plan_stage, ::test_built_in_workflow_loads_without_problems[feature-oneshot]; factory/engine/tests/intake/test_intake.py::test_a_feature_request_that_names_no_runbook_resolves_to_the_one_shot_workflow, ::test_a_feature_request_that_names_runbooks_resolves_to_the_planned_workflow)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/workflow/test_workflow.py::test_feature_oneshot_runs_spec_implement_verify_review_security_archive_in_order` passes
+- **Test:** factory/engine/tests/workflow/test_workflow.py::test_feature_oneshot_runs_spec_implement_verify_review_security_archive_in_order
+
 ### Requirement: All built-in workflows and `_triage` load without problems
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: All built-in workflows and `_triage` load without problems
-- **CRITERION:** All built-in workflows and `_triage` load without problems. (not ticked: new-app and research have no file in `factory/workflows/` yet, so "all" is not testable. The four that exist load: factory/engine/tests/workflow/test_workflow.py::test_built_in_workflow_loads_without_problems, parametrised over `_triage`, bug-fix, chore and feature)
+- **CRITERION:** All built-in workflows and `_triage` load without problems. (not ticked: new-app and research have no file in `factory/workflows/` yet, so "all" is not testable. The five that exist load: factory/engine/tests/workflow/test_workflow.py::test_built_in_workflow_loads_without_problems, parametrised over `_triage`, bug-fix, chore, feature and feature-oneshot)
 - **WHEN** the module is built
 - **THEN** this criterion is met
 - **Test:** none, because new-app and research have no file in `factory/workflows/` yet, so "all" is not testable. The four that exist load: factory/engine/tests/workflow/test_workflow.py::test_built_in_workflow_loads_without_problems, parametrised over `_triage`, bug-fix, chore and feature
@@ -311,6 +320,7 @@ In phase 1a this module builds loading, validation, `expand_tasks_from` and `exp
 | bug-fix | 1a | `factory/workflows/bug-fix.yaml` | This file, the example below; the failure classes in [module 8](08-gates-error-handling-and-rework.md) |
 | chore | 1a | `factory/workflows/chore.yaml` | This file, the example below |
 | feature | 1b | `factory/workflows/feature.yaml` | The feature section below. Four stages today, to become `spec`, `plan`, `implement`, `verify`, `review`, `security` and `archive` (Decisions, `2026-12-03-feature-workflow-on-openspec`). Its verify stage runs one test task for each language the run changed, with a `test-report` gate (owner decision 2026-11-25, `feature-verify-per-language`). [Module 11](11-human-stops.md) gives an architecture stage that feature runs when a rule fires, but no engine code evaluates that rule or reads a skill's architect packet |
+| feature-oneshot | 1b | `factory/workflows/feature-oneshot.yaml` | The one-shot feature section below. `feature` without its `plan` stage and its approval stop. Triage picks it for a `feature` request that names no runbook ([module 4](04-intake-and-triage.md)) |
 | new-app | 1b | none | No stage list. [Module 11](11-human-stops.md) gives its architecture stage, which always runs |
 | research | 1b | none | This file, the example below (illustrative) |
 | reviewer-eval | phase 2 | `factory/workflows/reviewer-eval.yaml`, shipped in the kit | Not in this file. It is phase 2 work that stayed on main. It is its own workflow, not a stage in `bug-fix.yaml`: nothing starts it except a person who runs the eval by hand |
@@ -489,6 +499,12 @@ stages:
 - **When a loop runs out.** Each `on_fail` and `on_conflict` edge counts its own loops. `on_reject` has no `max` and no limit ([module 8](08-gates-error-handling-and-rework.md)). When an `on_fail` or `on_conflict` loop would pass its `max`, the run is blocked for a person, with the reason naming the edge and its limit (`rework.py` `_go`). The `plan` approval has no limit: a rework answer goes to `plan` again, as the approval stop is always a person's choice.
 - **Test.** `test_feature_runs_spec_plan_implement_verify_review_security_archive_in_order`, `test_spec_is_a_command_task_that_validates_the_change`, `test_plan_is_a_worker_task_with_one_approval_stop_that_gates_first`, `test_security_is_required_and_its_gate_cannot_be_skipped` and `test_archive_runs_last_in_the_branch_as_a_command_task` (`factory/engine/tests/workflow/test_workflow.py`) check the shape. `test_built_in_workflow_loads_without_problems[feature]` checks that it loads. `test_the_shipped_feature_verify_stage_builds_one_test_task_per_changed_language` and `test_a_feature_run_that_changes_no_tested_language_blocks_with_no_test_results` (`factory/engine/tests/engine/test_verify_languages.py`) run the shipped file through the engine.
 
+**One-shot feature workflow**
+
+The shipped file is `factory/workflows/feature-oneshot.yaml` (`feature-openspec.md` Q19, Q28 and section 10A item 11). Triage chooses it, instead of `feature`, when a `feature` request's `runbooks` list is empty (module 4, `workflow_for`). Its `type` is still `feature`. It is the feature file with the `plan` stage removed: `spec`, `implement`, `verify`, `review`, `security` and `archive`, in that order. `implement` needs `spec`, runs as one task, and has no approval stop, so a one-shot run asks the owner nothing until the pull request. Every other stage is the same as in `feature.yaml`, `security` is still required and cannot be skipped, and the two files are changed together. A stage has no condition field, so the choice is made once at triage and the file carries no branch. A request that names runbooks gets `feature` and its `plan` stage.
+
+- **Test.** `test_feature_oneshot_runs_spec_implement_verify_review_security_archive_in_order`, `test_feature_oneshot_has_no_plan_stage_and_no_approval_stop`, `test_feature_oneshot_implement_is_one_task_that_needs_spec`, `test_feature_oneshot_keeps_security_required_and_archive_last` and `test_feature_oneshot_is_feature_without_its_plan_stage` (`factory/engine/tests/workflow/test_workflow.py`).
+
 **Plugins**
 
 A plugin is a folder in `.factory/config/plugins/` with one manifest. `factory plugins enable <name>` validates it and prints the merged workflow.
@@ -663,7 +679,7 @@ class TaskSpec: id: str; skill: str | None; cmd: list[str] | None; run: RunSpec 
   - `Defaults`: `retries`, `timeout_minutes`, `checkpoint_every_minutes` and `max_restarts`, the `defaults:` key. Each has the value in the example above when a file omits it.
 - **Join-time keys.** `regenerate_at_join` lists files that are not joined from task changes, such as lockfiles and generated code. At each join, a task's edits to them are dropped from its diff. `join_cmd` is a command, as a list, that runs once after the last task joins, and only when `regenerate_at_join` is not empty. If it exits 0, the listed files are staged and committed as `chore: regenerate lockfiles at join`. If it exits non-zero, nothing is committed, and the join still succeeds. `shared_files` maps a file to the task that owns it. Load checks that the owner is a task, and a listed file clears the overlap check. The engine does not order the other tasks after the owner, so a workflow that needs that order must also add `needs`.
 
-- **Run and test:** `pytest factory/engine/tests/workflow` against the built-in workflows that ship (`_triage`, bug-fix and chore in phase 1a, feature in phase 1b) and broken fixtures; `factory plugins enable frontend-review --json`.
+- **Run and test:** `pytest factory/engine/tests/workflow` against the built-in workflows that ship (`_triage`, bug-fix and chore in phase 1a, feature and feature-oneshot in phase 1b) and broken fixtures; `factory plugins enable frontend-review --json`.
 - **Errors:** all fail fast at load or enable; no run starts on an invalid workflow.
 
 Acceptance criteria:

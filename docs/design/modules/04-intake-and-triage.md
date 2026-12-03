@@ -59,6 +59,7 @@ stages:
 
 **Rules**
 
+- Workflow choice. The rules set a type, and `workflow_for` (`triage.py`) turns it into a workflow. A `feature` request with an empty `runbooks` list gets `feature-oneshot`, the one-shot file with no `plan` stage (section 10A item 11 of `feature-openspec.md`). A `feature` request that names runbooks gets `feature`. The type in `triage.json` stays `feature` either way, and the type-resolved gate accepts the pair. Any other type gets its `TYPE_WORKFLOW` workflow.
 - Triage order: explicit type, then label, then front matter, then keyword rules. Only if all fail does an LLM task propose a type with a confidence score. A low score becomes a human stop with the candidate workflows as options. The candidates are the request types whose workflow loads, best keyword match first, at most four (`triage_candidates` in `triage.py`); the engine supplies the load check, and blocks the run when fewer than two load.
 - Before a `cmd` task starts, the engine copies the run's `request.json` into that task's `work/` folder. `factory triage` reads `$FACTORY_TASK_DIR/request.json` and writes `$FACTORY_TASK_DIR/triage.json`, so it needs no access to the factory home.
 - Duplicates are caught by source ref plus body hash, so the same issue never starts two runs. The check covers active runs, archived runs and `history.jsonl`. When a run ends, the engine removes the `factory` label from its GitHub issue, so a finished issue is not picked up again.
@@ -108,6 +109,8 @@ def triage_rules(request: Request, cfg: Config) -> TriageResult
     the classify task writes `type_source: llm`, which the merge policy never auto-merges (module 13)."""
 def triage_candidates(request: Request, loads: Callable[[str], bool]) -> list[tuple[str, str, str]]
     """(workflow id, name, reason) for a triage stop: only workflows `loads` accepts, best match first, at most 4."""
+def workflow_for(rtype: str, request: Request) -> str       # feature with no runbook -> feature-oneshot (Q19, Q28)
+def type_for_workflow(workflow: str) -> str | None          # the type a workflow id belongs to; both feature files map to feature
 def check_type_resolved(spec: GateSpec, ctx: GateContext) -> GateResult      # used by 8
 ```
 
@@ -124,6 +127,7 @@ Acceptance criteria:
 - [x] A created run has request.json, run.json with its reserved paths, a run folder in the factory home and the `factory:queued` label; its worktree, shims and branch appear only after triage. (test: factory/engine/tests/intake/test_intake.py::test_created_run_has_request_run_json_paths_and_the_queued_label, ::test_worktree_and_branch_are_not_created_until_triage, ::test_no_skill_shims_exist_before_triage_because_no_worktree_does)
 - [x] A request names its OpenSpec change and runbooks in its front matter; a plain name is accepted, a path or a bare string is refused, and a run written before the fields reads as one-shot. (test: factory/engine/tests/intake/test_intake.py::test_a_request_names_its_change_and_runbooks_from_its_front_matter, factory/engine/tests/intake/test_intake.py::test_a_change_id_must_be_a_plain_folder_name, factory/engine/tests/intake/test_intake.py::test_a_run_json_written_before_these_fields_still_reads)
 - [x] `triage_rules` follows the order explicit, label, front matter, keyword, and records `type_source`. (test: factory/engine/tests/intake/test_intake.py::test_explicit_type_wins_over_every_other_rule, ::test_a_type_label_wins_over_front_matter_and_keywords, ::test_front_matter_type_wins_over_keywords, ::test_keyword_rule_records_its_source_and_workflow)
+- [x] A `feature` request with an empty `runbooks` list resolves to workflow `feature-oneshot`, and one that names runbooks resolves to `feature`. The type stays `feature`, and the type-resolved gate accepts the pair. A person's answer of `feature-oneshot` at a triage stop maps back to type `feature`. (test: factory/engine/tests/intake/test_intake.py::test_a_feature_request_that_names_no_runbook_resolves_to_the_one_shot_workflow, ::test_a_feature_request_that_names_runbooks_resolves_to_the_planned_workflow, ::test_the_other_types_are_unchanged_by_the_one_shot_rule, ::test_the_one_shot_workflow_loads_and_the_type_resolved_gate_accepts_it, ::test_workflow_for_names_the_one_shot_workflow_only_for_a_feature_with_no_runbook; factory/engine/tests/engine/test_engine.py::test_a_person_can_choose_the_one_shot_feature_workflow_at_a_triage_stop)
 
 ## Decisions
 
