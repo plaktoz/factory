@@ -262,6 +262,10 @@
         },
         "deny_paths": {
           "$ref": "#/$defs/stringList"
+        },
+        "checks": {
+          "$ref": "#/$defs/stringList",
+          "description": "E5: the repo's own check script and test config. The gate reads each from the base branch, so a track cannot edit them."
         }
       },
       "additionalProperties": false
