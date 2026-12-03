@@ -16,6 +16,8 @@ KIT = Path(__file__).resolve().parents[3]  # factory/
 CFG = Config(machine={}, repo={})
 STAGES = ["classify", "reproduce", "root-cause", "propose", "architect", "implement", "fix",
           "review-standards", "review-spec", "scope", "gather", "synthesize", "critique"]
+# Own skills the feature workflow names by skill name, not through a stage in stages.map.yaml.
+FEATURE_SKILLS = ["plan", "doubt", "review-security"]
 
 
 def git(cwd, *args):
@@ -95,7 +97,7 @@ def test_with_an_empty_lock_every_stage_resolves_to_an_own_skill(stage, repo):
 QUESTION_WORDS = re.compile(r"\b(ask the user|ask the human|ask a question|wait for (the )?(user|human)|confirm with)\b", re.I)
 
 
-@pytest.mark.parametrize("stage", STAGES)
+@pytest.mark.parametrize("stage", STAGES + FEATURE_SKILLS)
 def test_each_own_skill_has_front_matter_and_the_headless_rules_and_asks_nothing(stage):
     text = (KIT / "skills" / "own" / stage / "SKILL.md").read_text()
     front = yaml.safe_load(text.split("---")[1])
@@ -104,6 +106,27 @@ def test_each_own_skill_has_front_matter_and_the_headless_rules_and_asks_nothing
     # the only place a skill may mention asking is the rule that forbids it
     body = text.replace("Never ask a question.", "")
     assert not QUESTION_WORDS.search(body), f"{stage} tells the worker to ask someone"
+
+
+@pytest.mark.parametrize("name", FEATURE_SKILLS)
+def test_a_feature_skill_resolves_by_its_name_to_an_own_skill(name, repo):
+    ref = skills.resolve_skill(name, repo, CFG)
+    assert ref.source == "own" and ref.name == name and (ref.path / "SKILL.md").is_file()
+
+
+@pytest.mark.parametrize("name", ["doubt", "review-security"])
+def test_a_findings_skill_names_every_required_review_findings_field(name):
+    import json
+    schema = json.loads((KIT / "schemas" / "review-findings.schema.json").read_text())
+    text = (KIT / "skills" / "own" / name / "SKILL.md").read_text()
+    for field in schema["required"] + schema["properties"]["findings"]["items"]["required"]:
+        assert field in text, f"{name} does not mention the review-findings field {field}"
+
+
+def test_the_plan_skill_names_the_suffixes_the_track_parser_and_gate_read():
+    text = (KIT / "skills" / "own" / "plan" / "SKILL.md").read_text()
+    for token in ("(runbook:", "needs:", "(scenario:", "(removes:", "- [ ]"):
+        assert token in text, token
 
 
 def test_the_classify_skill_names_the_fields_of_the_triage_schema():

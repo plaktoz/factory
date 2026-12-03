@@ -21,6 +21,8 @@ synthesize:        {skill: own:synthesize}
 critique:          {skill: own:critique}
 ```
 
+The feature workflow names three more own skills by skill name, not through a stage in `stages.map.yaml`: `plan` (writes the approved `tasks.md`, one section per runbook), `doubt` (the `review` stage's doubt agent, which blocks only on a finding the code proves) and `review-security` (the required `security` stage). Each resolves to `own` with an empty lock, and each writes the `review-findings` schema or `tasks.md`. Checked by factory/engine/tests/skills/test_skills.py::test_a_feature_skill_resolves_by_its_name_to_an_own_skill, ::test_a_findings_skill_names_every_required_review_findings_field and ::test_the_plan_skill_names_the_suffixes_the_track_parser_and_gate_read.
+
 The factory ships its own skill for every stage. Upstream skills such as `diagnosing-bugs`, `tdd`, `code-review`, `grill-me` and `research` are reference material for writing them, not dependencies: the installed versions are interactive (they ask a person questions, start their own subagents or write into the repo), so a gate cannot rely on their output.
 
 **The implement skill says the worker cannot run commands.** The implement worker has no shell (`bash=[]`), so it cannot run the tests or the build. The skill says so, and says that the verify stage runs them after the worker finishes.
