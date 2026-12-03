@@ -39,6 +39,8 @@ from .workflow import expand_helpers
 TRIAGE = "_triage"
 LANGUAGES = "languages"  # the `tasks_from` source that builds a verify stage's test tasks from the run's changed files
 LANGUAGES_FILE = "languages.json"  # the frozen list of those tasks, in the run folder (module 17A, verify wiring)
+TRACKS = "tracks"  # the `tasks_from` source that builds one task per track of the approved tasks.md (E8, feature-openspec 5A)
+TRACKS_FILE = "tracks.json"  # the frozen track list, in the run folder: the approved plan must not change under a running stage
 NO_TEST_RESULTS = "no-test-results"  # the skip name of the T1 block, which is not a gate in the workflow
 POLL_SECONDS = 0.05  # how often the main thread looks at running workers; a restart waits for the next checkpoint
 # Run statuses that end a run, and those where the engine waits for a person or for infrastructure.
@@ -612,6 +614,10 @@ class Engine:
             if run is None or run_dir is None:
                 return []  # no run to read the changed files from (the blocked-run actions build an engine with no run)
             return self._language_specs(run, run_dir, stage)
+        if stage.tasks_from == TRACKS:
+            if run is None or run_dir is None:
+                return []
+            return self._track_specs(run, run_dir, stage)
         if stage.tasks_from and run_dir is not None:
             return wf_mod.expand_tasks_from(stage, self._tasks_from_artifact(run_dir, stage))
         first = next(iter(self.workers.values()), None)  # the blocked-run actions build an engine with no worker
@@ -620,6 +626,24 @@ class Engine:
         for spec in stage.tasks:
             out.extend(expand_helpers(spec, native))
         return out
+
+    def _track_specs(self, run: Run, run_dir: Path, stage: Stage) -> list[TaskSpec]:
+        """E8, the engine step: one task per track of the approved tasks.md the request's change names. The list is frozen
+        the first time the stage is read, so a later tick reads the same plan (the approved plan must not change under a
+        running stage)."""
+        path = run_dir / TRACKS_FILE
+        if not path.is_file():
+            if not run.request.change:
+                raise FactoryError("config.invalid", f"stage {stage.id}: tasks_from tracks needs the request to name its change",
+                                   hint="add change: <id> to the request, the folder under openspec/changes/")
+            plan = run.worktree / "openspec" / "changes" / run.request.change / "tasks.md"
+            if not plan.is_file():
+                # No approved plan yet: the stage has no tasks yet. The engine asks for a stage's tasks in several places,
+                # including while the stage is not ready, so absence is not an error here. An invalid plan is.
+                return []
+            specs = wf_mod.expand_tracks(self.repo, self.cfg, plan.read_text(encoding="utf-8"))
+            write_json_atomic(path, [_spec_to_doc(s) for s in specs])
+        return [_spec_from_doc(doc) for doc in json.loads(path.read_text())]
 
     def _language_specs(self, run: Run, run_dir: Path, stage: Stage) -> list[TaskSpec]:
         """Module 17A, verify wiring: one test task per language the run changed. The list is decided once, when the
@@ -891,8 +915,8 @@ class Engine:
     @staticmethod
     def _question_of(run_dir: Path, stage: Stage, spec: TaskSpec) -> str | None:
         """The question a task built from a templated `tasks_from` artifact answers (owner decision D2)."""
-        if stage.task_template is None or not stage.tasks_from:
-            return None
+        if stage.task_template is None or not stage.tasks_from or stage.tasks_from == TRACKS:
+            return None   # a track has no question: its work comes from its runbook and the approved plan
         return wf_mod.questions_of(Engine._tasks_from_artifact(run_dir, stage)).get(spec.id)
 
     @staticmethod
