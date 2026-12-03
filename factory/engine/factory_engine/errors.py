@@ -27,6 +27,7 @@ class CatalogueEntry:
 CATALOGUE: dict[str, CatalogueEntry] = {
     "config.invalid": CatalogueEntry("fail_fast", "Name the file, the line and the form to write"),
     "intake.invalid": CatalogueEntry("fail_fast", "The request is not usable: name the missing or bad field in the reason"),
+    "plan.no_tracks": CatalogueEntry("fail_fast", "The approved tasks.md names no track: add a section with (runbook: <name>)"),
     "change.not_named": CatalogueEntry("fail_fast", "The request names no OpenSpec change: add change: <id> to its front matter"),
     "change.no_openspec": CatalogueEntry("fail_fast", "The repo has no openspec/ folder: run openspec init --tools claude --scope project and commit it"),
     "change.missing": CatalogueEntry("fail_fast", "openspec/changes/<id>/ is not in the base branch: merge the spec pull request first"),
