@@ -154,7 +154,36 @@ def _semantic_problems(wf: Workflow) -> list[Problem]:
             bad(f"shared_files.{key}", f"owner {owner!r} is not a task in this workflow", "name a task id as the owner")
 
     problems += _scope_problems(wf, stage_graph, task_graphs)
+    problems += _security_review_problems(wf, stage_graph)
     return problems
+
+
+SECURITY_SKILL = "review-security"
+
+
+def _security_review_problems(wf: Workflow, stage_graph: dict[str, list[str]]) -> list[Problem]:
+    """A feature workflow runs `review-security` before `archive` (feature-openspec.md 4B.3, 10A item 12).
+
+    A repo's own workflow file wins over the shipped one and a plugin cannot remove a stage, so the loader is what
+    keeps the review in. "Before" is `needs`: the review's stage must be one `archive` waits for, directly or through
+    other stages, so a review placed after `archive`, or beside it, does not count. Only a workflow of type `feature`
+    has the rule; one with no `archive` stage has no pull request carrying merged specs, so nothing to hold back.
+    """
+    if wf.type != "feature" or "archive" not in stage_graph:
+        return []
+    reviewing = {s.id for s in wf.stages if any(t.skill == SECURITY_SKILL for t in s.tasks)}
+    before_archive: set[str] = set()
+    todo = ["archive"]
+    while todo:
+        for need in stage_graph[todo.pop()]:
+            if need not in before_archive:
+                before_archive.add(need)
+                todo.append(need)
+    if before_archive & reviewing:
+        return []
+    return [Problem(wf.name, None, f"stages: a feature workflow needs a {SECURITY_SKILL!r} task in a stage that "
+                    "`archive` waits for, and this one has none",
+                    f"add a stage with a {SECURITY_SKILL} task and make `archive` need it (see the shipped feature.yaml)")]
 
 
 def expand_tasks_from(stage: Stage, artifact: Path) -> list[TaskSpec]:
