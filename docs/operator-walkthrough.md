@@ -1,6 +1,6 @@
 # Appendix A. Operator walkthrough
 
-Part of the [phase 1 design](../phase-1.md#shared-sections).
+Part of the [phase 1 design](design/phase-1.md#shared-sections).
 
 This is the sequence from a clean machine to a merged fix, using a repo called `report` and GitHub issue #42. Steps 1 to 4 are done once per machine, steps 5 to 7 once per repo, and steps 8 to 15 every time.
 
