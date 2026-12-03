@@ -410,3 +410,29 @@ def test_change_validate_turns_a_failed_openspec_run_into_the_shared_error_shape
     assert code == EXIT_INVALID and "validate.log" in doc["message"]
     assert "at least one scenario" in (task / "validate.log").read_text()
 
+
+def test_change_archive_outside_a_task_folder_is_a_config_error(monkeypatch, capsys):
+    monkeypatch.delenv("FACTORY_TASK_DIR", raising=False)
+    code, doc = run_cli(["change", "archive", "--json"], capsys)
+    _assert_shared_shape(doc, code, ok=False)
+    assert code == EXIT_INVALID and doc["code"] == "config.invalid"
+
+
+def test_change_archive_turns_a_failed_openspec_run_into_the_shared_error_shape(monkeypatch, tmp_path, capsys):
+    """A change that `openspec archive --yes` refuses exits with the shared code and points at archive.log."""
+    from factory_engine import change_cli
+    from factory_engine.state import _dataclass_doc
+    from factory_engine.types import Request, Source
+    task, worktree = tmp_path / "task", tmp_path / "wt"
+    (worktree / "openspec" / "changes" / "add-csv-export").mkdir(parents=True)
+    task.mkdir()
+    req = Request("md-1", Source("markdown", "csv.md", "t", "b", [], None, []), "sha", "app", "t", "feature",
+                  "front_matter", None, [], change="add-csv-export", runbooks=[])
+    (task / "request.json").write_text(json.dumps({"schema_version": 1, **_dataclass_doc(req)}))
+    monkeypatch.setenv("FACTORY_TASK_DIR", str(task))
+    monkeypatch.setenv("FACTORY_WORKTREE", str(worktree))
+    monkeypatch.setattr(change_cli, "_run", lambda args, cwd: (1, "Target spec does not exist"))
+    code, doc = run_cli(["change", "archive", "--json"], capsys)
+    _assert_shared_shape(doc, code, ok=False)
+    assert code == EXIT_INVALID and "archive.log" in doc["message"]
+    assert "Target spec does not exist" in (task / "archive.log").read_text()

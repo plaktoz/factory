@@ -886,7 +886,7 @@ class Engine:
         base = (self.cfg.repo or {}).get("base_branch", "main")
         changed = gitops.changed_files(run.worktree, gitops.base_ref(run.worktree, base))
         languages = [t.id.removeprefix("test-") for t in toolchains.language_tasks(run.worktree, self.cfg, "test", changed)]
-        return skills.practice_packs(languages, stage.id, self.repo, self.cfg)
+        return skills.practice_packs(languages, spec.skill, self.repo, self.cfg)
 
     @staticmethod
     def _question_of(run_dir: Path, stage: Stage, spec: TaskSpec) -> str | None:

@@ -123,6 +123,17 @@ def _change_validate(args, f) -> _Result:
     return _Result({"change": "valid"}, message="the change is valid")
 
 
+def _change_archive(args, f) -> _Result:
+    """Internal (feature-openspec.md section 4B.1, E6): the `archive` stage's command. It runs
+    `openspec archive <id> --yes` in the run's worktree, so the pull request carries the merged specs."""
+    from .change_cli import ARCHIVE_LOG_FILE, run_archive
+    code = run_archive()
+    if code != 0:
+        raise FactoryError("config.invalid", f"openspec archive failed with exit {code}; its output is in {ARCHIVE_LOG_FILE}",
+                           hint="the change does not merge into openspec/specs/; fix its deltas with a new spec pull request")
+    return _Result({"change": "archived"}, message="the change is archived")
+
+
 def _triage(args, f) -> _Result:
     """Internal (module 16): the `rules` task's command. It reads the request the engine copied into its task folder."""
     from .triage_cli import run_triage
@@ -420,11 +431,14 @@ def _parser() -> argparse.ArgumentParser:
 
     sp = add("triage", _triage, help="the rules task of the triage stage: write triage.json from the task's request",
              repo=False)
-    change = sub.add_parser("change", help="the spec stage's commands for an OpenSpec change")
-    change_sub = change.add_subparsers(dest="change_command", metavar="<validate>", required=True, parser_class=_Parser)
+    change = sub.add_parser("change", help="the spec and archive stages' commands for an OpenSpec change")
+    change_sub = change.add_subparsers(dest="change_command", metavar="<validate|archive>", required=True, parser_class=_Parser)
     sp = change_sub.add_parser("validate", help="the spec stage: run openspec validate --strict on the request's change")
     sp.add_argument("--json", action="store_true", help="print one JSON object")
     sp.set_defaults(handler=_change_validate)
+    sp = change_sub.add_parser("archive", help="the archive stage: run openspec archive --yes on the request's change")
+    sp.add_argument("--json", action="store_true", help="print one JSON object")
+    sp.set_defaults(handler=_change_archive)
     sp = add("init", _init, help="create .factory/ and the kit for this repo")
     sp.add_argument("--github", action="store_true", help="also create the factory labels on GitHub")
 

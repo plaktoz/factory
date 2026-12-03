@@ -1,4 +1,5 @@
-"""The `spec` stage's command, `factory change validate` (feature-openspec.md section 4B.1, Q8, Q10, E4).
+"""The feature workflow's commands, `factory change validate` and `factory change archive` (feature-openspec.md
+section 4B.1, Q8, Q10, E4, E6).
 
 The engine copies the run's request.json into a deterministic task's folder. The command reads `change` from it,
 checks that openspec/changes/<id>/ is in the task's worktree, and runs `openspec validate <id> --strict` there. The
@@ -113,3 +114,61 @@ def test_the_triage_request_reader_keeps_the_change_and_runbooks(tmp_path):
     path.write_text(json.dumps({"schema_version": 1, **_dataclass_doc(_request())}))
     req = read_request(path)
     assert req.change == "add-csv-export" and req.runbooks == ["backend"]
+
+
+# ---- factory change archive (the `archive` stage, E6) -------------------------------------------------------------
+
+def test_archive_runs_openspec_archive_yes_in_the_worktree_and_writes_archive_log(tmp_path, monkeypatch):
+    from factory_engine.change_cli import run_archive
+    task, worktree = _setup(tmp_path, monkeypatch, _request())
+    runner = _Runner(0, "Specs updated. Change archived as 2026-12-03-add-csv-export")
+    assert run_archive(runner=runner) == 0
+    assert runner.calls == [(["openspec", "archive", "add-csv-export", "--yes"], worktree)]
+    assert "archived" in (task / "archive.log").read_text()
+    assert not (task / "validate.log").exists()
+
+
+def test_a_failed_archive_exits_non_zero_with_openspecs_output_in_archive_log(tmp_path, monkeypatch):
+    from factory_engine.change_cli import run_archive
+    task, _ = _setup(tmp_path, monkeypatch, _request())
+    assert run_archive(runner=_Runner(1, "Target spec does not exist; only ADDED requirements are allowed")) == 1
+    assert "only ADDED requirements" in (task / "archive.log").read_text()
+
+
+def test_archive_refuses_a_request_that_names_no_change_before_openspec_runs(tmp_path, monkeypatch):
+    from factory_engine.change_cli import run_archive
+    _setup(tmp_path, monkeypatch, _request(change=None))
+    runner = _Runner(0)
+    with pytest.raises(FactoryError) as e:
+        run_archive(runner=runner)
+    assert e.value.code == "change.not_named" and runner.calls == []
+
+
+def test_archive_refuses_a_repo_with_no_openspec_folder_before_openspec_runs(tmp_path, monkeypatch):
+    from factory_engine.change_cli import run_archive
+    _setup(tmp_path, monkeypatch, _request(), openspec_folder=False)
+    runner = _Runner(0)
+    with pytest.raises(FactoryError) as e:
+        run_archive(runner=runner)
+    assert e.value.code == "change.no_openspec" and runner.calls == []
+
+
+def test_archive_refuses_a_change_missing_from_the_worktree_before_openspec_runs(tmp_path, monkeypatch):
+    from factory_engine.change_cli import run_archive
+    _setup(tmp_path, monkeypatch, _request(), change_folder=False)
+    runner = _Runner(0)
+    with pytest.raises(FactoryError) as e:
+        run_archive(runner=runner)
+    assert e.value.code == "change.missing" and runner.calls == []
+
+
+def test_archive_with_a_missing_openspec_cli_is_a_named_error_not_a_crash(tmp_path, monkeypatch):
+    from factory_engine.change_cli import run_archive
+    _setup(tmp_path, monkeypatch, _request())
+
+    def absent(args, cwd):
+        raise FileNotFoundError(args[0])
+
+    with pytest.raises(FactoryError) as e:
+        run_archive(runner=absent)
+    assert e.value.code == "change.openspec_missing"
