@@ -1,3 +1,7 @@
+---
+module: 3
+build_wave: "1"
+---
 # kit-and-configuration Specification
 
 ## Purpose
@@ -223,6 +227,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 3. Module: kit and configuration
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 1. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
@@ -283,6 +288,7 @@ factory/                    the kit: replaced whole on update, never edited
 **Settings**
 
 ```yaml
+# .factory/config/factory.yaml   (in the repo, committed)
 base_branch: main
 tracker: github                  # file | github
 harness: claude                  # claude or codex (owner decision 2026-11-24); codex needs harnesses.codex in the machine file
@@ -295,6 +301,7 @@ infra_wait_hours: 6              # how long a run waits for GitHub or the networ
 serialize_overlapping_runs: false   # true: a run whose files overlap an active run waits at its next stage (module 7)
 cleanup_check: ["scripts/compare-worktree"]   # optional, a command the repo provides (example name): run in a worktree that is not clean before removing it; exit 0 = safe to remove
 
+# ~/.factory/config.yaml   (factory home, per machine)
 repos: [/work/report, /work/payments-api]
 worktree_root: /home/me/dev/worktree     # default: ~/.factory/worktrees
 worktree_path: "{root}/{repo}/{run_id}"
@@ -439,6 +446,7 @@ Phase 1 logs in to Claude with an API key or a gateway token. An OAuth login is 
 - **CLI it backs:** `init`, `upgrade`, `doctor`, `config init`.
 
 ```python
+# loadcfg.py, validate.py, redact.py
 def load_config(repo: Path | None, *, env: Mapping[str, str] = os.environ) -> Config
     """Merge defaults, machine file and repo file; machine keys from the machine file,
     repo keys from the repo file; the one environment override built is FACTORY_WORKTREE_ROOT. Validates against schema.
@@ -449,9 +457,13 @@ def resolve_harness(cfg: Config, harness: str, *, env: Mapping[str, str] = os.en
     The model is task_model, then stage_model (the stage routing), then the harness default, then None."""
 def validate(obj: dict, schema: str, *, file: str = "<input>") -> None   # raises FactoryError("config.invalid") naming `file` and the failing path
 def mask(text: str, secrets: Iterable[str]) -> str
+# paths.py: the `worktree_path` setting (a template) is rendered here; gitops's private `_worktree_for` reads the setting and calls this
 def render(template: str, *, root: Path, repo: str, owner: str, run_id: str, task: str | None) -> Path
     """Fill {root}, {repo}, {owner}, {run_id} and {task}; a task adds `--<task>` when the template has no {task}."""
+# kit.py
 def init_repo(repo: Path) -> InitReport                  # labels are added by drivers (16)
+# InitReport: created: list[Path] (files written), unchanged: list[Path] (files that already existed and were left alone)
+# UpgradeReport: replaced: Path | None (the kit folder swapped in), config_untouched: bool, problems: list[str]
 def upgrade(repo: Path, version: str) -> UpgradeReport   # fails with config.invalid and the old factory/ intact; see Upgrade
 def doctor(repo: Path | None, *, as_scheduler: bool = False) -> list[CheckResult]   # git, gh, credentials, repo-config, kit-current only
 ```

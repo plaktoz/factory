@@ -1,3 +1,7 @@
+---
+module: 17
+build_wave: "2"
+---
 # housekeeping Specification
 
 ## Purpose
@@ -205,6 +209,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 17. Module: housekeeping
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
@@ -274,6 +279,7 @@ Only the deliverables, through the pull request: product code, tests, ADRs in `d
 - **CLI it backs:** `gc`.
 
 ```python
+# housekeeping.py
 def plan(home: Path, cfg: Config, *, now: datetime, prs: PullRequests | None = None) -> GcPlan   # items, reasons, skipped with why
 def apply(plan: GcPlan) -> GcReport                                     # archive, delete
 def cleanup_after_join(repo: Path, cfg: Config, run: Run, task_ids: list[str]) -> None   # called by 6B

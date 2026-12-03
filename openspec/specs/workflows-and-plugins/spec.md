@@ -1,3 +1,7 @@
+---
+module: 5
+build_wave: "2"
+---
 # workflows-and-plugins Specification
 
 ## Purpose
@@ -241,6 +245,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 5. Module: workflows and plugins
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
@@ -489,6 +494,7 @@ stages:
 A plugin is a folder in `.factory/config/plugins/` with one manifest. `factory plugins enable <name>` validates it and prints the merged workflow.
 
 ```yaml
+# .factory/config/plugins/frontend-review/plugin.yaml
 name: frontend-review
 version: 0.1.0
 requires: {skills: [impeccable]}         # must be in skills.lock
@@ -537,6 +543,7 @@ A plugin can add work that runs without any LLM: a command, a script file or a P
 | Skill | `skill: impeccable-audit` | An LLM worker, as before |
 
 ```yaml
+# .factory/config/plugins/license-check/plugin.yaml
 name: license-check
 version: 0.1.0
 applies_to: [bug-fix]                     # goto fix exists only in bug-fix
@@ -609,6 +616,7 @@ The schema does not yet take `blocking`, `add_task`, `add_gate` or `replace_skil
 - **CLI it backs:** `plugins enable`, `plugins disable`.
 
 ```python
+# workflow.py
 def load_workflow(repo: Path, cfg: Config, name: str, *, apply_plugins: bool = True) -> Workflow
     """Lookup .factory/config/workflows, then factory/workflows; apply plugins; validate. `plugins enable` passes
     `apply_plugins=False` to read the workflow as the file has it, before it merges the plugin's insert."""
@@ -628,9 +636,11 @@ def expand_helpers(task: TaskSpec, subagents: Literal["native", "none"]) -> list
     (`skill`, `scope`, `deny`, `needs`, `model`, `retries`, `timeout_minutes`) copied from the parent. Its `helpers` is `{mode: off, max: 0, split_hints: []}` with the parent's timeout, so it does
     not split again. A task with no split hints comes back unchanged, so a stage has the same shape with helpers off
     as with them on."""
+# plugins.py
 def enable_plugin(repo: Path, cfg: Config, name: str) -> Workflow    # returns merged result to show
 def disable_plugin(repo: Path, name: str) -> None
 
+# types.py (owned by 18, so 5 and 8 never import each other)
 @dataclass
 class Workflow: name: str; type: str; sink: str; policy: Policy; defaults: Defaults; stages: list[Stage]
                 regenerate_at_join: list[str]; join_cmd: list[str] | None; shared_files: dict[str, str]

@@ -1,3 +1,7 @@
+---
+module: 9
+build_wave: "2"
+---
 # worker-adapters Specification
 
 ## Purpose
@@ -313,6 +317,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 9. Module: worker adapters and governed helpers
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
@@ -344,6 +349,7 @@ Check each CLI with `--help` on the installed version before relying on a flag, 
 The factory never calls a model API itself. It launches the harness CLI, which authenticates with a key or a gateway token in its environment (a login session is not supported in phase 1; see Login below). The factory's job is to say which CLI, which model and which environment variables each worker gets.
 
 ```yaml
+# ~/.factory/config.yaml   (per machine: secrets may be referenced here)
 harnesses:
   claude:
     command: claude                         # or an absolute path
@@ -354,6 +360,7 @@ harnesses:
       ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}         # the gateway's address; empty counts as unset
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}               # the model when no `model` is set below; empty counts as unset
 
+# .factory/config/factory.yaml   (committed: no secrets, only routing)
 routing:
   default: claude
   stages:
@@ -389,6 +396,7 @@ flowchart LR
 Workers can use MCP servers, such as Context7 for current library documentation and Tavily for web search. Servers are defined once per machine and allowed per stage, so each worker sees only the tools its task needs. Each enabled server adds its tool descriptions to the worker's context, which is the main reason not to enable everything everywhere.
 
 ```yaml
+# ~/.factory/config.yaml   (machine: where each server is and its secrets)
 mcp_servers:
   context7:
     url: https://mcp.context7.com/mcp
@@ -399,6 +407,7 @@ mcp_servers:
     headers: {Authorization: "Bearer ${TAVILY_API_KEY}"}
     # local: {command: npx, args: [-y, tavily-mcp@latest], env: {TAVILY_API_KEY: ${TAVILY_API_KEY}}}
 
+# .factory/config/factory.yaml   (repo, committed: which stages may use which server)
 mcp:
   default: []
   stages:
@@ -453,6 +462,7 @@ The gate evidence has the same shape either way.
 - **CLI it backs:** the harness checks and the sandbox canary in `doctor`.
 
 ```python
+# adapters/worker/base.py
 class WorkerAdapter(Protocol):
     name: str                                     # "claude" | "command" | "fake"
     capabilities: Capabilities                    # subagents: native | none; usage: bool
@@ -498,8 +508,10 @@ class AttemptResult:
     models_observed: list[str]                    # model names the harness reported; [] when it reported none
     error_kind: Literal["auth", "rate_limit", "binary_missing", "model_not_found", "crash"] | None
 
+# prompt.py
 def build_prompt(ctx: TaskContext) -> str             # fixed template, no LLM
 def check_helpers_ledger(spec: GateSpec, ctx: GateContext) -> GateResult     # used by 8
+# adapters/worker/claude.py, fake.py
 class ClaudeAdapter(WorkerAdapter): ...
 class FakeWorkerAdapter(WorkerAdapter):        # scripted results for other modules' tests
     def __init__(self, script: dict[str, list[AttemptResult]], *, writes: dict[str, dict[str, str]] | None = None,
@@ -590,10 +602,12 @@ Your own CLAUDE.md, plugins, hooks and MCP servers must not leak into workers: i
   - **Tested on macOS only** (`srt` 0.0.83): it denied a read, refused a write outside the worktree, allowed one inside, kept `allowRead` for a child of a denied folder, blocked network by default, and passed the environment through. Linux and the deprecated `sandbox-exec` caveat apply here as they do to Claude's sandbox.
 
 ```python
+# adapters/worker/command.py
 class CommandAdapter(WorkerAdapter):
     name = "command"
     def start(self, ctx: TaskContext, conf: HarnessConfig, log: Path) -> WorkerHandle
         """cmd: argument list; script: by extension and os rules; python: plugin_runner subprocess."""
+# plugin_runner.py: `python -m factory_engine.plugin_runner <plugin dir> <module:function>`
 def main() -> int     # JSON in on stdin, JSON out on stdout, exit codes 0, 1, 2
 ```
 

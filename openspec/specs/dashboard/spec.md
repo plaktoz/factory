@@ -1,3 +1,7 @@
+---
+module: 15
+build_wave: "3"
+---
 # dashboard Specification
 
 ## Purpose
@@ -106,6 +110,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 15. Module: dashboard
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 3. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 

@@ -1,3 +1,7 @@
+---
+module: 4
+build_wave: "2"
+---
 # intake-and-triage Specification
 
 ## Purpose
@@ -79,6 +83,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 4. Module: intake and triage
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
@@ -126,6 +131,7 @@ Steps to reproduce...
 Every run starts with the shared `_triage` stage from `factory/workflows/_triage.yaml`. `run.json` has `workflow: null` until triage resolves one; the engine then appends the chosen workflow's stages. The run folder exists from pick-up, but the run worktree and branch are created only when triage ends, because the workflow's `policy.write` decides between a branch and a detached worktree. The `classify` task runs in its task folder with no repo access.
 
 ```yaml
+# factory/workflows/_triage.yaml
 stages:
   - id: triage
     tasks:
@@ -171,6 +177,7 @@ stages:
 - **CLI it backs:** `add`, `sync`, and the internal `triage`.
 
 ```python
+# intake.py
 def read_sources(repo: Path, cfg: Config, tracker: TrackerAdapter,
                  kinds: tuple[str, ...] = ("github", "markdown")) -> list[Source]
 def normalize(source: Source, cfg: Config) -> Request         # FactoryError("intake.invalid") with reason
@@ -180,6 +187,7 @@ def create_run(repo: Path, cfg: Config, request: Request, tracker: TrackerAdapte
 def sync(repo: Path, cfg: Config, tracker: TrackerAdapter) -> SyncReport   # created, invalid, duplicates, changed
 def add(repo: Path, cfg: Config, title: str, *, type: str | None = None,
         body: str | None = None, files: list[Path] | None = None) -> RunRef
+# triage.py
 def triage_rules(request: Request, cfg: Config) -> TriageResult
     """type, workflow, confidence, type_source: explicit | label | front_matter | keyword. The rules never return `llm`:
     the classify task writes `type_source: llm`, which the merge policy never auto-merges (module 13)."""

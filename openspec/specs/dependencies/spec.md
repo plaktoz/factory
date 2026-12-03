@@ -115,6 +115,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 20. Dependencies, interface check and implementation plan
 
 Part of the [phase 1 design](../phase-1.md#shared-sections).
 
