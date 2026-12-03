@@ -1,3 +1,7 @@
+---
+module: 6
+build_wave: "1 (6A), 3 (6B)"
+---
 # engine-core Specification
 
 ## Purpose
@@ -286,6 +290,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 6. Module: engine core
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 1 (6A), 3 (6B). Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
@@ -331,10 +336,12 @@ flowchart LR
 The OS scheduler only wakes the factory. Each tick takes seconds and starts one detached engine per run that can move. Those engines do the hours of work and exit when their run is done or waiting for you. An answer from you starts its engine at once, so the interval only sets how long a new issue waits.
 
 ```text
+# crontab: one entry per machine, every 10 minutes
 */10 * * * *  /usr/local/bin/factory tick --all-repos --env-file ~/.factory/env >> ~/.factory/logs/tick.log 2>&1
 ```
 
 ```yaml
+# ~/.factory/config.yaml
 repos: [/work/report, /work/payments-api]
 tick: {every_minutes: 10, stale_after_ticks: 3}
 ```
@@ -556,6 +563,7 @@ Module 6 is built as two parts with separate contracts. 6A, the state store, is 
 - **CLI it backs:** `recover --rebuild`; reads for `status` and the dashboard.
 
 ```python
+# state.py
 def factory_home(env: Mapping[str, str] = os.environ) -> Path      # $FACTORY_HOME or ~/.factory
 def repo_key(repo: Path, cfg: Config) -> str                       # override, origin remote, or local/<folder>
 def run_dir(home: Path, key: str, run_id: str) -> Path             # <home>/runs/<key>/<run id>
@@ -635,6 +643,7 @@ Acceptance criteria:
 - **CLI it backs:** `run`, `resume`, `stop`.
 
 ```python
+# engine.py
 class Engine:
     def __init__(self, repo: Path, cfg: Config, *, workers: dict[str, WorkerAdapter],
                  tracker: TrackerAdapter, prs: PullRequests, command: WorkerAdapter | None = None,

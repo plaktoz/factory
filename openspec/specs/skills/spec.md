@@ -1,3 +1,7 @@
+---
+module: 10
+build_wave: "1"
+---
 # skills Specification
 
 ## Purpose
@@ -124,12 +128,14 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 10. Module: skills
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 1. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
 Each stage resolves to one skill in a fixed order: a local override in `.factory/config/overrides/`, then the locked upstream skill, then the factory's own fallback in `factory/skills/own/`.
 
 ```yaml
+# factory/stages.map.yaml   (additions go in .factory/config/overrides/stages.map.yaml)
 classify:          {skill: own:classify}
 reproduce:         {skill: own:reproduce}
 root-cause:        {skill: own:root-cause}
@@ -154,9 +160,13 @@ The factory ships its own skill for every stage. Upstream skills such as `diagno
 **The headless rule.** An own skill never asks a person a question. Where a human is needed, the skill writes a decision packet and the engine raises the human stop. A skill reads its inputs from the prompt, writes one artifact to `$FACTORY_TASK_DIR` that matches the task's output schema, and starts no subagents except as the helper policy allows.
 
 ```yaml
+# factory/skills.lock   (ships empty; used only by plugins and overrides that name an upstream skill)
 sources: {}
 allow: {}
 deny: {}
+# example entry:
+#   sources: {example: {repo: owner/skills, ref: <pinned-commit>}}
+#   allow:   {example: [skill-name]}
 ```
 
 - An upstream skill enters only through `skills.lock` with a pinned ref and an allowlist, for a plugin or a local override. Check each license yourself; this is not legal advice.
@@ -189,6 +199,7 @@ How they stay small:
 **Wiring: built (2026-11-26).** `Engine._practices` builds a skill task's `practices` list when the engine builds the task's context. The languages are the ones 17A's verify wiring finds (`toolchains.language_tasks`: a detected profile whose `files` globs match the run branch's diff against its base), so there is one detector. A command task gets no pack, and a run that has changed no detected language gets none. The diff is read when the task starts, so the first implement attempt, which starts before any file has changed, gets no pack; a task in a later stage does (test_a_python_only_task_gets_the_python_pack_and_no_other). Only `python` ships a pack so far; a language with no pack gets none and no error. `mcp` is still `[]`.
 
 ```python
+# skills.py (addition)
 def practice_packs(languages: list[str], skill: str, repo: Path, cfg: Config) -> list[SkillRef]
 ```
 
@@ -200,10 +211,12 @@ def practice_packs(languages: list[str], skill: str, repo: Path, cfg: Config) ->
 - **CLI it backs:** `upgrade` (shims), `doctor` (lock check).
 
 ```python
+# skills.py
 def resolve_skill(name: str, repo: Path, cfg: Config) -> SkillRef
     """override -> locked upstream -> own fallback. FactoryError("skills.unknown") if none."""
 def install_locked(repo: Path, cfg: Config) -> LockReport        # fetch pinned refs, apply allow and deny
 def verify_lock(repo: Path) -> list[Problem]                     # refs present, hashes match
+# shims.py
 def generate_shims(worktree: Path, harnesses: list[str], skills: list[SkillRef]) -> list[Path]
     """.claude/skills/factory-* links (phase 2 adds .agents/skills for Codex); ensures the exclude patterns exist once per repo."""
 

@@ -1,3 +1,7 @@
+---
+module: 13
+build_wave: "3"
+---
 # delivery Specification
 
 ## Purpose
@@ -106,6 +110,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 13. Module: delivery
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 3. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
@@ -117,6 +122,7 @@ A run delivers through its sink. Code runs open a pull request, and the merge po
 - **The run branch into the base branch, through the pull request:** decided by `merge-policy.yaml`.
 
 ```yaml
+# .factory/config/merge-policy.yaml
 default: human                      # every PR needs a human unless all auto rules pass
 auto:
   workflows: [chore]       # phase 1: only small chores
@@ -174,6 +180,7 @@ flowchart TD
 Every run writes `summary.md` from a template, filled by code from state and artifacts. It is the pull request body, the final issue comment and the record kept in the archive.
 
 ```markdown
+# new-color-q1w2e: Login fails on expired token
 Request: payments-api#42 · Workflow: bug-fix · Result: done · PR #118
 
 ## What changed
@@ -205,7 +212,9 @@ The `Result` in the header is the run's status when the file is written. The sum
 - **CLI it backs:** none directly; used by 6B and by `tick` to watch open pull requests.
 
 ```python
+# summary.py
 def render_summary(run_dir: Path, usage: UsageReport, base: str | None = None, *, delivering: bool = False) -> Path   # base: the repo's base branch, for the file list before a PR names its own; delivering: the run is about to wait for review, so a running run reads "awaiting review"
+# delivery.py
 def write_adr(run_dir: Path, worktree: Path) -> Path | None        # docs/adr/<date>-<run id>.md
 def open_pr(run_dir: Path, cfg: Config, prs: PullRequests) -> PrRef
 def evaluate_merge(run_dir: Path, cfg: Config, *, changed: list[str], ci: str) -> MergeDecision

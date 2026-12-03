@@ -1,3 +1,7 @@
+---
+module: 12
+build_wave: "2"
+---
 # live-view Specification
 
 ## Purpose
@@ -52,6 +56,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 12. Module: live view and steering
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
@@ -76,6 +81,7 @@ You watch any running task through its live log and steer it with notes, which t
 - **CLI it backs:** `note`; the log tail for the dashboard.
 
 ```python
+# notes.py
 def queue_note(run_dir: Path, task_id: str, text: str, *, deny: list[str] | None = None,
                by: str) -> NoteRef                     # refuses a finished task: notes.task_finished
 def pending_notes(run_dir: Path, task_id: str) -> list[Note]

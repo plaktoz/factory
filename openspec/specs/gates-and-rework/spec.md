@@ -1,3 +1,7 @@
+---
+module: 8
+build_wave: "2"
+---
 # gates-and-rework Specification
 
 ## Purpose
@@ -151,6 +155,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 8. Module: gates, error handling and rework
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
@@ -231,14 +236,17 @@ A human rework writes the same record. The fields a gate does not have hold the 
 - **CLI it backs:** none directly; used by 6B.
 
 ```python
+# gates.py
 def run_gates(gates: list[GateSpec], ctx: GateContext) -> list[GateResult]   # in order, stop at first failure
 def known_checks() -> set[str]                                               # names only, no imports
 def parse_junit(paths: list[Path]) -> TestReport
+# checks.py: name -> "module:function", imported lazily when a gate runs
 CHECKS = {"scope-diff": "gitops:check_scope_diff", "helpers-ledger": "prompt:check_helpers_ledger",
           "type-resolved": "triage:check_type_resolved", "decision-approved": "decisions:check_approved",
           "packet-hash-matches": "decisions:check_packet_hash", "no-blocking-findings": "gates:check_findings",
           "evidence-cites-code": "gates:check_evidence", "every-claim-has-source": "gates:check_sources",
           "lint-clean": "toolchains:check_lint_clean", "build-matches-stack": "decisions:check_build_stack"}
+# rework.py
 def classify(failure: FactoryError | AttemptResult | GateResult | JoinResult) -> ErrorKind
 def with_backoff(fn: Callable[[], T], *, delays: tuple[int, ...] = (5, 30), clock: Clock) -> T
 def build_feedback(run_dir: Path, *, from_stage: str, to_stage: str, result: GateResult | JoinResult,

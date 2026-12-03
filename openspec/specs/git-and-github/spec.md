@@ -1,3 +1,7 @@
+---
+module: 7
+build_wave: "1"
+---
 # git-and-github Specification
 
 ## Purpose
@@ -160,6 +164,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 7. Module: git and GitHub operations
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 1. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
@@ -224,6 +229,7 @@ The factory keeps its own files out of every branch it merges, and catches overl
 | `factory/`, `.factory/config/` | Committed | Medium | Default deny paths for every worker; changed only by a human |
 
 ```yaml
+# workflow additions
 regenerate_at_join: ["package-lock.json", "poetry.lock"]
 join_cmd: [npm, install, --package-lock-only]
 shared_files: {"web/src/routes.ts": frontend}   # file: owning task
@@ -246,6 +252,7 @@ Dashboard impact: the run detail shows conflict signals, such as "base: 14 commi
 - **CLI it backs:** none directly; it is used by 4, 6B, 13, 16 and 17.
 
 ```python
+# gitops.py
 def create_run_worktree(repo: Path, cfg: Config, run_id: str, *, base: str, detached: bool) -> Path
 def create_task_worktree(repo: Path, cfg: Config, run_id: str, task_id: str, *,
                          base_branches: list[str] | None = None) -> Path   # branch <run>--<task>, from its dependencies' branches
@@ -262,11 +269,13 @@ def remove_worktree(path: Path, *, force: bool = False) -> None
 def delete_branch(repo: Path, name: str, *, remote: bool = False) -> None
 def conflict_signals(repo: Path, run: Run, others: list[Run], base: str) -> Signals   # behind_base, overlaps
 def check_scope_diff(spec: GateSpec, ctx: GateContext) -> GateResult                 # used by 8
+# adapters/tracker/base.py
 class TrackerAdapter(Protocol):
     def list_new(self, since: str | None) -> list[Source]
     def fetch(self, ref: str) -> Source
     def set_status(self, ref: str, status: str, *, comment: str | None = None, link: str | None = None) -> None
     def ensure_labels(self, labels: list[str]) -> None
+# prs.py
 class PullRequests(Protocol):
     def create(self, worktree: Path, *, base: str, head: str, title: str, body_file: Path,
                labels: list[str]) -> PrRef

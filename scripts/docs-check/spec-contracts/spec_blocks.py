@@ -11,8 +11,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 SPEC_FILES = [
-    REPO / "docs/design/shared/18-shared-contracts.md",
-    REPO / "docs/design/modules/05-workflows-and-plugins.md",
+    REPO / "openspec/specs/shared-contracts/spec.md",
+    REPO / "openspec/specs/workflows-and-plugins/spec.md",
 ]
 
 

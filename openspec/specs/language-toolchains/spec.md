@@ -1,3 +1,7 @@
+---
+module: 17A
+build_wave: "1"
+---
 # language-toolchains Specification
 
 ## Purpose
@@ -79,12 +83,14 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 17A. Module: language toolchains, lint and format
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 1. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
 Each language in a repo has a toolchain profile: how to detect it, and the deterministic commands to format, lint, test and build it. The engine formats each task's files once, after its worker has stopped, and gates on a clean lint, so joined code is formatted whatever the worker produced, in any supported language. Mid-attempt checkpoints never format, because a formatter would rewrite files the worker is still editing.
 
 ```yaml
+# factory/languages/java.yaml   (shipped; repo overrides in .factory/config/languages/java.yaml)
 name: java
 detect: {any_file: [pom.xml, build.gradle, build.gradle.kts]}
 files: ["**/*.java"]
@@ -193,6 +199,7 @@ In a repo with several languages, each changed file is matched to a profile by i
 - **CLI it backs:** `lint [--staged] [--fix]`, `hooks install`, `hooks remove`, toolchain checks in `doctor`.
 
 ```python
+# toolchains.py
 def detect(worktree: Path, cfg: Config) -> list[Toolchain]          # profiles that apply, variant chosen
 def run_step(tc: Toolchain, step: Literal["format", "format_check", "lint", "test", "build"],
              worktree: Path, *, files: list[str] | None = None, log: Path) -> StepResult

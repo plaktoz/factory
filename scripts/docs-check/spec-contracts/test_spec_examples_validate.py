@@ -16,7 +16,7 @@ from yaml.resolver import Resolver
 
 from spec_blocks import REPO
 
-MODULES = REPO / "docs/design/modules"
+MODULES = REPO / "openspec/specs"
 SCHEMAS = REPO / "factory" / "schemas"
 
 
@@ -60,41 +60,41 @@ def one(path: Path, first_line_re: str):
 
 
 def test_merge_policy_example():
-    doc = load_yaml(one(MODULES / "13-delivery.md", r"merge-policy\.yaml"))
+    doc = load_yaml(one(MODULES / "delivery/spec.md", r"merge-policy\.yaml"))
     validator("merge-policy").validate(doc)
 
 
 def test_factory_yaml_example_in_module_3():
-    block = one(MODULES / "03-kit-and-configuration.md", r"factory\.yaml")
+    block = one(MODULES / "kit-and-configuration/spec.md", r"factory\.yaml")
     doc = load_yaml(block.split("# ~/.factory/config.yaml")[0])
     validator("factory-config").validate(doc)
 
 
 def test_factory_yaml_routing_example_in_module_9():
-    block = yaml_blocks(MODULES / "09-worker-adapters-and-governed-helpers.md", r"~/\.factory/config\.yaml")[0]
+    block = yaml_blocks(MODULES / "worker-adapters/spec.md", r"~/\.factory/config\.yaml")[0]
     doc = load_yaml(block.split("# .factory/config/factory.yaml", 1)[1].split("\n", 1)[1])
     validator("factory-config").validate({"base_branch": "main", "tracker": "github", "harness": "claude", **doc})
 
 
 def test_factory_yaml_mcp_example_in_module_9():
-    blocks = yaml_blocks(MODULES / "09-worker-adapters-and-governed-helpers.md", r"~/\.factory/config\.yaml")
+    blocks = yaml_blocks(MODULES / "worker-adapters/spec.md", r"~/\.factory/config\.yaml")
     doc = load_yaml(blocks[1].split("# .factory/config/factory.yaml", 1)[1].split("\n", 1)[1])
     validator("factory-config").validate({"base_branch": "main", "tracker": "github", "harness": "claude", **doc})
 
 
 @pytest.mark.parametrize("which", ["frontend-review", "license-check"])
 def test_plugin_manifest_examples(which):
-    block = one(MODULES / "05-workflows-and-plugins.md", rf"plugins/{which}/plugin\.yaml")
+    block = one(MODULES / "workflows-and-plugins/spec.md", rf"plugins/{which}/plugin\.yaml")
     validator("plugin").validate(load_yaml(block))
 
 
 def test_decision_file_example():
-    doc = load_yaml(one(MODULES / "11-human-stops.md", r"packet:"))
+    doc = load_yaml(one(MODULES / "human-stops/spec.md", r"packet:"))
     validator("decision").validate(doc)
 
 
 def test_decision_with_a_missing_picker_field_fails():
-    doc = load_yaml(one(MODULES / "11-human-stops.md", r"packet:"))
+    doc = load_yaml(one(MODULES / "human-stops/spec.md", r"packet:"))
     del doc["packet"]["decisions"][0]["context"]
     with pytest.raises(jsonschema.ValidationError):
         validator("decision").validate(doc)
@@ -102,14 +102,14 @@ def test_decision_with_a_missing_picker_field_fails():
 
 def test_json_examples_in_the_spec_validate():
     """request.json (module 4) is not the Request dataclass shape, so it is reported, not asserted."""
-    text = (MODULES / "08-gates-error-handling-and-rework.md").read_text()
+    text = (MODULES / "gates-and-rework/spec.md").read_text()
     block = re.findall(r"```json\n(.*?)```", text, re.S)[0]
     validator("feedback").validate(json.loads(block))
 
 
 def test_the_human_rework_feedback_example_in_module_8_validates():
     """The second json block in module 8 is the record a human rework writes (gate "human", notes set)."""
-    text = (MODULES / "08-gates-error-handling-and-rework.md").read_text()
+    text = (MODULES / "gates-and-rework/spec.md").read_text()
     doc = json.loads(re.findall(r"```json\n(.*?)```", text, re.S)[1])
     assert doc["gate"] == "human" and doc["exit_code"] is None and doc["notes"]
     validator("feedback").validate(doc)
@@ -117,7 +117,7 @@ def test_the_human_rework_feedback_example_in_module_8_validates():
 
 def test_plain_safe_load_breaks_the_spec_examples():
     """Why FactoryLoader exists: with plain safe_load, `mode: off` becomes False."""
-    block = one(MODULES / "05-workflows-and-plugins.md", r"plugins/frontend-review/plugin\.yaml")
+    block = one(MODULES / "workflows-and-plugins/spec.md", r"plugins/frontend-review/plugin\.yaml")
     plain = yaml.safe_load(block)
     assert plain["insert"]["stage"]["tasks"][0]["helpers"]["mode"] is False
     assert load_yaml(block)["insert"]["stage"]["tasks"][0]["helpers"]["mode"] == "off"
@@ -130,8 +130,8 @@ def _json_example(path: Path, needle: str):
 
 
 def test_request_json_example_matches_the_frozen_request():
-    validator("request").validate(_json_example(MODULES / "04-intake-and-triage.md", '"request_id": "gh-42"'))
+    validator("request").validate(_json_example(MODULES / "intake-and-triage/spec.md", '"request_id": "gh-42"'))
 
 
 def test_run_json_example_matches_the_frozen_run():
-    validator("run").validate(_json_example(MODULES / "06-engine-core.md", '"run_id": "new-color-q1w2e"'))
+    validator("run").validate(_json_example(MODULES / "engine-core/spec.md", '"run_id": "new-color-q1w2e"'))

@@ -1,3 +1,7 @@
+---
+module: 11
+build_wave: "2"
+---
 # human-stops Specification
 
 ## Purpose
@@ -106,6 +110,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 ## Design
 
+# 11. Module: human stops
 
 Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
 
@@ -294,6 +299,7 @@ A blocked packet offers retry, goto, skip and abort. A goto answer also carries 
 - **CLI it backs:** `decide`, `check`, `reopen`, `open`, `inbox`.
 
 ```python
+# decisions.py
 def request(run_dir: Path, stage: str, visit: int, *, kind: StopKind, packet: Packet | None = None) -> str
     """Write the decision file (template packet for approval, triage and blocked kinds); return packet sha."""
 def record(run_dir: Path, stage: str, visit: int, *, packet_sha: str, choices: dict[str, str] | None = None,
@@ -304,7 +310,9 @@ def reopen(run_dir: Path, stage: str, visit: int, *, by: str) -> None
 def check_approved(spec: GateSpec, ctx: GateContext) -> GateResult        # used by 8
 def check_packet_hash(spec: GateSpec, ctx: GateContext) -> GateResult     # used by 8
 def check_build_stack(spec: GateSpec, ctx: GateContext) -> GateResult     # used by 8: pom.xml or package.json match the approved stack
+# page.py
 def render_page(run_dir: Path, stage: str, visit: int, *, cli: str = "factory", submit_url: str | None = None) -> Path
+# notify.py
 def attention_for(run: Run, *, now: str) -> AttentionItem | None
 def notify(item: AttentionItem, cfg: Config, tracker: TrackerAdapter, *, reminder: bool = False) -> NotifyReport   # retries, never raises
 def remind(run_dir: Path, cfg: Config, tracker: TrackerAdapter, *, now: str) -> NotifyReport | None   # NotifyReport: sent (channel names), failed (channel name -> error text)

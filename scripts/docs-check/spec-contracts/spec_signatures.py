@@ -21,7 +21,7 @@ from pathlib import Path
 
 from spec_blocks import REPO
 
-SPEC_DIRS = [REPO / "docs/design/modules", REPO / "docs/design/shared"]
+SPEC_DIRS = [REPO / "openspec/specs"]
 FILE_LIST = re.compile(r"^#\s+((?:[a-z_]+/)*[a-z_0-9]+\.py)((?:\s*,\s*(?:[a-z_]+/)*[a-z_0-9]+\.py)*)")
 
 
@@ -157,7 +157,7 @@ def block_signatures(block: str, spec: str) -> list[Sig]:
 def spec_signatures() -> list[Sig]:
     out: list[Sig] = []
     for d in SPEC_DIRS:
-        for p in sorted(d.glob("*.md")):
+        for p in sorted(d.glob("*/spec.md")):
             for block in re.findall(r"```python\n(.*?)```", p.read_text(), re.S):
                 out.extend(block_signatures(block, p.name))
     return out
