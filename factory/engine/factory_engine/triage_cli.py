@@ -36,7 +36,8 @@ def read_request(path: Path) -> Request:
     return Request(request_id=doc.get("request_id", ""), source=source, body_sha=doc.get("body_sha", ""),
                    repo=doc.get("repo", ""), title=doc.get("title", source.title), type=doc.get("type"),
                    type_source=doc.get("type_source"), priority=doc.get("priority"),
-                   acceptance=list(doc.get("acceptance") or []))
+                   acceptance=list(doc.get("acceptance") or []), change=doc.get("change"),
+                   runbooks=list(doc.get("runbooks") or []))
 
 
 def run_triage() -> int:

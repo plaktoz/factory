@@ -112,6 +112,17 @@ def _pairs(items: list[str] | None) -> dict[str, str]:
 # ---- handlers --------------------------------------------------------------------------------------------------
 # Each handler takes (args, factories) and returns a _Result. Anything that starts an engine calls factories.spawn.
 
+def _change_validate(args, f) -> _Result:
+    """Internal (feature-openspec.md section 4B.1): the `spec` stage's command. It reads the change the request names,
+    from the request the engine copied into its task folder, and runs `openspec validate <id> --strict`."""
+    from .change_cli import LOG_FILE, run_validate
+    code = run_validate()
+    if code != 0:
+        raise FactoryError("config.invalid", f"openspec validate failed with exit {code}; its output is in {LOG_FILE}",
+                           hint="fix the change in openspec/changes/ with a new spec pull request")
+    return _Result({"change": "valid"}, message="the change is valid")
+
+
 def _triage(args, f) -> _Result:
     """Internal (module 16): the `rules` task's command. It reads the request the engine copied into its task folder."""
     from .triage_cli import run_triage
@@ -409,6 +420,11 @@ def _parser() -> argparse.ArgumentParser:
 
     sp = add("triage", _triage, help="the rules task of the triage stage: write triage.json from the task's request",
              repo=False)
+    change = sub.add_parser("change", help="the spec stage's commands for an OpenSpec change")
+    change_sub = change.add_subparsers(dest="change_command", metavar="<validate>", required=True, parser_class=_Parser)
+    sp = change_sub.add_parser("validate", help="the spec stage: run openspec validate --strict on the request's change")
+    sp.add_argument("--json", action="store_true", help="print one JSON object")
+    sp.set_defaults(handler=_change_validate)
     sp = add("init", _init, help="create .factory/ and the kit for this repo")
     sp.add_argument("--github", action="store_true", help="also create the factory labels on GitHub")
 

@@ -29,7 +29,7 @@ The CLI is the primary driver and the only path that changes state. The router s
 | `factory plugins enable\|disable <name>` | Manages plugins. Phase 1b: not built in phase 1a (see the criteria below) |
 | `factory dashboard [--port 8765] [--detach]` | Starts the dashboard server |
 
-Internal commands used by workflow stages: `factory intake normalize`, `factory triage`, `factory sink <kind>`.
+Internal commands used by workflow stages: `factory intake normalize`, `factory triage`, `factory sink <kind>`, and `factory change validate`. The last is the feature workflow's `spec` stage: it reads the request's `change` from the request the engine copied into its task folder, checks that `openspec/changes/<id>/` is in the worktree, and runs `openspec validate <id> --strict` there. It fails with `change.not_named`, `change.no_openspec`, `change.missing` or `change.openspec_missing`, or with the CLI's own exit, and writes the CLI's output to `validate.log`.
 
 **Router skill** (`/factory` in Claude Code)
 
