@@ -1176,11 +1176,13 @@ class Engine:
                 unowned = self._unowned_files(run, run_dir, stage, task_id, failed)
                 if unowned:
                     return self._block_for_owner(run, run_dir, lock, wf, stage, unowned, result)
-            routing = rework.route(run, wf, stage, rework.classify(failed))
+            owners = self._owning_tasks(run, run_dir, wf, stage, task_id, failed) if stage.on_fail and stage.on_fail.route == "owning-tracks" else None
+            # G6: a failure with one owning track counts that track's loops. A failure shared by several owners keeps the edge's loop.
+            one_owner = owners[0] if owners and len(owners) == 1 else None
+            routing = rework.route(run, wf, stage, rework.classify(failed), track=one_owner)
             if routing.action == "retry_task":
                 return self._retry_after_gate(run, run_dir, lock, wf, stage, task_id, failed, result)
             print("GATE_FAIL", stage.id, task_id, failed.gate, "route=", stage.on_fail.route if stage.on_fail else None, file=__import__("sys").stderr)
-            owners = self._owning_tasks(run, run_dir, wf, stage, task_id, failed) if stage.on_fail and stage.on_fail.route == "owning-tracks" else None
             return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
                 from_stage=stage.id, to_stage=routing.goto, result=failed, loop=routing.loop, max_loops=routing.max),
                 owners=owners)
@@ -1301,7 +1303,27 @@ class Engine:
         gives the whole stage, so nothing is silently skipped."""
         if task_id:
             return [task_id]
+        # G1: a failed test names its track through its classname and the language profile's test file. A test the map
+        # cannot place is left to the whole stage, so nothing is silently skipped.
+        classnames = (failed.details or {}).get("classnames") or {}
+        if classnames:
+            tracks = {s.id: list(s.scope) for s in self._specs(stage, run_dir, run)}
+            owned = rework.owning_tracks_for_tests(classnames, self._test_file_for_run(run), tracks)
+            if owned:
+                return sorted(owned)
         return [s.id for s in self._specs(stage, run_dir, run)]
+
+    def _test_file_for_run(self, run: Run):
+        """G1: a classname to test file function for the run's languages. A profile with no test_file rule maps nothing."""
+        from . import toolchains
+        profiles = toolchains._profiles(self.repo)
+        def to_file(classname: str):
+            for profile in profiles:
+                path = toolchains.test_file_for(profile, classname)
+                if path:
+                    return path
+            return None
+        return to_file
 
     def _tasks_of(self, wf: Workflow, stage_id: str, run_dir: Path, run: Run) -> list[str]:
         stage = next(s for s in wf.stages if s.id == stage_id)

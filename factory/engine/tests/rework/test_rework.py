@@ -552,3 +552,33 @@ def test_the_shipped_workflows_max_values_are_loops_allowed_so_verify_max_3_rout
         run.stage = "verify"
         outcomes.append(route(run, wf, verify, "rework").action)
     assert outcomes == ["goto", "goto", "goto", "blocked"]
+
+
+def test_each_track_counts_its_own_loops_on_an_owning_tracks_edge(tmp_path):
+    """G6: on an owning-tracks edge a track counts its own loops (build->fix:<track>), so one track's failures do not use up
+    another's. The limit is the edge's max, applied to each track."""
+    _, run, wf = make_run(tmp_path)
+    fix_edge = OnFail("fix", 2, route="owning-tracks")
+    fix = stage("fix", on_fail=fix_edge)
+    assert route(run, wf, fix, "rework", track="backend").action == "goto"
+    assert route(run, wf, fix, "rework", track="backend").action == "goto"
+    assert route(run, wf, fix, "rework", track="backend").action == "blocked"    # backend's third loop is over max 2
+    assert route(run, wf, fix, "rework", track="frontend").action == "goto"      # frontend keeps its own count
+    assert run.loops.get("fix->fix:backend") == 2 and run.loops.get("fix->fix:frontend") == 1
+
+
+def test_a_join_conflict_after_a_partial_rerun_takes_the_on_conflict_edge(tmp_path):
+    """G8: after a partial rerun the tracks rejoin, and a join conflict routes through the stage's on_conflict edge with
+    its own loop count, not the failure edge's."""
+    _, run, wf = make_run(tmp_path)
+    fix = stage("fix", on_conflict=OnFail("fix", 3))
+    routing = route_conflict(run, wf, fix)
+    assert routing.action == "goto", routing
+    assert run.loops.get("fix->fix:conflict") == 1, run.loops
+    assert "fix->fix" not in run.loops, "a conflict counts on its own edge, not the failure edge"
+
+
+def test_a_join_conflict_with_no_on_conflict_edge_blocks_the_run(tmp_path):
+    _, run, wf = make_run(tmp_path)
+    routing = route_conflict(run, wf, stage("fix"))
+    assert routing.action == "blocked", routing

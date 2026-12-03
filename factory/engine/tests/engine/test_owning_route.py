@@ -32,8 +32,27 @@ def test_a_failed_gate_on_an_owning_tracks_edge_routes_to_the_owner_and_counts_i
     eng.run(["bump-q1w2e"])
     run = state.read_run(run_dir)
     # The failure was the backend's: it is routed to backend, and the loop is counted on the edge.
-    assert run.loops.get("build->build", 0) >= 1, "the failed scope-diff gate was not routed back"
+    # G6: an owning-tracks edge counts the owner's own loop (build->build:backend), not the edge-wide key.
+    assert run.loops.get("build->build:backend", 0) >= 1, "the failed scope-diff gate was not routed back"
     assert not (run.worktree / "web" / "rogue.tsx").exists(), "the bad file is not on the run branch"
     # The owner rule: only the failing task starts again. The frontend passed its gate, so it must not rerun.
     starts = [c.task_id for c in worker.started]
     assert starts.count("backend") > starts.count("frontend"), f"the backend failed and reruns; the frontend must not: {starts}"
+
+
+def test_a_failed_test_with_a_classname_is_owned_by_the_track_whose_scope_holds_its_test_file(new_run, engine, repo):
+    """G1 end to end: a stage-level test failure names its JUnit classname. The python profile maps it to a test file, and
+    the track whose scope holds that file owns the failure. A test the map cannot place falls back to the whole stage."""
+    from types import SimpleNamespace
+    from factory_engine.gates import GateResult
+    run_dir = new_run()
+    eng, _worker = engine({"rules": []}, {})
+    stage = SimpleNamespace(id="build", on_fail=None)
+    run = state.read_run(run_dir)
+    failed = GateResult(passed=False, gate="cmd", code="gate.exit_code", output_tail="",
+                        details={"classnames": {"test_total": "tests.backend.test_api"}})
+    # tracks: backend owns tests/backend/**, frontend owns web/**
+    specs = [SimpleNamespace(id="backend", scope=["tests/backend/**"]), SimpleNamespace(id="frontend", scope=["web/**"])]
+    eng._specs = lambda *a, **k: specs
+    owners = eng._owning_tasks(run, run_dir, None, stage, "", failed)
+    assert owners == ["backend"], owners

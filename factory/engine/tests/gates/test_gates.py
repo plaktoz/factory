@@ -134,8 +134,10 @@ def test_feedback_fields_come_from_the_command_output_and_git(tmp_path):
     ctx = ctx_for(run, worktree, task_base=base, artifact=junit)
     result = cmd_gate_result(["make", "test-api"], 1, "FAILED test_refresh_token_expired\n", ctx)
     assert (result.passed, result.code) == (False, "gate.exit_code")
+    # G1: the failed test's JUnit classname rides along, so the router can map it to a test file.
     assert result.details == {"exit_code": 1, "failed_tests": ["test_refresh_token_expired"],
-                              "changed_files": ["services/auth.py"]}
+                              "changed_files": ["services/auth.py"],
+                              "classnames": {"test_refresh_token_expired": "api.test_auth"}}
     assert result.output_tail == "FAILED test_refresh_token_expired"
 
 

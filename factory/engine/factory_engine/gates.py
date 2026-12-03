@@ -30,6 +30,9 @@ CommandRunner = Callable[[list[str], GateContext], tuple[int, str]]
 class TestReport:
     total: int
     failed: list[str] = field(default_factory=list)
+    # G1: the JUnit classname of each failed test, keyed by its name, so the router can map it to a test file. Kept off the
+    # test-report schema (a shared contract, which takes no new field); it is read in memory only.
+    classnames: dict[str, str] = field(default_factory=dict)
 
 
 def known_checks() -> set[str]:
@@ -44,6 +47,7 @@ def parse_junit(paths: list[Path]) -> TestReport:
     """Count the JUnit test cases and name the failed ones. A missing or unreadable file contributes nothing."""
     total = 0
     failed: list[str] = []
+    classnames: dict[str, str] = {}
     for path in paths:
         if not path.is_file():
             continue
@@ -54,8 +58,11 @@ def parse_junit(paths: list[Path]) -> TestReport:
         for case in root.iter("testcase"):
             total += 1
             if case.find("failure") is not None or case.find("error") is not None:
-                failed.append(case.get("name", ""))
-    return TestReport(total=total, failed=failed)
+                name = case.get("name", "")
+                failed.append(name)
+                if case.get("classname"):
+                    classnames[name] = case.get("classname")
+    return TestReport(total=total, failed=failed, classnames=classnames)
 
 
 GATE_TIMEOUT_SECONDS = 30 * 60
@@ -175,10 +182,13 @@ def cmd_gate_result(cmd: list[str], exit_code: int, output: str, ctx: GateContex
     # The changed files come from git (module 7), read through the same function its scope check uses.
     from .gitops import changed_files
 
-    failed = parse_junit([ctx.artifact] if ctx.artifact else []).failed
+    report = parse_junit([ctx.artifact] if ctx.artifact else [])
+    failed = report.failed
     changed = changed_files(ctx.worktree, ctx.task_base) if ctx.task_base else []
+    # G1: each failed test's JUnit classname, so the router can map a failure to its test file.
     return GateResult(passed=False, gate=name, code="gate.exit_code", output_tail=tail(output),
-                      details={"exit_code": exit_code, "failed_tests": failed, "changed_files": changed})
+                      details={"exit_code": exit_code, "failed_tests": failed, "changed_files": changed,
+                               "classnames": report.classnames})
 
 
 def _schema_gate(spec: GateSpec, ctx: GateContext) -> GateResult:
