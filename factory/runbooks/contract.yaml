@@ -1,0 +1,3 @@
+description: "Shared interface work: API definitions, schemas and types that the backend and frontend tracks build against."
+skill: implement
+timeout_minutes: 30
