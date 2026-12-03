@@ -1172,8 +1172,11 @@ class Engine:
             routing = rework.route(run, wf, stage, rework.classify(failed))
             if routing.action == "retry_task":
                 return self._retry_after_gate(run, run_dir, lock, wf, stage, task_id, failed, result)
+            print("GATE_FAIL", stage.id, task_id, failed.gate, "route=", stage.on_fail.route if stage.on_fail else None, file=__import__("sys").stderr)
+            owners = self._owning_tasks(run, run_dir, wf, stage, task_id, failed) if stage.on_fail and stage.on_fail.route == "owning-tracks" else None
             return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
-                from_stage=stage.id, to_stage=routing.goto, result=failed, loop=routing.loop, max_loops=routing.max))
+                from_stage=stage.id, to_stage=routing.goto, result=failed, loop=routing.loop, max_loops=routing.max),
+                owners=owners)
         housekeeping.cleanup_after_join(self.repo, self.cfg, run, [s.id for s in specs])
         if stage.approval == "human":
             # The join and the gates passed. The owner now decides, through the stage's human stop (E1).
@@ -1263,6 +1266,14 @@ class Engine:
         state.write_run(run_dir, run, lock=lock)
         return result
 
+    def _owning_tasks(self, run: Run, run_dir: Path, wf: Workflow, stage: Stage, task_id: str, failed) -> list[str]:
+        """E14 (owner rule): the task whose gate failed owns the failure. A per-task gate (scope-diff, lint-clean) runs with
+        that task's own scope, so the failing task is the owner. A failure with no task (a stage gate) has no owner here and
+        gives the whole stage, so nothing is silently skipped."""
+        if task_id:
+            return [task_id]
+        return [s.id for s in self._specs(stage, run_dir, run)]
+
     def _tasks_of(self, wf: Workflow, stage_id: str, run_dir: Path, run: Run) -> list[str]:
         stage = next(s for s in wf.stages if s.id == stage_id)
         return [s.id for s in self._specs(stage, run_dir, run)]
@@ -1299,7 +1310,7 @@ class Engine:
 
     def _route_back(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, routing: rework.Routing,
                     result: TickResult, make_feedback: Callable[[], dict] | None, *, operation: str = FEEDBACK,
-                    save_route: bool = True) -> TickResult:
+                    save_route: bool = True, owners: list[str] | None = None) -> TickResult:
         """Write the feedback record for a rework routing, then apply the routing (module 8). A write that fails with an
         OSError (disk full, permission) is an infrastructure error: three tries with backoff, then the run waits as
         `retrying` and the routing is not applied, so no loop count moves. Any other error, a schema failure for one,
@@ -1315,7 +1326,8 @@ class Engine:
             # A human rework saves no route, so a file a gate route left in the folder must not be applied to its wait.
             rework.clear_pending_route(run_dir, lock=lock)
         if routing.action == "goto" and make_feedback is not None:
-            doc, tasks = make_feedback(), self._tasks_of(wf, routing.goto, run_dir, run)
+            doc = make_feedback()
+            tasks = owners if owners is not None else self._tasks_of(wf, routing.goto, run_dir, run)
             try:
                 self._write_feedback(run_dir, doc, tasks, routing.max)
             except FactoryError as e:
@@ -1325,7 +1337,7 @@ class Engine:
                     self._save_route(run_dir, lock, stage, routing, doc, tasks)
                 # route() changed `run` in memory; the run on disk still has the state before the routing.
                 return self._wait_on_feedback(state.read_run(run_dir), run_dir, lock, operation, e, result)
-        return self._apply(run, run_dir, lock, wf, stage, routing, result)
+        return self._apply(run, run_dir, lock, wf, stage, routing, result, owners=owners)
 
     def _write_feedback(self, run_dir: Path, doc: dict, tasks: list[str], max_loops: int) -> None:
         """Three tries with backoff. The writer skips a task folder that already holds this route's record, so each
@@ -1379,10 +1391,13 @@ class Engine:
         rework.clear_pending_route(run_dir, lock=lock)
 
     def _apply(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, routing: rework.Routing,
-               result: TickResult) -> TickResult:
+               result: TickResult, *, owners: list[str] | None = None) -> TickResult:
         if routing.action == "goto":
             run.stage, run.status = routing.goto, "running"
-            self._reset_tasks(run, run_dir, wf, routing.reset)
+            if owners is not None:
+                self._reset_owners(run, run_dir, wf, routing.goto, owners)   # E15: only the routed tracks start again
+            else:
+                self._reset_tasks(run, run_dir, wf, routing.reset)
         elif routing.action == "blocked":
             self._record_block(run, run_dir, routing)
             result.attention = run.attention  # route() set the blocked item with its retry command
@@ -1405,6 +1420,19 @@ class Engine:
         visit = decisions.latest_visit(run, run.stage)
         decisions.clear_answered_blocked(run_dir, run.stage, visit)
         decisions.request(run_dir, run.stage, visit, kind="blocked")
+
+    def _reset_owners(self, run: Run, run_dir: Path, wf: Workflow, stage_id: str, owners: list[str]) -> None:
+        """E15 (feature-openspec.md 4B.4): reset only the owning tasks of the target stage, and leave every other task's work
+        as it is. Their task.json goes, so each owner starts again from its branch."""
+        stage = next(s for s in wf.stages if s.id == stage_id)
+        needs: dict[str, list[str]] = {}
+        for spec in self._specs(stage, run_dir, run):
+            if spec.id in owners:
+                needs[spec.id] = list(spec.needs)
+                (run_dir / "tasks" / spec.id / "task.json").unlink(missing_ok=True)
+        if needs and wf.name != TRIAGE:
+            # The owners' old worktrees and branches go, as in a whole-stage reset, so a rerun starts from the run branch.
+            gitops.delete_chained_branches(self.repo, self.run_id_of(run_dir), needs)
 
     def _reset_tasks(self, run: Run, run_dir: Path, wf: Workflow, stage_ids: list[str]) -> None:
         """Tasks of the stages sent back start again: their task.json goes, so each gets a fresh state. A `languages` stage
