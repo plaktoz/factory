@@ -7,6 +7,16 @@ Compare the change with the request's acceptance criteria, one by one. For each,
 
 The artifact's schema is `review-findings`, defined by module 5.
 
+## Checking the change's spec deltas
+
+When the change folder `openspec/changes/<id>/` exists, also check its spec deltas under `specs/`. Each finding cites the delta file and its line.
+
+- **Scenario coverage.** Every `#### Scenario:` in a delta has a test in the change's code that proves it. A scenario with no test is a finding.
+- **Dependency change with no named decision.** A delta that adds or changes a dependency, a shared contract or a public signature must name the decision that allows it (a `Decision:` line or a `Decisions` row id). A change with none is a finding.
+- **A requirement that contradicts the request.** A `THEN` that does not match the request's acceptance criteria is a finding, as in the request check above.
+
+A criterion with no evidence is a finding, as before.
+
 ## Rules for every factory skill
 
 - **Never ask a question.** You run headless: nobody answers. If you need a person to decide, write a decision packet

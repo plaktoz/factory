@@ -346,3 +346,13 @@ def test_a_pack_over_max_lines_is_reported_and_the_limit_is_configurable(repo, p
     found = skills.oversized_packs(repo, CFG)
     assert len(found) == 1 and "java is" in found[0].message and "limit is 150" in found[0].message
     assert skills.oversized_packs(repo, Config(machine={}, repo={"practices": {"max_lines": 500}})) == []
+
+
+def test_review_spec_checks_the_deltas_scenarios_and_dependency_decisions():
+    """Feature build list (module 10): review-spec checks the spec deltas, scenario coverage and a
+    dependency change with no named decision. Pins the three checks so a later edit cannot drop one."""
+    text = (KIT / "skills/own/review-spec/SKILL.md").read_text(encoding="utf-8")
+    assert "openspec/changes/<id>/" in text and "specs/" in text
+    assert "Scenario coverage" in text and "#### Scenario:" in text
+    assert "Dependency change with no named decision" in text
+    assert "Decision:" in text and "Decisions" in text
