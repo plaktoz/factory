@@ -249,9 +249,25 @@ def _dashboard_status(args, home: Path) -> int:
     return 1
 
 
+def _dashboard_agent(args, home: Path) -> int:
+    from factory_launcher import dashboard_agent
+    if args.action == "install":
+        path = dashboard_agent.install(home=home, port=args.port, target_dir=dashboard_agent._default_agents(),
+                                       system=dashboard_agent._system(), runner=dashboard_agent._default_runner())
+        _emit(True, "ok", f"installed {path}; it starts at login and restarts if it exits",
+              "", {"path": str(path), "port": args.port}, args.json)
+        return 0
+    removed = dashboard_agent.remove(target_dir=dashboard_agent._default_agents(), system=dashboard_agent._system(),
+                                     runner=dashboard_agent._default_runner())
+    _emit(True, "ok", "removed" if removed else "nothing to remove", "", {"removed": removed}, args.json)
+    return 0
+
+
 def _dashboard(args, home: Path) -> int:
     if args.action == "status":
         return _dashboard_status(args, home)
+    if args.action in ("install", "remove"):
+        return _dashboard_agent(args, home)
     if args.detach:
         return _dashboard_detached(args, home)
     from factory_launcher.server.serve import REPLACED_NOTE, start

@@ -1,0 +1,131 @@
+"""`factory dashboard install` and `remove` (issue #250, step 3; module 15, module 16).
+
+The LaunchAgent is written to a temporary folder and `launchctl` is replaced by a recording runner, so no agent is
+loaded and nothing on this machine changes. Linux is not in scope in phase 1 and must say so.
+"""
+
+import plistlib
+from pathlib import Path
+
+import pytest
+
+from factory_engine.errors import FactoryError
+from factory_launcher import cli, dashboard_agent
+
+
+@pytest.fixture
+def home(tmp_path):
+    h = tmp_path / "home"
+    h.mkdir()
+    return h
+
+
+class Recorder:
+    """Stands in for launchctl. Each call is recorded; `fail_on` names a subcommand that returns non-zero."""
+
+    def __init__(self, fail_on=()):
+        self.calls = []
+        self.fail_on = set(fail_on)
+
+    def __call__(self, argv):
+        self.calls.append(list(argv))
+        return SimpleNamespaceRc(1 if argv[1] in self.fail_on else 0)
+
+
+class SimpleNamespaceRc:
+    def __init__(self, returncode):
+        self.returncode = returncode
+        self.stdout = ""
+        self.stderr = ""
+
+
+def _plist(agents: Path) -> dict:
+    return plistlib.loads((agents / f"{dashboard_agent.LABEL}.plist").read_bytes())
+
+
+def test_the_plist_runs_the_foreground_server_with_run_at_load_and_keep_alive(home, tmp_path):
+    agents = tmp_path / "LaunchAgents"
+    rec = Recorder()
+    path = dashboard_agent.install(home=home, port=8799, target_dir=agents, system="Darwin", runner=rec)
+    doc = _plist(agents)
+    assert path == agents / f"{dashboard_agent.LABEL}.plist"
+    assert doc["Label"] == "com.factory.dashboard"
+    assert doc["RunAtLoad"] is True
+    assert doc["KeepAlive"] is True
+    args = doc["ProgramArguments"]
+    assert args[1:] == ["-m", "factory_launcher.server", "--port", "8799"] or args[-2:] == ["--port", "8799"]
+    assert "--detach" not in args and "--rotate-token" not in args
+    assert doc["EnvironmentVariables"]["FACTORY_HOME"] == str(home)
+
+
+def test_install_loads_the_agent_with_launchctl(home, tmp_path):
+    agents = tmp_path / "LaunchAgents"
+    rec = Recorder()
+    dashboard_agent.install(home=home, port=8765, target_dir=agents, system="Darwin", runner=rec)
+    assert rec.calls[-1][0] == "launchctl" and rec.calls[-1][1] == "bootstrap"
+    assert str(agents / f"{dashboard_agent.LABEL}.plist") in rec.calls[-1]
+
+
+def test_install_twice_replaces_the_agent_rather_than_failing(home, tmp_path):
+    """A second install unloads the first, then loads the new file, so a port change takes effect."""
+    agents = tmp_path / "LaunchAgents"
+    rec = Recorder()
+    dashboard_agent.install(home=home, port=8765, target_dir=agents, system="Darwin", runner=rec)
+    dashboard_agent.install(home=home, port=8766, target_dir=agents, system="Darwin", runner=rec)
+    subcommands = [c[1] for c in rec.calls]
+    assert subcommands == ["bootstrap", "bootout", "bootstrap"]
+    assert _plist(agents)["ProgramArguments"][-1] == "8766"
+
+
+def test_remove_unloads_and_deletes_the_agent(home, tmp_path):
+    agents = tmp_path / "LaunchAgents"
+    rec = Recorder()
+    dashboard_agent.install(home=home, port=8765, target_dir=agents, system="Darwin", runner=rec)
+    removed = dashboard_agent.remove(target_dir=agents, system="Darwin", runner=rec)
+    assert removed is True
+    assert not (agents / f"{dashboard_agent.LABEL}.plist").exists()
+    assert rec.calls[-1][1] == "bootout"
+
+
+def test_remove_with_no_agent_says_nothing_to_remove(home, tmp_path):
+    rec = Recorder()
+    assert dashboard_agent.remove(target_dir=tmp_path / "LaunchAgents", system="Darwin", runner=rec) is False
+    assert rec.calls == []
+
+
+def test_the_agent_runs_the_foreground_server_so_a_taken_port_exits_with_port_in_use(home, tmp_path):
+    """The server exits at once with dashboard.port_in_use when its port is taken (serve.start). The agent runs it in
+    the foreground, not detached, so launchd sees that exit and its KeepAlive backs off. A detached child would hide it."""
+    agents = tmp_path / "LaunchAgents"
+    dashboard_agent.install(home=home, port=8765, target_dir=agents, system="Darwin", runner=Recorder())
+    doc = _plist(agents)
+    assert "--detach" not in doc["ProgramArguments"]
+    assert doc["KeepAlive"] is True
+
+
+def test_launchctl_failing_on_install_is_reported_not_swallowed(home, tmp_path):
+    agents = tmp_path / "LaunchAgents"
+    rec = Recorder(fail_on={"bootstrap"})
+    with pytest.raises(FactoryError) as err:
+        dashboard_agent.install(home=home, port=8765, target_dir=agents, system="Darwin", runner=rec)
+    assert err.value.code == "config.invalid" and "launchctl" in err.value.message
+
+
+def test_linux_is_not_in_scope_and_the_command_says_so(home):
+    with pytest.raises(FactoryError) as err:
+        dashboard_agent.install(home=home, port=8765, system="Linux", runner=Recorder())
+    assert err.value.code == "config.invalid"
+    assert "phase 1" in err.value.hint or "Linux" in err.value.message
+    with pytest.raises(FactoryError):
+        dashboard_agent.remove(system="Linux", runner=Recorder())
+
+
+def test_the_cli_install_and_remove_print_the_shared_shape(home, tmp_path, monkeypatch, capsys):
+    agents = tmp_path / "LaunchAgents"
+    monkeypatch.setattr(dashboard_agent, "_default_agents", lambda: agents)
+    monkeypatch.setattr(dashboard_agent, "_default_runner", lambda: Recorder())
+    monkeypatch.setattr(dashboard_agent, "_system", lambda: "Darwin")
+    assert cli.main(["dashboard", "install", "--json"]) == 0
+    assert cli.main(["dashboard", "remove", "--json"]) == 0
+    out = capsys.readouterr().out
+    assert '"code": "ok"' in out and out.count('"ok": true') == 2

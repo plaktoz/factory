@@ -114,17 +114,29 @@ The module SHALL meet the criterion named in the scenario below.
 #### Scenario: `factory dashboard status` reports the server, and removes a stale `dashboard.json`
 - **CRITERION:** `factory dashboard status` reports "running" with the pid and port when the pid in `dashboard.json` is alive and its port accepts a connection; otherwise it exits 1 with `dashboard.not_running`, removes the file, and says so. `factory doctor` warns about a `dashboard.json` that names no running dashboard, and does not remove it. (test: factory/launcher/tests/test_dashboard_status.py::test_status_says_not_running_and_removes_a_file_whose_pid_is_dead)
 - **WHEN** `factory dashboard status` runs, or `factory doctor` runs with a stale file
-- **THEN** the status and the doctor check match the rule above
+- **THEN** the status and the doctor check match the rule above. Known limit: `status` checks that the pid is alive and the port accepts a connection, so a pid reused by another program that also listens on that port reads as "running"; the check does not ask the server for its token or its name
 - **Test:** factory/launcher/tests/test_dashboard_status.py (eight tests, including a live pid whose port does not answer, a file with no pid after a clean stop, and the doctor warning that leaves the file in place)
 
 ### Requirement: `factory dashboard install` and `remove` keep the server running on macOS; Linux is not in scope
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: `factory dashboard install` writes a LaunchAgent that keeps the server running
-- **CRITERION:** `factory dashboard install` writes `~/Library/LaunchAgents/com.factory.dashboard.plist` with `RunAtLoad` and `KeepAlive`, running the foreground server on the configured port, and loads it with `launchctl`; `factory dashboard remove` unloads and deletes it. Linux is not in scope in phase 1: the command says so and exits 2. (not ticked: not built; issue #250, step 3)
+- **CRITERION:** `factory dashboard install` writes `~/Library/LaunchAgents/com.factory.dashboard.plist` with `RunAtLoad` and `KeepAlive`, whose `ProgramArguments` are the `factory` command (or this interpreter with `-m factory_launcher` when `factory` is not on PATH) followed by `dashboard --port <n>`, with no `--detach`, so the foreground server runs on the configured port, and loads it with `launchctl`; `factory dashboard remove` unloads and deletes it. Linux is not in scope in phase 1: the command says so and exits 2. (test: factory/launcher/tests/test_dashboard_launchagent.py::test_the_plist_runs_the_foreground_server_with_run_at_load_and_keep_alive)
 - **WHEN** the module is built and its tests run
-- **THEN** the plist has `RunAtLoad` and `KeepAlive` and runs the foreground server; `remove` deletes it and stops the server
-- **Test:** none, because the LaunchAgent is not built (issue #250, step 3)
+- **THEN** the plist has `RunAtLoad` and `KeepAlive` and runs the foreground server; `remove` deletes it and stops the server. When the agent is not loaded, `bootout` fails and is ignored: `install` still writes the new file and `remove` still deletes the file, so neither stops on a missing agent. A `bootstrap` that fails after the file is written leaves the file in place and exits `config.invalid` with launchctl's message, so a rerun of `install` loads it again. A live `launchctl` load is not tested, so the restart-under-launchd check is not ticked (see the not-ticked line below)
+- **Test:** factory/launcher/tests/test_dashboard_launchagent.py (nine tests with a recording launchctl runner: the plist, install and reinstall order, remove, Linux refused, and the CLI shape). Not run: a real LaunchAgent load and a kill-then-restart under launchd, which needs the owner's machine state
+
+#### Scenario: a taken port under the agent
+- **CRITERION:** When another program holds the port, the agent's server exits with `dashboard.port_in_use` (the agent runs it in the foreground, so launchd sees the exit and applies its own back-off), and `factory doctor` names the port and the program holding it. (not ticked: the server's exit is tested by `test_the_server_refuses_a_second_start_on_a_taken_port`, but doctor does not yet name the program holding the port; issue #250 edge case)
+- **WHEN** the port is taken and the agent starts
+- **THEN** the server exits with `dashboard.port_in_use`, and doctor names the holder
+- **Test:** none, because the doctor part is not built
+
+#### Scenario: a killed dashboard is restarted by launchd
+- **CRITERION:** After `factory dashboard install`, killing the server makes launchd start it again, and it answers within 10 seconds. (not ticked: a live launchd load is not run by the tests; issue #250 acceptance, step 3)
+- **WHEN** the agent is loaded on macOS and the server is killed
+- **THEN** a new pid answers on the port within 10 seconds
+- **Test:** none, because it needs a real LaunchAgent load on the owner's machine
 
 ### Requirement: Scheduler health shows the last tick from `tick.json`, and warns after `stale_after_ticks` intervals without o
 The module SHALL meet the criterion named in the scenario below.
@@ -179,7 +191,7 @@ An OS file watcher could replace polling later, but polling stays the default be
 **Rules**
 
 - The server binds to localhost and rejects any request whose `Host` is not the configured dashboard address, and any `POST` whose `Origin` is not the dashboard itself, so a web page in your browser cannot send commands to it.
-- **Session token.** At start the server makes a random token, stores it with its pid and port in `$FACTORY_HOME/dashboard.json` (mode 0600; workers run as the same user, so the factory-home deny-read rule in [module 9](../worker-adapters/spec.md) is what keeps them out, and the residual risk there applies), and `factory dashboard` prints and opens `http://127.0.0.1:8765/?token=...`. The page keeps the token in memory and sends it on every API call; the server refuses any `/api` or decision-page request without it. **The token is kept across restarts** (owner decision `2026-12-03-dashboard-keeps-its-token`): at start the server reuses the token already in `dashboard.json` and makes a new one only when the file has none or cannot be read, so a link posted on an issue keeps working after a restart. A file that is not valid JSON, has no `token` string, or whose mode is wider than 0600 is not trusted: the server makes a new token, rewrites the file at 0600, and prints that old links no longer work. A token that may have been read by another user is never reused. `factory dashboard --rotate-token` makes a new token and writes it to the file, which ends every old link. A stop (`Running.close`) keeps the token in `dashboard.json` and drops the pid and port, so nothing reads the file as a live server. Built: `serve.start` and `serve.kept_token` (tests: `tests/server/test_token_kept.py`, `tests/test_dashboard_token_flags.py`).
+- **Session token.** At start the server uses a random token (kept from the last start when it is trusted, below; otherwise new), stores it with its pid and port in `$FACTORY_HOME/dashboard.json` (mode 0600; workers run as the same user, so the factory-home deny-read rule in [module 9](../worker-adapters/spec.md) is what keeps them out, and the residual risk there applies), and `factory dashboard` prints and opens `http://127.0.0.1:8765/?token=...`. The page keeps the token in memory and sends it on every API call; the server refuses any `/api` or decision-page request without it. **The token is kept across restarts** (owner decision `2026-12-03-dashboard-keeps-its-token`): at start the server reuses the token already in `dashboard.json` and makes a new one only when the file has none or cannot be read, so a link posted on an issue keeps working after a restart. A file that is not valid JSON, has no `token` string, or whose mode is wider than 0600 is not trusted: the server makes a new token, rewrites the file at 0600, and prints that old links no longer work. A token that may have been read by another user is never reused. `factory dashboard --rotate-token` makes a new token and writes it to the file, which ends every old link. A stop (`Running.close`) keeps the token in `dashboard.json` and drops the pid and port, so nothing reads the file as a live server. Built: `serve.start` and `serve.kept_token` (tests: `tests/server/test_token_kept.py`, `tests/test_dashboard_token_flags.py`).
 - A decision page served by the dashboard gets the token injected when it is served, never saved in the file on disk. Opened from disk, the page still shows the command and cannot submit.
 - It has no user accounts. Do not expose it beyond your machine without an authenticating proxy.
 - It reads only these files under `$FACTORY_HOME/runs/`: `request.json`, `run.json`, `task.json`, `events.jsonl`, `usage.jsonl`, `decisions/*.yaml`, `decisions/*.html`, `merge.json`, `summary.md` and `worker.log`. JSON and YAML are validated against their schemas and rejected if invalid. Every reader of `events.jsonl`, the dashboard included, skips or ignores `run_snapshot` events; only the rebuild in module 6 reads them.
@@ -211,7 +223,7 @@ Counters above the table: Running, Needs you, Blocked, Conflict warnings, Done t
   - 14: `summarize`
   - 16: the launcher, called as `factory <command> --json` for every write
 - **Writes:** nothing; every change goes through the launcher.
-- **CLI it backs:** `dashboard [--port 8765] [--detach] [--rotate-token]`.
+- **CLI it backs:** `dashboard [--port 8765] [--detach] [--rotate-token]`, `dashboard status`, and `dashboard install | remove` (macOS only). `status` exits 0 when running and 1 with `dashboard.not_running` otherwise; `install` and `remove` exit 0, and 2 on Linux.
 
 The server is part of the machine launcher, not a repo's kit. It reads files directly, accepting schema major versions N and N-1, so repos on older kits still show. For writes it calls the launcher, so each repo's own engine version applies the change, and it returns the CLI's JSON result to the page.
 
