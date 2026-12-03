@@ -213,10 +213,10 @@ Every `FactoryError.code` is `<module>.<reason>` and is listed here with its `Er
 | `config.invalid` | `fail_fast` | Name the file, the line and the form to write |
 | `intake.invalid` | `fail_fast` | The request is not usable: name the missing or bad field in the reason. The source is marked `factory:invalid` and no run is made (module 4) |
 | `plan.no_tracks` | `fail_fast` | The approved tasks.md names no track: add a section with (runbook: <name>) and at least one task (`tasks_from: tracks`, Q49) |
-| `change.not_named` | `fail_fast` | The request names no OpenSpec change: add change: <id> to its front matter (the `spec` stage, `factory change validate`) |
-| `change.no_openspec` | `fail_fast` | The repo has no openspec/ folder: run openspec init --tools claude --scope project and commit it (the `spec` stage, `factory change validate`) |
-| `change.missing` | `fail_fast` | openspec/changes/<id>/ is not in the base branch: merge the spec pull request first (the `spec` stage, `factory change validate`) |
-| `change.openspec_missing` | `fail_fast` | The openspec command is not on PATH: install the pinned version; factory doctor checks it (the `spec` stage, `factory change validate`) |
+| `change.not_named` | `fail_fast` | The request names no OpenSpec change: add change: <id> to its front matter (the `spec` and `archive` stages, `factory change validate` and `factory change archive`) |
+| `change.no_openspec` | `fail_fast` | The repo has no openspec/ folder: run openspec init --tools claude --scope project and commit it (the `spec` and `archive` stages, `factory change validate` and `factory change archive`) |
+| `change.missing` | `fail_fast` | openspec/changes/<id>/ is not in the base branch: merge the spec pull request first (the `spec` and `archive` stages, `factory change validate` and `factory change archive`) |
+| `change.openspec_missing` | `fail_fast` | The openspec command is not on PATH: install the pinned version; factory doctor checks it (the `spec` and `archive` stages, `factory change validate` and `factory change archive`) |
 | `state.locked` | `fail_fast` | Another engine holds the run; exit 5 |
 | `git.hook_failed` | `human` | Show the hook output |
 | `skills.unknown` | `fail_fast` | No override, locked skill or own skill matches the name; add one (module 10: with no fallback it fails fast at workflow load) |
