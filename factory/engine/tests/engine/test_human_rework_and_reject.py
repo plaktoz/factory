@@ -4,6 +4,7 @@ one handling type".
 """
 
 import json
+import subprocess
 
 import pytest
 
@@ -134,3 +135,13 @@ def test_a_reject_answer_aborts_the_run_and_no_later_stage_runs(waiting):
     assert _stage(run, "fix") is None
     aborted = [e.data for e in state.read_events(run_dir) if e.type == "run_aborted"]
     assert aborted == [{"reason": "rejected by a person"}]
+
+
+def test_a_reject_keeps_the_run_branch_and_the_finished_task_branches_for_a_person(waiting, repo):
+    """Item 14 (feature-openspec.md section 10A): a reject writes only the run's status and an event. Its branches stay,
+    so the plan a person rejected can still be read after the run ends."""
+    run_dir, eng = waiting
+    _answer(run_dir, "reject")
+    eng.run(["bump-q1w2e"])
+    branches = subprocess.run(["git", "branch", "--list"], cwd=repo, capture_output=True, text=True).stdout
+    assert "bump-q1w2e" in branches and "bump-q1w2e--plan" in branches
