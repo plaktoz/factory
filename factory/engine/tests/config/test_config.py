@@ -324,3 +324,66 @@ def test_load_config_accepts_a_valid_merge_policy(tmp_path):
         "default: human\nauto:\n  workflows: []\n  type_source: [explicit]\n  require:\n    gates: all_passed\n"
         "    ci: green\n    max_files: 10\n    max_lines: 300\nnever_auto_if: {}\n")
     assert load_config(repo, env={"FACTORY_HOME": str(home)}).repo["base_branch"] == "main"
+
+
+# --- apps: a repo says once what its apps are and where they live (owner, 2026-12-03, 2026-12-03-repo-structure-in-factory-config) ---
+
+REQUIRED = {"base_branch": "main", "tracker": "github", "harness": "claude"}   # the kit's own starter factory.yaml
+APPS = {"apps": [
+    {"name": "api", "path": "services/api", "role": "backend", "languages": ["java"], "tags": ["payments"]},
+    {"name": "web", "path": "web", "role": "frontend", "languages": ["typescript"]},
+    {"name": "worker", "path": "services/worker", "role": "backend", "languages": ["python", "go"]},
+]}
+
+
+def test_a_repo_config_may_list_apps_with_a_role_a_path_and_languages():
+    validate({**REQUIRED, **APPS}, "factory-config")
+
+
+def test_a_repo_config_with_no_apps_is_still_valid():
+    validate(dict(REQUIRED), "factory-config")
+
+
+def test_an_app_holding_two_languages_lists_both():
+    validate({**REQUIRED, "apps": [APPS["apps"][2]]}, "factory-config")
+
+
+@pytest.mark.parametrize("bad", [
+    {"name": "x", "path": "p", "role": "mobile", "languages": []},          # an unknown role
+    {"name": "x", "path": "p", "role": "backend"},                          # no languages key
+    {"name": "x", "role": "backend", "languages": []},                      # no path
+    {"name": "x", "path": "p", "role": "backend", "languages": [], "colour": "red"},   # an unknown key
+])
+def test_an_app_with_a_bad_field_is_refused_at_load(bad):
+    with pytest.raises(FactoryError) as e:
+        validate({**REQUIRED, "apps": [bad]}, "factory-config")
+    assert e.value.code == "config.invalid"
+
+
+def test_two_apps_on_overlapping_paths_are_refused_at_load():
+    """An app's path is the scope its track may edit. Two apps whose paths can overlap would let two parallel tracks write
+    one file, so the same rule the workflow loader applies to scopes refuses them."""
+    from factory_engine.repo_rules import check_app_paths
+    apps = [{"name": "api", "path": "services", "role": "backend", "languages": []},
+            {"name": "worker", "path": "services/worker", "role": "backend", "languages": []}]
+    with pytest.raises(FactoryError) as e:
+        check_app_paths(apps)
+    assert e.value.code == "config.invalid" and "api" in e.value.message and "worker" in e.value.message
+
+
+def test_two_apps_on_separate_paths_are_accepted():
+    from factory_engine.repo_rules import check_app_paths
+    check_app_paths([{"name": "api", "path": "services/api", "role": "backend", "languages": []},
+                     {"name": "web", "path": "web", "role": "frontend", "languages": []}])
+
+
+def test_a_runbook_role_gets_the_paths_of_the_apps_with_that_role():
+    """The owner's design: a runbook's default scope comes from the apps whose role matches it. A role with no app gets no
+    default, and a shipped runbook names no folder."""
+    from factory_engine.repo_rules import default_scope_for_role
+    apps = [{"name": "api", "path": "services/api", "role": "backend", "languages": []},
+            {"name": "worker", "path": "services/worker", "role": "backend", "languages": []},
+            {"name": "web", "path": "web", "role": "frontend", "languages": []}]
+    assert default_scope_for_role(apps, "backend") == ["services/api/**", "services/worker/**"]
+    assert default_scope_for_role(apps, "frontend") == ["web/**"]
+    assert default_scope_for_role(apps, "contract") == []

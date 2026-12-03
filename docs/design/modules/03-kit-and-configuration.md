@@ -276,6 +276,8 @@ Acceptance criteria:
 - [x] A repo file with no `cleanup_check` and no model loads, and `resolve_harness` returns no model. (test: factory/engine/tests/config/test_config.py::test_repo_without_cleanup_check_or_model_loads_and_resolves_no_model)
 - [x] `harness` is `claude` or `codex`; `codex` validates and gets the Codex adapter, and any other value fails with `config.invalid` naming both. (test: factory/engine/tests/config/test_config.py::test_a_repo_config_with_harness_codex_validates, ::test_a_repo_config_with_an_unknown_harness_names_both_accepted_ones; factory/engine/tests/workers/test_default_workers.py::test_a_repo_that_chooses_codex_gets_the_codex_adapter, ::test_a_repo_that_chooses_codex_without_a_codex_machine_entry_is_refused_with_the_resolve_message)
 
+The repo's `factory.yaml` may carry an `apps` list, set up once (`2026-12-03-repo-structure-in-factory-config` D1). Each app has a `name`, a `path`, a `role` (`contract`, `backend` or `frontend`), its `languages` (a list, so an app that holds two languages lists both), and optional `tags`. The schema refuses an unknown role, a missing field and an unknown key. `check_app_paths` refuses two apps whose paths can overlap, with the same rule the workflow loader applies to scopes, so two tracks cannot write one file. `default_scope_for_role` gives a runbook's default scope from the apps whose role matches it; a role with no app gets none. The runbooks themselves (E9) are not built.
+
 ## Decisions
 
 A row changes only through a new `proposed` ADR in `docs/adr/`. To read a folded ADR in full, see `docs/adr/README.md`; the Id cell is the file name without `.md`.
