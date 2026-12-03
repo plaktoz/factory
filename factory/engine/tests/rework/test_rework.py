@@ -239,6 +239,42 @@ def test_a_feedback_record_holds_gate_exit_code_failing_tests_and_changed_files(
         assert len(list((run_dir / "tasks" / task / "feedback").glob("*.json"))) == 1
 
 
+FINDINGS = [{"file": "services/api/auth.py", "line": 3, "rule": "no-plaintext-token", "severity": "high",
+             "message": "The token is logged in plain text."}]
+
+
+def test_a_feedback_record_copies_the_gate_findings_and_validates(tmp_path):
+    """E17 (G5): the gate's findings reach the record, and the record still validates against the schema."""
+    run_dir, run, wf = make_run(tmp_path)
+    result = GateResult(passed=False, gate="no-blocking-findings", code="gate.blocking_findings",
+                        output_tail="high services/api/auth.py:3 no-plaintext-token",
+                        details={"blocking": 1, "findings": FINDINGS})
+    path = build_feedback(run_dir, from_stage="review", to_stage="fix", result=result, loop=1, max_loops=2,
+                          task_ids=["backend"])
+    doc = json.loads(path.read_text())
+    validate(doc, "feedback")
+    assert doc["findings"] == FINDINGS
+
+
+def test_lint_findings_stay_out_of_the_findings_list_so_a_lint_record_still_validates(tmp_path):
+    """lint-clean's findings have no severity and may have no line; the schema's `findings` item needs both."""
+    run_dir, run, wf = make_run(tmp_path)
+    lint = GateResult(passed=False, gate="lint-clean", code="gate.lint", output_tail="a.py:: E1 bad",
+                      details={"steps": ["python:lint"],
+                               "findings": [{"file": "a.py", "line": None, "rule": "E1", "message": "bad"}]})
+    doc = json.loads(build_feedback(run_dir, from_stage="verify", to_stage="fix", result=lint, loop=1, max_loops=2,
+                                    task_ids=["backend"]).read_text())
+    assert "findings" not in doc and "E1 bad" in doc["output_tail"]
+
+
+def test_a_feedback_record_with_no_findings_has_no_findings_key_and_an_old_record_validates(tmp_path):
+    run_dir, run, wf = make_run(tmp_path)
+    doc = json.loads(build_feedback(run_dir, from_stage="verify", to_stage="fix", result=gate_result(), loop=1,
+                                    max_loops=2, task_ids=["backend"]).read_text())
+    assert "findings" not in doc
+    validate(doc, "feedback")
+
+
 def test_feedback_for_a_merge_conflict_lists_the_conflicting_files(tmp_path):
     run_dir, run, wf = make_run(tmp_path)
     join = JoinResult(False, ["services/api/auth.py", "web/app.js"], False, [])

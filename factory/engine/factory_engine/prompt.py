@@ -8,6 +8,7 @@ packs appear as paths with a one-line description, never their full text.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from .adapters.worker.base import TaskContext
 from .atomic import read_jsonl
@@ -89,6 +90,16 @@ def output_shape(schema: str) -> str:
     return "\n".join(lines)
 
 
+def _findings_lines(record: Path) -> str:
+    """A feedback record's findings (E17, G5) as one line each, under the record. Empty when it has none or is not JSON."""
+    try:
+        findings = json.loads(record.read_text()).get("findings") or []
+    except (ValueError, AttributeError):
+        return ""
+    lines = [f"- {f['severity']} {f['file']}:{f['line']} {f['rule']}: {f['message']}" for f in findings]
+    return "\nFindings to fix:\n" + "\n".join(lines) if lines else ""
+
+
 def build_prompt(ctx: TaskContext) -> str:
     """Fixed template, no LLM. The same context always gives the same text."""
     rq = ctx.request
@@ -110,7 +121,7 @@ def build_prompt(ctx: TaskContext) -> str:
     if ctx.practices:
         out.append(_section("Practice packs", "Read the ones that apply to your work:\n" + "\n".join(_pack_line(p) for p in ctx.practices)))
     if ctx.feedback:
-        recs = [f"### {p.name}\n{p.read_text().rstrip()}" for p in ctx.feedback if p.is_file()]
+        recs = [f"### {p.name}\n{p.read_text().rstrip()}{_findings_lines(p)}" for p in ctx.feedback if p.is_file()]
         out.append(_section("Feedback from earlier attempts (newest last)", "\n\n".join(recs) or "(none readable)"))
     if ctx.notes:
         out.append(_section("Notes from the operator", "\n".join(f"- {n}" for n in ctx.notes)))

@@ -16,7 +16,22 @@
     "output_tail": {"type": "string"},
     "changed_files": {"type": "array", "items": {"type": "string"}},
     "at": {"type": "string"},
-    "notes": {"type": "string"}
+    "notes": {"type": "string"},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {"type": "string", "minLength": 1},
+          "line": {"type": "integer", "minimum": 1},
+          "rule": {"type": "string", "minLength": 1},
+          "severity": {"enum": ["low", "medium", "high"]},
+          "message": {"type": "string"}
+        },
+        "required": ["file", "line", "rule", "severity", "message"],
+        "additionalProperties": false
+      }
+    }
   },
   "required": ["schema_version", "from_stage", "to_stage", "loop", "max", "gate", "exit_code",
                "failed_tests", "output_tail", "changed_files", "at"],

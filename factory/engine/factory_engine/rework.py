@@ -168,9 +168,14 @@ def feedback_doc(*, from_stage: str, to_stage: str, result: GateResult | JoinRes
         exit_code = result.details.get("exit_code")
         failed = list(result.details.get("failed_tests", []))
         files = list(result.details.get("changed_files", []))
-    return {"schema_version": SCHEMA_VERSION, "from_stage": from_stage, "to_stage": to_stage, "loop": loop,
-            "max": max_loops or loop, "gate": gate, "exit_code": exit_code, "failed_tests": failed,
-            "output_tail": output, "changed_files": files, "at": _iso(SystemClock().now())}
+    doc = {"schema_version": SCHEMA_VERSION, "from_stage": from_stage, "to_stage": to_stage, "loop": loop,
+           "max": max_loops or loop, "gate": gate, "exit_code": exit_code, "failed_tests": failed,
+           "output_tail": output, "changed_files": files, "at": _iso(SystemClock().now())}
+    # E17 (G5): only no-blocking-findings carries the full finding. lint-clean's findings have no severity and may have
+    # no line, so they are not copied (the record would fail the schema).
+    if not isinstance(result, JoinResult) and gate == "no-blocking-findings" and result.details.get("findings"):
+        doc["findings"] = list(result.details["findings"])
+    return doc
 
 
 def human_feedback_doc(*, from_stage: str, to_stage: str, notes: str, loop: int, max_loops: int) -> dict:
