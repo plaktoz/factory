@@ -2,6 +2,8 @@ name: python
 detect: {any_file: [pyproject.toml]}
 files: ["**/*.py"]
 practices: own:practices/python
+# G1: a JUnit classname becomes a test file. pytest's classname is a dotted module path (tests.billing.test_invoice).
+test_file: "{path}.py"
 variants:
   ruff:
     when: {file: pyproject.toml}

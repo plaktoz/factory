@@ -64,3 +64,22 @@ def test_the_rerun_order_follows_the_tracks_own_order():
     from factory_engine.rework import tracks_to_rerun
     needs = {"contract": [], "backend": ["contract"], "frontend": ["contract"]}
     assert tracks_to_rerun(["frontend", "backend"], needs) == ["backend", "frontend"]
+
+
+def test_a_failed_test_goes_to_the_track_whose_scope_holds_its_test_file():
+    """G1: classname -> test file (the language profile's rule), then the track whose scope holds that file owns it."""
+    from factory_engine.rework import owning_tracks_for_tests
+    from factory_engine.toolchains import test_file_for
+    profile = {"test_file": "{path}.py"}
+    classnames = {"test_total": "tests.billing.test_invoice", "test_page": "tests.web.test_page",
+                  "test_bare": ""}
+    tracks = {"backend": ["tests/billing/**"], "frontend": ["tests/web/**"]}
+    out = owning_tracks_for_tests(classnames, lambda c: test_file_for(profile, c), tracks)
+    assert out == {"backend": ["test_total"], "frontend": ["test_page"]}
+
+
+def test_a_failed_test_with_no_rule_or_no_owner_is_left_for_the_stage():
+    from factory_engine.rework import owning_tracks_for_tests
+    out = owning_tracks_for_tests({"test_x": "tests.nowhere.test_x"}, lambda c: None, {"backend": ["api/**"]})
+    assert out == {}
+

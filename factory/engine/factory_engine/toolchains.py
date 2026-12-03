@@ -65,6 +65,19 @@ class Finding:
     message: str
 
 
+def test_file_for(profile: dict, classname: str) -> str | None:
+    """G1 (feature-openspec.md section 4B.4.a): the test file a JUnit classname names, by the language profile's rule.
+
+    A profile sets `test_file` to a path template with `{path}` (the classname's dotted segments, joined by "/") and
+    `{module}` (the last segment). The router uses it to find which track's scope holds a failed test. A profile with no
+    rule, or an empty classname, maps nothing, and the router then falls back to the language alone."""
+    template = profile.get("test_file")
+    if not template or not classname:
+        return None
+    parts = classname.split(".")
+    return template.replace("{path}", "/".join(parts)).replace("{module}", parts[-1])
+
+
 def _profiles(repo: Path) -> list[dict]:
     out: list[dict] = []
     for d in (KIT / "languages", repo / ".factory" / "config" / "languages"):

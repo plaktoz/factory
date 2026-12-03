@@ -301,7 +301,7 @@ def _go(run: Run, wf: Workflow, stage: Stage, goto: str, *, key: str, limit: int
     return Routing("goto", goto=goto, reset=reset, loop=loop, max=limit or 0, reason=why, key=key)
 
 
-def route(run: Run, wf: Workflow, stage: Stage, failure: ErrorKind | Outcome) -> Routing:
+def route(run: Run, wf: Workflow, stage: Stage, failure: ErrorKind | Outcome, *, track: str | None = None) -> Routing:
     """Decide what happens next and change the run in memory.
 
     task_retry: retry the task. transient: the caller has already retried with with_backoff, and it calls
@@ -319,7 +319,10 @@ def route(run: Run, wf: Workflow, stage: Stage, failure: ErrorKind | Outcome) ->
         if stage.on_fail is None:
             return _blocked(run, stage.id, f"{stage.id} failed and has no on_fail edge", SystemClock().now())
         edge = stage.on_fail
-        return _go(run, wf, stage, edge.goto, key=f"{stage.id}->{edge.goto}", limit=edge.max,
+        # G6: on an owning-tracks edge a track counts its own loops (`implement:<track>`), so one track's failures do not
+        # use up another's. Without a track the key is the edge, as before.
+        key = f"{stage.id}->{edge.goto}" + (f":{track}" if track and edge.route == "owning-tracks" else "")
+        return _go(run, wf, stage, edge.goto, key=key, limit=edge.max,
                    why=f"{stage.id} failed its gate")
     if failure == "human":
         return _blocked(run, stage.id, f"{stage.id} needs a person", SystemClock().now())
@@ -493,6 +496,22 @@ def owning_tracks_for(path: str, tracks: dict[str, list[str]]) -> list[str]:
         if any(fnmatch.fnmatch(path, pattern) for pattern in scope):
             return [name]
     return []
+
+
+def owning_tracks_for_tests(classnames: dict[str, str], test_file: "Callable[[str], str | None]",
+                            tracks: dict[str, list[str]]) -> dict[str, list[str]]:
+    """G1: a failed test's owner. Each failed test's JUnit classname becomes a test file (the language profile's rule,
+    `test_file`), and the track whose scope holds that file owns the test. A test with no classname, no rule, or no
+    owning track is left out, so the caller falls back to the whole stage for it. Returns {track: [test name, ...]}."""
+    out: dict[str, list[str]] = {}
+    for name, classname in classnames.items():
+        path = test_file(classname)
+        if not path:
+            continue
+        owner = owning_tracks_for(path, tracks)
+        if owner:
+            out.setdefault(owner[0], []).append(name)
+    return out
 
 
 def route_owning_tracks(files: list[str], tracks: dict[str, list[str]]) -> dict:
