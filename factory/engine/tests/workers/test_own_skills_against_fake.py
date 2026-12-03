@@ -27,7 +27,8 @@ from workers_helpers import ctx_for
 KIT = Path(__file__).resolve().parents[3]  # factory/
 OWN = KIT / "skills" / "own"
 REPO_SKILL_STAGES = ["classify", "reproduce", "root-cause", "propose", "architect", "implement", "fix",
-                     "review-standards", "review-spec", "scope", "gather", "synthesize", "critique"]
+                     "review-standards", "review-spec", "scope", "gather", "synthesize", "critique",
+                     "plan", "doubt", "review-security"]
 CFG = Config(machine={}, repo={})
 
 # The artifact each skill writes, and the schema it must pass where the spec gives one.
