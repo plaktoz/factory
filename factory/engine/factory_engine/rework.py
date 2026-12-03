@@ -507,3 +507,18 @@ def route_owning_tracks(files: list[str], tracks: dict[str, list[str]]) -> dict:
             continue
         routed.setdefault(owner[0], []).append(path)
     return {"blocked": blocked, "routed": routed}
+
+
+def tracks_to_rerun(routed: list[str], needs: dict[str, list[str]]) -> list[str]:
+    """The tracks that rerun for a routed set (feature-openspec.md section 4B.4, step 3). A track that needs a routed track
+    starts from that track's branch, so it reruns too, and so does every track that needs one of those, through the chain.
+    The result is in the tracks' own listed order, so the join and the reruns follow the plan's order."""
+    rerun = set(routed)
+    changed = True
+    while changed:
+        changed = False
+        for track, deps in needs.items():
+            if track not in rerun and any(d in rerun for d in deps):
+                rerun.add(track)
+                changed = True
+    return [t for t in needs if t in rerun]

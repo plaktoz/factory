@@ -36,3 +36,31 @@ def test_problems_on_two_tracks_are_grouped_so_each_track_gets_only_its_own():
     from factory_engine.rework import route_owning_tracks
     out = route_owning_tracks(["services/api/a.py", "web/b.tsx", "services/api/c.py"], TRACKS)
     assert out == {"blocked": [], "routed": {"backend": ["services/api/a.py", "services/api/c.py"], "frontend": ["web/b.tsx"]}}
+
+
+# ---- E14/E15: which tracks rerun (feature-openspec.md section 4B.4, step 3: the dependents) ---------------------------
+
+def test_a_routed_track_reruns_with_every_track_that_waits_for_it():
+    """A track that needs a routed track also reruns, because it starts from that track's branch. If the contract track
+    is routed, the backend and frontend tracks rerun too."""
+    from factory_engine.rework import tracks_to_rerun
+    needs = {"contract": [], "backend": ["contract"], "frontend": ["contract"]}
+    assert tracks_to_rerun(["contract"], needs) == ["contract", "backend", "frontend"]
+
+
+def test_a_leaf_track_reruns_alone():
+    from factory_engine.rework import tracks_to_rerun
+    needs = {"contract": [], "backend": ["contract"], "frontend": ["contract"]}
+    assert tracks_to_rerun(["backend"], needs) == ["backend"]
+
+
+def test_dependents_are_found_through_a_chain():
+    from factory_engine.rework import tracks_to_rerun
+    needs = {"a": [], "b": ["a"], "c": ["b"], "d": []}
+    assert tracks_to_rerun(["a"], needs) == ["a", "b", "c"]
+
+
+def test_the_rerun_order_follows_the_tracks_own_order():
+    from factory_engine.rework import tracks_to_rerun
+    needs = {"contract": [], "backend": ["contract"], "frontend": ["contract"]}
+    assert tracks_to_rerun(["frontend", "backend"], needs) == ["backend", "frontend"]
