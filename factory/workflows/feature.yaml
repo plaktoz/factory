@@ -1,6 +1,5 @@
 # The feature workflow (feature-openspec.md section 4B, decided 2026-12-03, ADR 2026-12-03-feature-workflow-on-openspec).
-# A run starts from an OpenSpec change the owner merged. `implement` is one task for now; it becomes one task per
-# approved track once tasks_from: tracks and runbooks (E8, E9) are built.
+# A run starts from an OpenSpec change the owner merged. `implement` is one task per approved track.
 name: feature
 type: feature
 sink: pull_request
@@ -24,11 +23,12 @@ stages:
     approval: human
     on_reject: {goto: plan}
     on_fail: {goto: plan, max: 2}
+  # One task per approved track, from its runbook (E8, E9). A track that fails its own gate reruns alone (E14, E15).
   - id: implement
     needs: [plan]
-    tasks: [{id: change, skill: implement, scope: ["**"], helpers: {mode: off}, out: change.json}]
+    tasks_from: tracks
     gate: [{check: scope-diff}, {check: lint-clean}]
-    on_fail: {goto: implement, max: 2}
+    on_fail: {goto: implement, max: 2, route: owning-tracks}
   - id: verify
     needs: [implement]
     tasks_from: languages
