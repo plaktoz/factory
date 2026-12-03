@@ -25,6 +25,7 @@ from . import slots as machine_slots
 from . import leftover
 from . import usage as usage_mod
 from . import workflow as wf_mod
+from .tracks import tick_track_on_pass
 from .adapters.worker.base import AttemptResult, HarnessConfig, TaskContext, WorkerAdapter
 from .adapters.worker.command import CommandAdapter
 from .atomic import write_json_atomic
@@ -1177,11 +1178,27 @@ class Engine:
         if stage.approval == "human":
             # The join and the gates passed. The owner now decides, through the stage's human stop (E1).
             return self._human_stop(run, run_dir, lock, wf, stage, result)
+        if stage.tasks_from == TRACKS:
+            self._tick_passed_tracks(run, run_dir, specs)
         self._set_stage(run, stage.id, "done").ended = self.clock.now().isoformat()
         state.append_event(run_dir, "stage_done", stage=stage.id)
         state.write_run(run_dir, run, lock=lock)
         result.finished.append(stage.id)
         return result
+
+    def _tick_passed_tracks(self, run: Run, run_dir: Path, specs: list[TaskSpec]) -> None:
+        """E13's engine call (Q23): the join of a tracks stage has passed, so each track's lines are ticked in the approved
+        tasks.md of the run's worktree. Only the engine writes tasks.md; a worker never does."""
+        if not run.request.change:
+            return
+        plan = run.worktree / "openspec" / "changes" / run.request.change / "tasks.md"
+        if not plan.is_file():
+            return
+        for spec in specs:
+            if self._was_skipped(run_dir, spec.id):
+                continue
+            tick_track_on_pass(plan, spec.id)
+        state.append_event(run_dir, "tracks_ticked", tracks=[s.id for s in specs])
 
     def _no_test_results(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, specs: list[TaskSpec],
                          result: TickResult) -> TickResult:

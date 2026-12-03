@@ -10,6 +10,7 @@ file format is not decided yet, so nothing here reads a runbook.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from dataclasses import dataclass, field
 
 from .errors import FactoryError
@@ -130,3 +131,10 @@ def tick_track(text: str, track_id: str) -> str:
                     raw = box["lead"] + "[x]" + box["rest"] + raw[len(body):]
         out.append(raw)
     return "".join(out)
+
+
+def tick_track_on_pass(plan: Path, track_id: str) -> None:
+    """The engine's call (E13, Q23): when a track passes its gate, tick its lines in the approved tasks.md, in place. Only
+    the engine calls this; a worker never writes tasks.md. Ticking is idempotent (see tick_track)."""
+    text = plan.read_text(encoding="utf-8")
+    plan.write_text(tick_track(text, track_id), encoding="utf-8")
