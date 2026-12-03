@@ -162,7 +162,8 @@ def test_start_writes_dashboard_json_and_the_printed_url_carries_the_token(home)
         assert running.url.endswith(f"/?token={TOKEN}") and running.url.startswith("http://127.0.0.1:")
     finally:
         running.close()
-    assert not (home / "dashboard.json").exists()
+    # A stop keeps the token for the next start and drops the pid and port (module 15, test_token_kept.py).
+    assert json.loads((home / "dashboard.json").read_text()) == {"token": TOKEN}
 
 
 def test_a_real_socket_refuses_a_foreign_host_header(home, seeded):
