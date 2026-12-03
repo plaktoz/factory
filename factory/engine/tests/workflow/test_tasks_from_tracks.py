@@ -76,3 +76,15 @@ def test_a_track_that_waits_for_another_may_overlap_it(repo):
         f'description: "Contract work."\nskill: implement\nscope: [services/**]\n')
     tasks = expand_tracks(repo, CFG, PLAN)
     assert [t.id for t in tasks] == ["contract", "backend"]
+
+
+def test_every_track_but_the_contract_denies_the_contract_tracks_files(repo):
+    """E10 (Q22): the contract stays fixed. A backend track's deny includes the contract's scope, and the contract's own
+    deny does not, so the contract track itself may write its own files."""
+    items = expand_tracks(repo, CFG, PLAN)
+    by_id = {t.id: t for t in items}
+    contract_scope = list(by_id["contract"].scope)
+    assert contract_scope, "the contract track has a scope to protect"
+    for scope_path in contract_scope:
+        assert scope_path in by_id["backend"].deny, f"backend must deny the contract's {scope_path} (E10)"
+    assert not set(contract_scope) & set(by_id["contract"].deny), "the contract track is not denied its own files"

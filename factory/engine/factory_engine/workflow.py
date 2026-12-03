@@ -576,7 +576,8 @@ def expand_tracks(repo: Path, cfg: Config, tasks_md: str) -> list[TaskSpec]:
     from .tracks import parse_tracks
 
     items: list[dict] = []
-    for track in parse_tracks(tasks_md):
+    tracks = parse_tracks(tasks_md)
+    for track in tracks:
         rb = runbooks.load_runbook(repo, cfg, track.runbook)
         item: dict = {"id": track.id}
         if rb.skill is not None:
@@ -596,6 +597,14 @@ def expand_tracks(repo: Path, cfg: Config, tasks_md: str) -> list[TaskSpec]:
         if track.needs:
             item["needs"] = list(track.needs)
         items.append(item)
+    # E10: the contract stays fixed. Every track except the contract track denies the contract track's files (Q22), so a
+    # parallel track cannot change the contract under the other one. The contract track is the one on the `contract` runbook.
+    contract = [it for it, t in zip(items, tracks) if t.runbook == "contract"]
+    if contract:
+        fixed = list(contract[0].get("scope", []))
+        for it, t in zip(items, tracks):
+            if t.runbook != "contract" and fixed:
+                it["deny"] = list(dict.fromkeys([*it.get("deny", []), *fixed]))
     stage = Stage(id="tracks", needs=[], tasks=[], tasks_from="tracks", join="all", gate=[], on_fail=None,
                   on_conflict=None, approval="none", on_reject=None, sync_base=False, source="workflow",
                   task_template=None)
