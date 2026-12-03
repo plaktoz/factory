@@ -636,3 +636,27 @@ def _factory_files(wt):
             if any(p == "factory" or p.startswith(".factory") for p in rel.split("/")) and not rel.startswith(shims):
                 found.append(rel)
     return sorted(found)
+
+
+def test_a_join_conflict_routes_through_on_conflict_and_counts_its_own_loop(repo, cfg, tmp_path):
+    """G8 (proposal 4B.4.a): a conflict at the join takes the stage's on_conflict edge with its own loop count, not the
+    failure edge's. Real task branches change the same line, so git reports the conflict at the join."""
+    from factory_engine import rework, state
+    from factory_engine.types import OnFail, Policy, Request, Source, Stage, StageState, Workflow, Defaults
+    rw = start_run(repo, cfg)
+    a = make_task(repo, cfg, "run-1", "a", {"services/api.py": "x = 'a'\n"})
+    b = make_task(repo, cfg, "run-1", "b", {"services/api.py": "x = 'b'\n"})
+    join = gitops.join(rw, [a, b], regenerate=[], join_cmd=None)
+    assert not join.ok and join.conflict_files == ["services/api.py"]
+    build = Stage(id="build", needs=[], tasks=[], tasks_from=None, join="all", gate=[], on_fail=OnFail("build", 1),
+                  on_conflict=OnFail("build", 2), approval="none", on_reject=None, sync_base=False, source="workflow")
+    wf = Workflow(name="chore", type="chore", sink="pull_request", policy=Policy(True, []),
+                  defaults=Defaults(2, 30, 10, 3), stages=[build], regenerate_at_join=[], join_cmd=None, shared_files={})
+    rq = Request("gh-1", Source("cli", "x", "t", "b", [], None, []), "sha", "repo", "t", "chore", None, None, [])
+    ref = state.init_run(tmp_path / "home", repo, "local/repo", "run-1", rq, branch="run-1", worktree=rw, kit_hash="x")
+    run_state = state.read_run(ref.run_dir)
+    run_state.stages = [StageState("build", 1, "running", ["t"], "2026-12-03T10:00:00+08:00", None)]
+    routing = rework.route_conflict(run_state, wf, build)
+    assert routing.action == "goto", routing
+    assert run_state.loops.get("build->build:conflict") == 1, run_state.loops
+    assert "build->build" not in run_state.loops, "a conflict counts on its own edge, not the failure edge"
