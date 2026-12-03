@@ -417,8 +417,10 @@ def doctor_checks(worktree: Path, cfg: Config) -> list:
     from shutil import which
     out = []
     for tc in detect(worktree, cfg):
-        tools = sorted({cmd[0] for cmd in tc.commands.values() if cmd} | set(tc.tools))
-        for tool in tools:
+        tools = {cmd[0] for cmd in tc.commands.values() if cmd} | set(tc.tools)
+        if tc.root != worktree and tc.commands.get("test"):
+            tools.add("python3")  # a root profile's test step runs through `_in_folder`'s `python3 -c` wrapper
+        for tool in sorted(tools):
             ok = find_tool(worktree, tool) is not None
             out.append(CheckResult(f"toolchain:{tc.name}:{tool}", ok, "installed" if ok else f"{tool} is not on PATH",
                                    "" if ok else f"install {tool}; the {tc.name} profile needs it"))

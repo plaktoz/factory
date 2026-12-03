@@ -634,3 +634,29 @@ def test_a_root_profile_with_no_tests_in_its_folder_gives_zero_cases_not_a_pass(
     junit.write_text('<testsuite name="pytest" tests="0"/>\n')
     report = gates.parse_junit([junit])
     assert report.total == 0
+
+
+def test_doctor_names_python3_for_a_root_profile_whose_test_step_is_not_python(tmp_path, monkeypatch):
+    """A `root` profile's test step runs through a `python3 -c` wrapper (`_in_folder`), so doctor must check `python3` even
+    when the profile's own test command is `node`; otherwise a missing `python3` is found at verify, not before the run."""
+    w = fixture(tmp_path, {"web/package.json": "{}\n"})
+    d = w / ".factory" / "config" / "languages"
+    d.mkdir(parents=True)
+    (d / "web-ts.yaml").write_text(
+        "name: web-ts\nroot: web\ndetect: {any_file: [package.json]}\nfiles: ['**/*.ts']\n"
+        "variants:\n  v:\n    when: {file: package.json}\n    test: [node, -e, 'process.exit(0)']\n")
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    names = {r.name: r for r in toolchains.doctor_checks(w, CFG)}
+    assert "toolchain:web-ts:python3" in names and not names["toolchain:web-ts:python3"].ok
+
+
+def test_doctor_does_not_ask_for_python3_when_no_profile_wraps_a_test_step(tmp_path, monkeypatch):
+    w = fixture(tmp_path, {"package.json": "{}\n"})
+    d = w / ".factory" / "config" / "languages"
+    d.mkdir(parents=True)
+    (d / "plain-ts.yaml").write_text(
+        "name: plain-ts\ndetect: {any_file: [package.json]}\nfiles: ['**/*.ts']\n"
+        "variants:\n  v:\n    when: {file: package.json}\n    test: [node, -e, 'process.exit(0)']\n")
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    names = {r.name for r in toolchains.doctor_checks(w, CFG)}
+    assert "toolchain:plain-ts:python3" not in names
