@@ -154,9 +154,9 @@ def ctx(w):
 
 def test_a_lint_violation_fails_lint_clean_and_lists_file_line_and_rule(tmp_path, path_with):
     stub(path_with, "ruff", "echo 'app.py:4:1: F401 `os` imported but unused'; exit 1")
-    w = fixture(tmp_path, {"pyproject.toml": "[project]\n", "app.py": "import os\n"})
+    w, base = _committed_repo(tmp_path, {"pyproject.toml": "[project]\n"}, {"app.py": "import os\n"})  # the run changed app.py
     spec = GateSpec(kind="check", cmd=None, check="lint-clean", schema=None, args={})
-    res = toolchains.check_lint_clean(spec, ctx(w))
+    res = toolchains.check_lint_clean(spec, _lint_ctx(w, base))
     assert not res.passed and res.gate == "lint-clean"
     f = res.details["findings"][0]
     assert (f["file"], f["line"], f["rule"]) == ("app.py", 4, "F401")
@@ -166,8 +166,8 @@ def test_a_lint_violation_reaches_the_feedback_record_with_file_line_and_rule(tm
     import json
     from factory_engine.rework import build_feedback
     stub(path_with, "ruff", "echo 'app.py:4:1: F401 `os` imported but unused'; exit 1")
-    w = fixture(tmp_path, {"pyproject.toml": "[project]\n", "app.py": "import os\n"})
-    res = toolchains.check_lint_clean(GateSpec(kind="check", cmd=None, check="lint-clean", schema=None, args={}), ctx(w))
+    w, base = _committed_repo(tmp_path, {"pyproject.toml": "[project]\n"}, {"app.py": "import os\n"})  # the run changed app.py
+    res = toolchains.check_lint_clean(GateSpec(kind="check", cmd=None, check="lint-clean", schema=None, args={}), _lint_ctx(w, base))
     assert not res.passed
     path = build_feedback(tmp_path / "run", from_stage="verify", to_stage="fix", result=res, loop=1, max_loops=2,
                           task_ids=["backend"])
@@ -416,3 +416,221 @@ def test_the_go_test_step_is_a_python_argv_that_runs_go_test_json_and_writes_a_j
     argv = toolchains.detect(w, CFG)[0].commands["test"]
     assert argv[:2] == ["python3", "-c"]
     assert "FACTORY_TASK_DIR" in argv[2] and "'-json'" in argv[2] and "test.junit.xml" in argv[2]
+
+
+# ---- issue #248: lint-clean checks the run's changed files only, and every failing step reaches the feedback ----
+
+def _committed_repo(tmp_path, base_files, change_files):
+    """A git repo with `base_files` committed on main, then `change_files` committed on top. Returns the worktree and
+    the base ref, as the engine gives them to a per-task gate (ctx.task_base)."""
+    import subprocess
+    w = tmp_path / "wt"
+    w.mkdir()
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(w), *args], check=True, capture_output=True)
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "a@b")
+    git("config", "user.name", "a")
+    for rel, text in base_files.items():
+        (w / rel).parent.mkdir(parents=True, exist_ok=True)
+        (w / rel).write_text(text)
+    git("add", "-A")
+    git("commit", "-q", "--no-verify", "-m", "base")
+    git("branch", "base")
+    for rel, text in change_files.items():
+        (w / rel).parent.mkdir(parents=True, exist_ok=True)
+        (w / rel).write_text(text)
+    git("add", "-A")
+    git("commit", "-q", "--no-verify", "-m", "change")
+    return w, "base"
+
+
+def _lint_ctx(w, base):
+    c = ctx(w)
+    return GateContext(run=c.run, stage=c.stage, task_id="t", worktree=w, task_dir=None, artifact=None,
+                       task_base=base, scope=[], deny=[], cfg=CFG)
+
+
+LINT = GateSpec(kind="check", cmd=None, check="lint-clean", schema=None, args={})
+
+# A ruff stand-in that, like ruff, checks the whole tree when given no file: it reports an F401 on each .py file it is
+# given, and on every .py file under the current folder when it is given none. It is a Python script, so it needs no
+# shell quoting.
+_RUFF_PER_FILE = (
+    "exec python3 -c '\n"
+    "import sys, pathlib\n"
+    "files = [a for a in sys.argv[1:] if not a.startswith(\"-\") and a not in (\"check\", \"format\")]\n"
+    "files = files or [str(p) for p in pathlib.Path(\".\").rglob(\"*.py\")]\n"
+    "bad = [f for f in files if f.endswith(\".py\")]\n"
+    "[print(f + \":1:8: F401 unused import\") for f in bad]\n"
+    "sys.exit(1 if bad else 0)\n"
+    "' \"$@\"")
+
+
+def test_lint_clean_passes_when_only_an_untouched_file_has_a_lint_error(tmp_path, path_with):
+    """#248 cause 1 (run fix-typo-in-the-readme-iu23w): a README change must not fail on a file the run did not change."""
+    stub(path_with, "ruff", _RUFF_PER_FILE)
+    w, base = _committed_repo(tmp_path, {"pyproject.toml": "[project]\n", "old.py": "import os\n", "README.md": "a\n"},
+                              {"README.md": "a b\n"})
+    res = toolchains.check_lint_clean(LINT, _lint_ctx(w, base))
+    assert res.passed, res.output_tail
+
+
+def test_lint_clean_fails_on_a_changed_file_only_and_names_it_in_the_feedback(tmp_path, path_with):
+    stub(path_with, "ruff", _RUFF_PER_FILE)
+    w, base = _committed_repo(tmp_path, {"pyproject.toml": "[project]\n", "old.py": "import os\n"},
+                              {"app.py": "import os\n"})
+    res = toolchains.check_lint_clean(LINT, _lint_ctx(w, base))
+    assert not res.passed
+    assert {(f["file"], f["line"], f["rule"]) for f in res.details["findings"]} == {("app.py", 1, "F401")}
+    assert "app.py:1: F401" in res.output_tail and "old.py" not in res.output_tail
+
+
+def test_lint_clean_uses_the_real_ruff_default_output_and_names_the_finding(tmp_path):
+    """#248 cause 2, with the real tool: ruff's default output (`RULE msg` then ` --> file:line:col`) reaches the
+    feedback. Skipped when ruff or srt is not installed."""
+    import shutil
+    if shutil.which("ruff") is None or shutil.which("srt") is None:
+        pytest.skip("ruff or srt not installed")
+    w, base = _committed_repo(tmp_path, {"pyproject.toml": "[project]\n", "old.py": "import os\n"},
+                              {"app.py": "import os\nx = 1\n"})
+    res = toolchains.check_lint_clean(LINT, _lint_ctx(w, base))
+    assert not res.passed and res.output_tail
+    assert ("app.py", 1, "F401") in {(f["file"], f["line"], f["rule"]) for f in res.details["findings"]}
+    assert all(f["file"] != "old.py" for f in res.details["findings"])
+
+
+def test_parse_findings_reads_the_default_ruff_block_form(tmp_path):
+    """#248 cause 2: ruff's default output puts the rule and message on one line and the location on the next."""
+    tc = toolchains.Toolchain("python", "ruff", [], {}, tmp_path)
+    out = ("F401 [*] `os` imported but unused\n --> app.py:1:8\n  |\n1 | import os\n  |        ^^\n\n"
+           "Found 1 error.\n")
+    f = toolchains.parse_findings(tc, out)
+    assert [(x.file, x.line, x.rule, x.message) for x in f] == [("app.py", 1, "F401", "`os` imported but unused")]
+
+
+def test_parse_findings_reads_the_format_check_unformatted_form(tmp_path):
+    tc = toolchains.Toolchain("python", "ruff", [], {}, tmp_path)
+    out = "unformatted: File would be reformatted\n --> fmt.py:1:2\n  |\n  - x=1\n1 + x = 1\n\n1 file would be reformatted\n"
+    f = toolchains.parse_findings(tc, out)
+    assert [(x.file, x.line, x.rule) for x in f] == [("fmt.py", 1, "unformatted")]
+
+
+def test_a_failing_step_whose_output_matches_no_form_gives_the_feedback_its_raw_tail(tmp_path, path_with):
+    """#248 edge case: passed=False with an empty output_tail is the bug. An unparsed failure still says what happened."""
+    stub(path_with, "ruff", "echo 'ruff: something new went wrong'; exit 2")
+    w, base = _committed_repo(tmp_path, {"pyproject.toml": "[project]\n"}, {"app.py": "x = 1\n"})
+    res = toolchains.check_lint_clean(LINT, _lint_ctx(w, base))
+    assert not res.passed
+    assert "something new went wrong" in res.output_tail
+
+
+# ---- module 17A `root` (owner decision 2026-12-03, Q50): a profile works in the folder it names ----
+
+def _root_profile(repo, name, root, detect_file, files, variant_when=None):
+    """A repo profile (repo/.factory/config/languages/<name>.yaml) with a `root`, for one stack in a subfolder."""
+    d = repo / ".factory" / "config" / "languages"
+    d.mkdir(parents=True, exist_ok=True)
+    when = variant_when or detect_file
+    (d / f"{name}.yaml").write_text(
+        f"name: {name}\nroot: {root}\ndetect: {{any_file: [{detect_file}]}}\nfiles: {files}\n"
+        f"variants:\n  v:\n    when: {{file: {when}}}\n    lint: [ruff, check]\n    format_check: [ruff, format, --check]\n")
+
+
+def test_a_repo_with_a_backend_and_a_web_folder_detects_each_stack_in_its_own_root(tmp_path):
+    """The criterion: web/package.json and backend/pyproject.toml. Before `root`, neither was detected and the run blocked
+    at verify with gate.no_test_results."""
+    w = fixture(tmp_path, {"backend/pyproject.toml": "[project]\n", "web/package.json": "{}"})
+    _root_profile(w, "backend-python", "backend", "pyproject.toml", '["**/*.py"]')
+    _root_profile(w, "web-node", "web", "package.json", '["**/*.ts"]')
+    found = {tc.name: tc for tc in toolchains.detect(w, CFG)}
+    assert found["backend-python"].root == w / "backend"
+    assert found["web-node"].root == w / "web"
+
+
+def test_a_profile_with_no_root_detects_and_runs_at_the_repo_root_as_before(tmp_path):
+    w = fixture(tmp_path, {"pyproject.toml": "[project]\n"})
+    [tc] = [t for t in toolchains.detect(w, CFG) if t.name == "python"]
+    assert tc.root == w
+
+
+def test_a_root_folder_that_does_not_exist_is_refused_at_load(tmp_path):
+    w = fixture(tmp_path, {"pyproject.toml": "[project]\n"})
+    _root_profile(w, "backend-python", "backend", "pyproject.toml", '["**/*.py"]')
+    with pytest.raises(FactoryError) as e:
+        toolchains.detect(w, CFG)
+    assert e.value.code == "config.invalid" and "backend" in str(e.value)
+
+
+def test_a_root_that_leaves_the_repo_is_refused_at_load(tmp_path):
+    w = fixture(tmp_path, {"pyproject.toml": "[project]\n"})
+    _root_profile(w, "escape", "../outside", "pyproject.toml", '["**/*.py"]')
+    with pytest.raises(FactoryError) as e:
+        toolchains.detect(w, CFG)
+    assert e.value.code == "config.invalid"
+
+
+def test_a_web_profile_owns_its_own_files_and_not_the_backends_matching_glob(tmp_path):
+    """Both stacks match `**/*.ts`-style globs; the web profile must not claim backend/ files, and the reverse."""
+    w = fixture(tmp_path, {"backend/pyproject.toml": "[project]\n", "web/package.json": "{}"})
+    _root_profile(w, "backend-python", "backend", "pyproject.toml", '["**/*.py"]')
+    _root_profile(w, "web-node", "web", "package.json", '["**/*.py", "**/*.ts"]')
+    found = {tc.name: tc for tc in toolchains.detect(w, CFG)}
+    changed = ["backend/app.py", "web/app.ts", "web/util.py"]
+    assert toolchains._under(found["backend-python"], w, changed) == ["backend/app.py"]
+    assert toolchains._under(found["web-node"], w, changed) == ["web/app.ts", "web/util.py"]
+
+
+def test_each_steps_file_arguments_are_relative_to_its_root(tmp_path, path_with):
+    """A step runs in its root, so a changed file must reach the tool as the root sees it: web/app.ts is app.ts there."""
+    # The stub writes what it was given into the step's folder: srt confines writes to the worktree, so not to /tmp.
+    stub(path_with, "ruff", 'printf "%s\\n" "$@" > argv.txt; exit 0')
+    w = fixture(tmp_path, {"backend/pyproject.toml": "[project]\n", "web/package.json": "{}", "web/app.py": "x = 1\n"})
+    _root_profile(w, "backend-python", "backend", "pyproject.toml", '["**/*.py"]')
+    _root_profile(w, "web-python", "web", "package.json", '["**/*.py"]')
+    tc = next(t for t in toolchains.detect(w, CFG) if t.name == "web-python")
+    res = toolchains.run_step(tc, "lint", w, files=["web/app.py"], log=tmp_path / "log")
+    assert res.ok
+    argv = (w / "web" / "argv.txt").read_text().split()
+    assert "app.py" in argv and "web/app.py" not in argv
+
+
+def test_a_step_runs_in_its_root_not_the_repo_root(tmp_path, path_with):
+    stub(path_with, "ruff", "pwd > where.txt; exit 0")
+    w = fixture(tmp_path, {"backend/pyproject.toml": "[project]\n"})
+    _root_profile(w, "backend-python", "backend", "pyproject.toml", '["**/*.py"]')
+    tc = toolchains.detect(w, CFG)[0]
+    toolchains.run_step(tc, "lint", w, log=tmp_path / "log")
+    assert (w / "backend" / "where.txt").exists() and not (w / "where.txt").exists()
+
+
+def test_a_root_profiles_test_step_runs_in_its_folder(tmp_path, path_with, monkeypatch):
+    """Issue: a `root` profile's test task must run in its root, not the repo root. The test step's argv is wrapped so it
+    changes into the root first; the stub records where it ran."""
+    w = fixture(tmp_path, {"backend/pyproject.toml": "[project]\n", "backend/app.py": "x = 1\n"})
+    d = w / ".factory" / "config" / "languages"
+    d.mkdir(parents=True)
+    # The profile's own test argv writes where it ran into a file, so the test can read the working folder back.
+    (d / "backend-python.yaml").write_text(
+        'name: backend-python\nroot: backend\ndetect: {any_file: [pyproject.toml]}\nfiles: ["**/*.py"]\n'
+        "variants:\n  v:\n    when: {file: pyproject.toml}\n"
+        "    test: [sh, -c, 'pwd > where.txt']\n")
+    (tmp_path / "task").mkdir()
+    [task] = toolchains.language_tasks(w, CFG, "test", ["backend/app.py"])
+    assert task.cmd[:3] == ["python3", "-c", task.cmd[2]] and task.cmd[3] == "backend"
+    import subprocess
+    subprocess.run(task.cmd, cwd=w, check=False, capture_output=True, env={**os.environ, "FACTORY_TASK_DIR": str(tmp_path / "task")})
+    assert (w / "backend" / "where.txt").exists()
+    assert not (w / "where.txt").exists()
+
+
+def test_a_root_profile_with_no_tests_in_its_folder_gives_zero_cases_not_a_pass(tmp_path):
+    """Issue: a root profile whose folder has no tests must not look like a pass. Its JUnit file has 0 cases, so the
+    engine's test-report read counts 0 and the stage blocks with gate.no_test_results (module 8, T1)."""
+    from factory_engine import gates
+    junit = tmp_path / "test.junit.xml"
+    junit.write_text('<testsuite name="pytest" tests="0"/>\n')
+    report = gates.parse_junit([junit])
+    assert report.total == 0
