@@ -1,3 +1,5 @@
 description: "Server work: endpoints, business rules and data access, with their tests."
 skill: implement
 timeout_minutes: 30
+# E5: a track may not change the specs or the decision records that judge it. Deny wins over scope (gitops.py).
+deny: ["openspec/**", "docs/adr/**"]
