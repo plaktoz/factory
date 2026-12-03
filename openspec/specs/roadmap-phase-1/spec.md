@@ -137,7 +137,7 @@ Every request follows this path. A failed gate sends the run back to an earlier 
 | MCP servers | Defined once per machine, allowed per stage in the repo config. |
 | Run ownership | The engine holds an OS file lock for its whole life. A crash releases it, a sleeping machine does not. Heartbeats are for display only. |
 | Kit per run | The kit and config are snapshotted from the base branch when a run is created, and the run uses only the snapshot. |
-| Dashboard access | Localhost, Host and Origin checks, and a per-session token. |
+| Dashboard access | Localhost, Host and Origin checks, and a session token kept across restarts until rotated. |
 | Worker isolation | Tool allowlist, scrubbed environment, no GitHub token, and Claude Code's own sandbox on for every worker: reads of secrets denied, writes allowed only to the worktree and `$FACTORY_TASK_DIR`. `doctor` runs a canary each time. The factory writes no sandbox wrapper of its own. Residual risk stated in [module 9](../worker-adapters/spec.md). |
 | Operating systems | macOS and Linux in phase 1. Windows in phase 2. |
 | Harnesses | Claude by default. A repo may choose Codex (`harness: codex`, owner decision 2026-11-24); its live proofs are open in [phase 2](../roadmap-phase-2/spec.md) P2-1. The adapter contract stays harness-neutral, so Codex adds no workflow change. |

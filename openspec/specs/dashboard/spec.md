@@ -99,6 +99,15 @@ The module SHALL meet the criterion named in the scenario below.
 - **THEN** `factory/launcher/tests/server/test_security.py::test_no_token_wrong_token_foreign_host_or_foreign_origin_is_403_and_changes_nothing` passes
 - **Test:** factory/launcher/tests/server/test_security.py::test_no_token_wrong_token_foreign_host_or_foreign_origin_is_403_and_changes_nothing
 
+### Requirement: A restart keeps the session token, and `--rotate-token` or an untrusted file ends old links
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A restart keeps the session token
+- **CRITERION:** A dashboard restarted with a readable 0600 `dashboard.json` accepts the token the earlier start printed; after `factory dashboard --rotate-token`, or when the file's mode is wider than 0600 or it holds no `token`, the old token gets HTTP 403. (not ticked: not built, issue #250)
+- **WHEN** the dashboard is started twice against the same `$FACTORY_HOME`
+- **THEN** a request with the first start's token succeeds on the second start, and fails after a rotate or with an untrusted file
+- **Test:** none, because the token is made new at each start today (`security.new_token`); issue #250 builds it
+
 ### Requirement: Scheduler health shows the last tick from `tick.json`, and warns after `stale_after_ticks` intervals without o
 The module SHALL meet the criterion named in the scenario below.
 
@@ -152,7 +161,7 @@ An OS file watcher could replace polling later, but polling stays the default be
 **Rules**
 
 - The server binds to localhost and rejects any request whose `Host` is not the configured dashboard address, and any `POST` whose `Origin` is not the dashboard itself, so a web page in your browser cannot send commands to it.
-- **Session token.** At start the server makes a random token, stores it with its pid and port in `$FACTORY_HOME/dashboard.json` (mode 0600; workers run as the same user, so the factory-home deny-read rule in [module 9](../worker-adapters/spec.md) is what keeps them out, and the residual risk there applies), and `factory dashboard` prints and opens `http://127.0.0.1:8765/?token=...`. The page keeps the token in memory and sends it on every API call; the server refuses any `/api` or decision-page request without it. A new token is made at each start, so an old bookmark stops working.
+- **Session token.** At start the server makes a random token, stores it with its pid and port in `$FACTORY_HOME/dashboard.json` (mode 0600; workers run as the same user, so the factory-home deny-read rule in [module 9](../worker-adapters/spec.md) is what keeps them out, and the residual risk there applies), and `factory dashboard` prints and opens `http://127.0.0.1:8765/?token=...`. The page keeps the token in memory and sends it on every API call; the server refuses any `/api` or decision-page request without it. **The token is kept across restarts** (owner decision `2026-12-03-dashboard-keeps-its-token`): at start the server reuses the token already in `dashboard.json` and makes a new one only when the file has none or cannot be read, so a link posted on an issue keeps working after a restart. A file that is not valid JSON, has no `token` string, or whose mode is wider than 0600 is not trusted: the server makes a new token, rewrites the file at 0600, and prints that old links no longer work. A token that may have been read by another user is never reused. `factory dashboard --rotate-token` makes a new token and writes it to the file, which ends every old link. Not built: the server makes a new token at each start today (`security.new_token`, `serve.start`), and `--rotate-token` does not exist; the build is issue #250.
 - A decision page served by the dashboard gets the token injected when it is served, never saved in the file on disk. Opened from disk, the page still shows the command and cannot submit.
 - It has no user accounts. Do not expose it beyond your machine without an authenticating proxy.
 - It reads only these files under `$FACTORY_HOME/runs/`: `request.json`, `run.json`, `task.json`, `events.jsonl`, `usage.jsonl`, `decisions/*.yaml`, `decisions/*.html`, `merge.json`, `summary.md` and `worker.log`. JSON and YAML are validated against their schemas and rejected if invalid. Every reader of `events.jsonl`, the dashboard included, skips or ignores `run_snapshot` events; only the rebuild in module 6 reads them.
@@ -184,7 +193,7 @@ Counters above the table: Running, Needs you, Blocked, Conflict warnings, Done t
   - 14: `summarize`
   - 16: the launcher, called as `factory <command> --json` for every write
 - **Writes:** nothing; every change goes through the launcher.
-- **CLI it backs:** `dashboard [--port 8765] [--detach]`.
+- **CLI it backs:** `dashboard [--port 8765] [--detach] [--rotate-token]`.
 
 The server is part of the machine launcher, not a repo's kit. It reads files directly, accepting schema major versions N and N-1, so repos on older kits still show. For writes it calls the launcher, so each repo's own engine version applies the change, and it returns the CLI's JSON result to the page.
 
@@ -212,4 +221,5 @@ A row changes only through a new `proposed` ADR in `docs/adr/`. To read a folded
 | Rule | Why | Not chosen | Id |
 | --- | --- | --- | --- |
 | Dashboard writes need a per-session token, a `Host` check and an `Origin` check. | The owner's reason is not recorded. | No other option is recorded. | `2026-11-14-dashboard-writes-need-token-host-and-origin` (D5) |
+| The dashboard keeps its session token across restarts, in `dashboard.json` (mode 0600), and makes a new one only on `factory dashboard --rotate-token` or when the file has none. | A link posted on an issue went dead on 2026-11-29 when nothing was listening on port 8765 (issue #250). The dashboard listens only on this machine and keeps state in local files, so a 0600 token file has the same trust as the rest of the install. | `one-time-code` (no long-lived secret, but a link alone does not open a run, and it needs the most new code); `print-the-url` (smallest change, but every posted link goes stale on restart). | `2026-12-03-dashboard-keeps-its-token` (D1 persisted-token, owner decision 2026-12-03) |
 | Phase 1a ships the plain HTML page with a usage view. The React bundle moves to phase 1b. | The pilot is read-only and the engine path matters more. React can follow in 1b without redoing the server. | `build-react-now` (no React source exists); `plain-page-for-good` (drop React from the spec). | `2026-11-15-dashboard-plain-page-in-phase-1a` (D2, owner decision 2026-11-15) |
