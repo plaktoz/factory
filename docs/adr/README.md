@@ -35,5 +35,6 @@ git show "$(git log --diff-filter=D --format=%H -1 -- docs/adr/<id>.md)^:docs/ad
 | `openspec/specs/roadmap-phase-2/spec.md` | Codex moves to phase 2 |
 | `openspec/specs/kit-and-configuration/spec.md`, `04-intake-and-triage.md`, `05-workflows-and-plugins.md`, `06-engine-core.md`, `08-gates-error-handling-and-rework.md`, `10-skills.md`, `11-human-stops.md`, `13-delivery.md` and `openspec/specs/shared-contracts/spec.md` | the feature workflow on OpenSpec (`2026-12-03-feature-workflow-on-openspec`) |
 | `openspec/specs/process/spec.md` | how this repo is built |
+| `openspec/specs/language-toolchains/spec.md` | the `root` key and its test wrapper |
 
 Each row keeps the ADR's id, so the table can be searched for an id.

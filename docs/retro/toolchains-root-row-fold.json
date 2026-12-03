@@ -1,0 +1,128 @@
+{
+  "task": "toolchains-root-row-fold",
+  "branch": "toolchains-root-row-fold",
+  "base": "origin/main",
+  "sessions": [
+    "837daa18-f1c2-4b62-a694-e1db5e903953"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 1,
+    "process": 1
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "a1eeb840cec0795ea"
+  ],
+  "time": {
+    "wall_s": 3010.6,
+    "buckets": {
+      "agent_think": 1.4,
+      "think_reply": 765.7,
+      "github": 35.4,
+      "investigate": 104.9,
+      "wait_machine": 756.4,
+      "write_spec": 5.3,
+      "records_checks": 52.5,
+      "run_tests": 135.3,
+      "build_product": 1.7,
+      "mixed_shell": 28.8,
+      "commit_hooks": 6.1,
+      "deliver_chain": 32.5,
+      "write_adr": 6.0,
+      "wait_reply": 1078.5
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 210,
+      "output": 106042,
+      "cache_creation": 1146832,
+      "cache_read": 8697114
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 27839,
+        "reread": 358031
+      },
+      "investigate": {
+        "new": 591939,
+        "reread": 4231536
+      },
+      "think_reply": {
+        "new": 277230,
+        "reread": 918058
+      },
+      "write_spec": {
+        "new": 62334,
+        "reread": 202388
+      },
+      "records_checks": {
+        "new": 247568,
+        "reread": 631643
+      },
+      "run_tests": {
+        "new": 17283,
+        "reread": 565576
+      },
+      "build_product": {
+        "new": 1652,
+        "reread": 94187
+      },
+      "mixed_shell": {
+        "new": 12900,
+        "reread": 472959
+      },
+      "wait_machine": {
+        "new": 4241,
+        "reread": 582864
+      },
+      "commit_hooks": {
+        "new": 1806,
+        "reread": 112766
+      },
+      "deliver_chain": {
+        "new": 6136,
+        "reread": 395643
+      },
+      "write_adr": {
+        "new": 2156,
+        "reread": 131463
+      }
+    }
+  },
+  "prompts": {
+    "harness": 6,
+    "handoff": 1,
+    "instruction": 2
+  },
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2026-12-04-root-profile-test-step-wrapper",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "1b6aa88d0"
+    }
+  ],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 3,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 10.4,
+    "PostToolUse": 8.9,
+    "PostToolBatch": 8.1,
+    "Stop": 1.3
+  }
+}
