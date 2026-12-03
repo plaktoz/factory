@@ -420,7 +420,7 @@ def _parse_gate(g: dict) -> GateSpec:
 
 
 def _parse_goto(node: dict | None) -> OnFail | None:
-    return None if node is None else OnFail(goto=node["goto"], max=node["max"])
+    return None if node is None else OnFail(goto=node["goto"], max=node["max"], route=node.get("route"))
 
 
 def _gotos(s: Stage) -> list[tuple[str, str]]:

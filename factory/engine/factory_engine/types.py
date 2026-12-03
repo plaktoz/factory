@@ -107,6 +107,8 @@ class RunSpec:
 class OnFail:
     goto: str
     max: int
+    # E16 (G3): None routes every task of the target stage, as today; "owning-tracks" routes each problem to its owner.
+    route: str | None = None
 
 
 @dataclass

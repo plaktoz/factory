@@ -95,7 +95,7 @@ class RunSpec:        script: str | None; python: str | None; args: list[str]
                       # exactly one of script and python is set; a load error otherwise
 
 @dataclass
-class OnFail:         goto: str; max: int
+class OnFail:         goto: str; max: int; route: str | None   # route: None, or "owning-tracks" (E16, G3)
 
 @dataclass
 class HelperPolicy:   mode: Literal["auto", "native", "off"]; max: int

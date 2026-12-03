@@ -674,3 +674,32 @@ def test_archive_runs_last_in_the_branch_as_a_command_task(repo):
     arch = next(s for s in wf.stages if s.id == "archive")
     assert [t.cmd for t in arch.tasks] == [["factory", "change", "archive"]]
     assert arch.needs == ["security"]
+
+
+# ---- E16: a failure edge may name a route (feature-openspec.md section 4B.4, G3, owner 2026-12-02) ---------------
+
+def test_a_failure_edge_with_no_route_keeps_its_goto_and_max_and_has_route_none(repo):
+    """Without a route the edge works as it does today: every task of the target stage gets the failure."""
+    wf = load_text(repo, wf_text(
+        "  - id: build\n    tasks: [{id: a, skill: implement}]\n"
+        "  - id: review\n    needs: [build]\n    tasks: [{id: r, skill: review-spec}]\n"
+        "    on_fail: {goto: build, max: 1}\n"))
+    edge = next(s for s in wf.stages if s.id == "review").on_fail
+    assert (edge.goto, edge.max, edge.route) == ("build", 1, None)
+
+
+def test_a_failure_edge_may_name_the_owning_tracks_route(repo):
+    wf = load_text(repo, wf_text(
+        "  - id: build\n    tasks: [{id: a, skill: implement}]\n"
+        "  - id: review\n    needs: [build]\n    tasks: [{id: r, skill: review-spec}]\n"
+        "    on_fail: {goto: build, max: 1, route: owning-tracks}\n"))
+    edge = next(s for s in wf.stages if s.id == "review").on_fail
+    assert edge.route == "owning-tracks"
+
+
+def test_an_unknown_route_value_is_refused_at_load_with_the_allowed_values(repo):
+    err = fails(repo, wf_text(
+        "  - id: build\n    tasks: [{id: a, skill: implement}]\n"
+        "  - id: review\n    needs: [build]\n    tasks: [{id: r, skill: review-spec}]\n"
+        "    on_fail: {goto: build, max: 1, route: everyone}\n"))
+    assert "owning-tracks" in err.hint or "owning-tracks" in err.message

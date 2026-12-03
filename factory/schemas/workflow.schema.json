@@ -31,6 +31,11 @@
         "max": {
           "type": "integer",
           "minimum": 1
+        },
+        "route": {
+          "type": "string",
+          "enum": ["owning-tracks"],
+          "description": "Optional (E16, owner 2026-12-02). owning-tracks sends each problem only to the tracks whose scope owns its file. Without it the edge reroutes every task of the target stage."
         }
       },
       "required": ["goto", "max"],
