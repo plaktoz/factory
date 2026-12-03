@@ -1,3 +1,6 @@
+# The feature workflow (feature-openspec.md section 4B, decided 2026-12-03, ADR 2026-12-03-feature-workflow-on-openspec).
+# A run starts from an OpenSpec change the owner merged. `implement` is one task for now; it becomes one task per
+# approved track once tasks_from: tracks and runbooks (E8, E9) are built.
 name: feature
 type: feature
 sink: pull_request
@@ -10,14 +13,20 @@ defaults:
   checkpoint_every_minutes: 10
   max_restarts: 3
 stages:
-  - id: propose
-    tasks: [{id: plan, skill: propose, out: plan.json}]
+  # Command task: the request's change must validate with `openspec validate --strict` (E4, Q8, Q10).
+  - id: spec
+    tasks: [{id: validate, cmd: [factory, change, validate]}]
+  # A worker writes tasks.md from the change. The owner approves it, and gates run first (E1).
+  - id: plan
+    needs: [spec]
+    tasks: [{id: plan, skill: plan, scope: ["openspec/changes/*/tasks.md"], out: tasks.md}]
+    gate: [{check: scope-diff}]
     approval: human
-    on_reject: {goto: propose}
+    on_reject: {goto: plan}
+    on_fail: {goto: plan, max: 2}
   - id: implement
-    needs: [propose]
-    tasks:
-      - {id: change, skill: implement, scope: ["**"], helpers: {mode: off}, out: change.json}
+    needs: [plan]
+    tasks: [{id: change, skill: implement, scope: ["**"], helpers: {mode: off}, out: change.json}]
     gate: [{check: scope-diff}, {check: lint-clean}]
     on_fail: {goto: implement, max: 2}
   - id: verify
@@ -30,6 +39,17 @@ stages:
     tasks:
       - {id: standards, skill: review-standards, out: standards.json}
       - {id: spec, skill: review-spec, out: spec.json}
+      - {id: doubt, skill: doubt, out: doubt.json}
     join: all
     gate: [{check: no-blocking-findings}]
     on_fail: {goto: implement, max: 1}
+  # Required: no `skippable`, and archive waits for it (4B.3).
+  - id: security
+    needs: [review]
+    tasks: [{id: security, skill: review-security, out: security.json}]
+    gate: [{check: no-blocking-findings}]
+    on_fail: {goto: implement, max: 1}
+  # Command task, in the run's branch, so the pull request carries the merged specs (E6).
+  - id: archive
+    needs: [security]
+    tasks: [{id: archive, cmd: [factory, change, archive]}]
