@@ -140,3 +140,15 @@ def test_the_page_opens_from_disk_and_its_command_matches_the_picks(run, tmp_pat
     cmd = htmllib.unescape(re.search(r'<pre id="cmd">(.*?)</pre>', dom, re.S).group(1))
     assert cmd == (f"factory decide new-color-q1w2e --packet {sha} D1=opt-b D2=opt-a "
                    f"--notes 'Keep it simple, the team'\\''s call'")
+
+
+def test_a_feature_approval_page_names_the_files_of_its_change(run, tmp_path):
+    """E2 end to end: the approval page written for a change lists that change's files in its context."""
+    change = tmp_path / "add-x"
+    change.mkdir()
+    (change / "proposal.md").write_text("why")
+    (change / "tasks.md").write_text("tasks")
+    D.request(run.run_dir, "plan", 1, kind="approval", packet=D.approval_packet("plan", change))
+    text = (run.run_dir / "decisions" / "plan.1.html").read_text()
+    assert "Files in this change" in text
+    assert "proposal.md, tasks.md" in text

@@ -86,7 +86,24 @@ def triage_packet(candidates: list[tuple[str, str, str]]) -> Packet:
     }]}
 
 
-def _approval_packet(stage: str) -> Packet:
+def change_files(change_dir: Path) -> list[str]:
+    """E2: the files of an OpenSpec change folder, relative to the change, sorted. The owner approves what is in them,
+    so the approval page lists them. Read from disk, with no LLM (P2). A missing folder lists none."""
+    if not change_dir.is_dir():
+        return []
+    return sorted(p.relative_to(change_dir).as_posix() for p in change_dir.rglob("*") if p.is_file())
+
+
+def approval_packet(stage: str, change_dir: Path | None = None) -> Packet | None:
+    """E2: the approval packet for a stage whose run names an OpenSpec change, listing that change's files. None when
+    there is no change, so the caller keeps the plain packet."""
+    if change_dir is None:
+        return None
+    return _approval_packet(stage, change_files(change_dir))
+
+
+def _approval_packet(stage: str, files: list[str] | None = None) -> Packet:
+    terms = {"Files in this change": ", ".join(files)} if files else {}
     return {"stage": stage, "sha": "", "decisions": [{
         "id": "D1",
         "title": f"Approve {stage}",
@@ -94,7 +111,7 @@ def _approval_packet(stage: str) -> Packet:
         "context": {
             "what": f"The {stage} stage has finished and waits for your approval.",
             "example": "Approve moves the run on. Rework sends it back with your notes. Reject ends the run.",
-            "terms": {},
+            "terms": terms,
         },
         "compare": {"a": "approve", "b": "reject", "rows": [],
                     "choose_a_if": "The stage output is right.", "choose_b_if": "The run should stop."},

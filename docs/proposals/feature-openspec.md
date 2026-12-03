@@ -1291,7 +1291,7 @@ This is the part that changes processing logic. Each change touches a shared con
 | # | Change | Why | Where it lands |
 | --- | --- | --- | --- |
 | E1 | **Decided.** An approval stage joins its tasks into the run branch, runs its gates, and only then stops for the owner | So `tasks.md` is checked before the owner sees it, and it is on the run branch when `implement` starts. Today the approval path calls neither the join nor the gates (`engine.py:600-607`). | `_run_stage` and `_human_stop` in `engine.py`, module 6 (lifecycle) and module 11. See "E1 in detail." |
-| E2 | The approval page shows the change's files | Without it, the owner approves blind. The page renders from disk with no LLM, so P2 holds. | Module 11 (decision packet), `page.py`, `decisions.py`. |
+| E2 | **Built (2026-12-03).** The approval page shows the change's files |  Without it, the owner approves blind. The page renders from disk with no LLM, so P2 holds. | Module 11 (decision packet), `page.py`, `decisions.py`. |
 | E3 | The request names the change and its runbooks | The engine needs to know which folder to read (Q8) and which tracks to build (Q28). | Two new request fields, `change` and `runbooks`. Shared contract ([section 18](../../openspec/specs/shared-contracts/spec.md)), and `request.schema.json`. |
 | E4 | The change exists in the base branch before the run starts | The run worktree is created from the base when triage ends (`engine.py:504`). A change that is not in the base cannot be read. | Process and intake check. Recommended: the spec is its own PR, merged first. This matches `AGENTS.md`, which requires a spec approved before code. |
 | E5 | `implement` cannot change the specs or the checks that judge it (Q30) | `scope-diff` checks changed files against scope and deny, and deny wins (`gitops.py:362`). Specs, `proposal.md`, `design.md`, `tasks.md` (the engine ticks it, Q23), `docs/adr/**`, the repo's check script and its test config go in deny. The gate runs the base branch's copy of those files. | `feature.yaml` task or policy. A task already has a `deny` field (`workflow.schema.json`, `$defs.task`), so the deny list needs no schema change. The base-branch copy needs new gate code. |
@@ -1347,7 +1347,7 @@ Section 10A lists what is open. Every earlier round is answered (section 3).
 
 No item waits on the owner. The owner answered all five items of the decision page on 2026-12-02 and 2026-12-03: Q46, Q48, Q49 and Q50, and the router gaps G1, G3, G4 and G7, all in section 3. A new item that needs the owner goes in a table here, with its options, a recommendation and the fact it rests on, because a session that starts on `main` has no decision page.
 
-As of 2026-12-03: G4 is built, the `review.md` bug (item 7) is settled by the code, and the ten pin tests were re-run on 2.2.0 and match the table (`/tmp/pin/run_pin.sh`, scratch). Still to build: E2, the approval page's file list.
+As of 2026-12-03: G4 is built, the `review.md` bug (item 7) is settled by the code, and the ten pin tests were re-run on 2.2.0 and match the table (`/tmp/pin/run_pin.sh`, scratch). E2 is built (2026-12-03): a feature run's approval page lists its change's files; tests in `tests/decisions/test_approval_lists_change_files.py` and `test_page.py`. Nothing in 10A is left to build.
 
 Other items, and how each was settled.
 
