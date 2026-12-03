@@ -1315,7 +1315,10 @@ class Engine:
         engine lets go of the run (module 11: an answer starts a new engine)."""
         visit = decisions.latest_visit(run, stage.id)
         if not decisions.decision_path(run_dir, stage.id, visit).is_file():
-            decisions.request(run_dir, stage.id, visit, kind="approval")
+            # E2: a feature run's approval page lists the files of its change. A run with no change keeps the plain page.
+            change_dir = run.worktree / "openspec" / "changes" / run.request.change if run.request.change else None
+            decisions.request(run_dir, stage.id, visit, kind="approval",
+                              packet=decisions.approval_packet(stage.id, change_dir))
         outcome = decisions.evaluate(run_dir, stage.id, visit)
         if outcome.status == "pending":
             self._set_stage(run, stage.id, "awaiting_approval")
