@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import stat
 import sys
 from dataclasses import dataclass, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,11 +33,14 @@ class Running:
     url: str
     token: str
     info_path: Path
+    replaced: bool = False  # True when an older token was in dashboard.json and was not trusted, so its links stop working
 
     def close(self) -> None:
+        """Stop serving. dashboard.json keeps the token, so the next start reuses it, and loses the pid and port, so
+        nothing reads this process as running (module 15)."""
         self.server.server_close()
         try:
-            self.info_path.unlink()
+            keep_token_only(self.info_path.parent, self.token)
         except OSError:
             pass
 
@@ -85,10 +89,48 @@ def write_info(home: Path, *, pid: int, port: int, token: str) -> Path:
     return path
 
 
-def start(settings: Settings, *, launcher: Launcher | None = None, token: str | None = None) -> Running:
+def keep_token_only(home: Path, token: str) -> Path:
+    """dashboard.json with the token and no pid or port: what is left when the server is not running (module 15)."""
+    path = home / "dashboard.json"
+    write_json_atomic(path, {"token": token})
+    os.chmod(path, 0o600)
+    return path
+
+
+def kept_token(home: Path) -> tuple[str | None, bool]:
+    """The token to reuse, and whether an older token existed and was refused.
+
+    A token is reused only when dashboard.json is valid JSON with a non-empty string `token` and its mode is exactly
+    0600. Any other state (no file, unreadable, wrong shape, mode wider than 0600) gives no token, so a new one is made.
+    The second value is True only when a file was there and its token is being dropped."""
+    path = home / "dashboard.json"
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None, False
+    try:
+        doc = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None, True
+    token = doc.get("token") if isinstance(doc, dict) else None
+    if not isinstance(token, str) or not token:
+        return None, True
+    if stat.S_IMODE(st.st_mode) != 0o600:
+        return None, True
+    return token, False
+
+
+def start(settings: Settings, *, launcher: Launcher | None = None, token: str | None = None,
+          rotate: bool = False) -> Running:
     """Bind the port (fails fast when it is taken), write dashboard.json, and return the running server. The caller
-    runs serve_forever(). Port 0 asks the OS for a free port; the app then checks Host and Origin against that port."""
-    token = token or new_token()
+    runs serve_forever(). Port 0 asks the OS for a free port; the app then checks Host and Origin against that port.
+
+    The token is kept across restarts (module 15): the one in dashboard.json is reused when it is trusted, unless
+    `rotate` is set, which makes a new one and so ends every old link. A token passed in is used as it is."""
+    prior, untrusted = kept_token(settings.home)
+    if token is None:
+        token = new_token() if rotate or prior is None else prior
+    replaced = untrusted or (prior is not None and token != prior)
     app = App(settings, token=token, launcher=launcher or SubprocessLauncher(home=settings.home))
     try:
         server = ThreadingHTTPServer((HOST, settings.port), _handler(app))
@@ -99,17 +141,21 @@ def start(settings: Settings, *, launcher: Launcher | None = None, token: str | 
     app.settings = replace(settings, port=port)
     info = write_info(settings.home, pid=os.getpid(), port=port, token=token)
     url = f"http://{HOST}:{port}/?token={token}"
-    return Running(server, url, token, info)
+    return Running(server, url, token, info, replaced=replaced)
+
+
+REPLACED_NOTE = "a new dashboard token was made, so links from an earlier start no longer work"
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="factory_launcher.server", description="Run the factory dashboard.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--rotate-token", action="store_true", help="make a new token; links from earlier starts stop working")
     args = parser.parse_args(argv)
     home = factory_home()
     settings = settings_from_home(home, port=args.port)
     try:
-        running = start(settings)
+        running = start(settings, rotate=args.rotate_token)
     except FactoryError as e:
         print(f"{e.code}: {e.message}\nhint: {e.hint}", file=sys.stderr)
         return 1

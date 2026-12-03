@@ -195,10 +195,12 @@ def _load_hint(path: Path) -> str:
 def _dashboard(args, home: Path) -> int:
     if args.detach:
         return _dashboard_detached(args, home)
-    from factory_launcher.server.serve import start
+    from factory_launcher.server.serve import REPLACED_NOTE, start
     from factory_launcher.server.settings import settings_from_home
-    running = start(settings_from_home(home, port=args.port))
-    _emit(True, "ok", running.url, "", {"url": running.url, "port": args.port}, args.json)
+    running = start(settings_from_home(home, port=args.port), rotate=args.rotate_token)
+    hint = REPLACED_NOTE if running.replaced else ""
+    _emit(True, "ok", running.url + (f"\n{hint}" if hint and not args.json else ""), "",
+          {"url": running.url, "port": args.port, "replaced": running.replaced}, args.json)
     try:
         running.server.serve_forever()
     except KeyboardInterrupt:
@@ -218,7 +220,8 @@ def _dashboard_detached(args, home: Path) -> int:
     """Start the server as its own process, so it outlives this command (item 30). The child writes dashboard.json
     with its own pid and token; this command waits for that file, then prints the address the child is serving."""
     log = home / "dashboard-start.log"
-    child = _spawn_dashboard_child(["--port", str(args.port)], home)
+    flags = ["--rotate-token"] if args.rotate_token else []
+    child = _spawn_dashboard_child(["--port", str(args.port), *flags], home)
     info_path = home / "dashboard.json"
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
@@ -326,6 +329,8 @@ def _parser() -> argparse.ArgumentParser:
     d = sub.add_parser("dashboard", help="start the dashboard server")
     d.add_argument("--port", type=int, default=8765)
     d.add_argument("--detach", action="store_true")
+    d.add_argument("--rotate-token", action="store_true", dest="rotate_token",
+                   help="make a new session token; links from earlier starts stop working (module 15)")
     d.add_argument("--json", action="store_true")
 
     i = sub.add_parser("inbox", help="attention items across all repos")
