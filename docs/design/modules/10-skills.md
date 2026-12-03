@@ -50,7 +50,7 @@ factory/skills/own/practices/
   java/
     SKILL.md         short core rules: design, errors, naming intent
     testing.md       read only when tests are in scope
-    review.md        the checklist for review stages
+    review.md        the checklist for review tasks (chosen by the task's skill name)
     spring.md        read only when Spring is detected
   typescript/  python/  go/  csharp/
 .factory/config/overrides/practices/java/   the team's own rules, merged over the shipped ones
@@ -62,16 +62,17 @@ How they stay small:
 2. **Chosen by code.** 17A's `detect` and the task's scope decide which packs apply. A task scoped to `services/api/**` in a Java repo gets the Java pack; a frontend-only task never sees it.
 3. **Pointers, not text.** The prompt lists each pack's path and one-line description. The worker opens `SKILL.md`, and the topic files it points to, only when needed, the same progressive loading skills already use in Claude Code.
 4. **A size limit.** Each `SKILL.md` has a line limit (`practices.max_lines`, default 150), and `factory doctor` reports packs over it.
-5. **Fit to the stage.** Review stages get `review.md`; fix and implement stages get the core rules.
+5. **Fit to the task.** A review task gets `review.md`; fix and implement tasks get the core rules. The task's skill name decides (`review-standards`, `review-spec`, `critique`), not the stage id: the feature workflow's stage is `review`, which is no skill name.
 
 **Wiring: built (2026-11-26).** `Engine._practices` builds a skill task's `practices` list when the engine builds the task's context. The languages are the ones 17A's verify wiring finds (`toolchains.language_tasks`: a detected profile whose `files` globs match the run branch's diff against its base), so there is one detector. A command task gets no pack, and a run that has changed no detected language gets none. The diff is read when the task starts, so the first implement attempt, which starts before any file has changed, gets no pack; a task in a later stage does (test_a_python_only_task_gets_the_python_pack_and_no_other). Only `python` ships a pack so far; a language with no pack gets none and no error. `mcp` is still `[]`.
 
 ```python
 # skills.py (addition)
-def practice_packs(languages: list[str], stage: str, repo: Path, cfg: Config) -> list[SkillRef]
+def practice_packs(languages: list[str], skill: str, repo: Path, cfg: Config) -> list[SkillRef]
 ```
 
 - [x] A Java-only task gets only the Java pack; a task touching Java and TypeScript gets both. (test: factory/engine/tests/engine/test_practice_packs.py::test_a_java_only_task_gets_only_the_java_pack, ::test_a_task_that_changed_java_and_typescript_gets_both_packs; with `practices=[]` put back in engine.py both fail)
+- [x] A review task gets a pack's `review.md`, chosen by the task's skill name and not the stage id; any other task gets `SKILL.md`. (test: factory/engine/tests/engine/test_practice_packs.py::test_a_review_task_gets_review_md_by_its_skill_name_not_its_stage_id, ::test_a_fix_task_in_a_repo_with_a_review_file_gets_the_core_rules, factory/engine/tests/skills/test_skills.py::test_review_stages_get_the_review_file_and_others_the_core_rules; with `stage.id` put back in engine.py the first fails)
 - [x] A team override in `.factory/config/overrides/practices/` is used in place of, or merged with, the shipped pack. (test: factory/engine/tests/skills/test_skills.py::test_a_team_override_replaces_the_shipped_pack, ::test_a_team_override_can_be_merged_over_the_shipped_pack)
 - [x] A pack over `max_lines` is reported by `factory doctor`. (test: factory/engine/tests/skills/test_skills.py::test_a_pack_over_max_lines_is_reported_and_the_limit_is_configurable, factory/engine/tests/kit/test_kit.py::test_the_driver_adds_module_10s_lock_and_pack_checks)
 
