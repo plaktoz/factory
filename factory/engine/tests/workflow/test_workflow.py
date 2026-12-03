@@ -752,3 +752,25 @@ def test_the_shipped_feature_implement_stage_builds_one_task_per_track(repo):
     assert implement.tasks == []
     assert implement.needs == ["plan"]
 
+
+
+def test_two_parallel_tasks_with_overlapping_scopes_are_refused_so_a_join_cannot_conflict(tmp_path):
+    """G8 (proposal 4B.4.a): parallel tracks cannot write one file, so their join cannot conflict. The workflow loader
+    refuses two parallel tasks whose scopes overlap, unless shared_files names the file. A rejoin conflict therefore
+    can only come from a shared file, which the loader makes explicit."""
+    import pytest
+    from factory_engine.errors import FactoryError
+    from factory_engine import workflow as wf_mod
+    repo = tmp_path / "repo"
+    (repo / ".factory" / "config" / "workflows").mkdir(parents=True)
+    (repo / ".factory" / "config" / "workflows" / "chore.yaml").write_text(
+        "name: chore\ntype: chore\nsink: pull_request\npolicy: {write: true, deny_paths: []}\n"
+        "stages:\n"
+        "  - id: build\n"
+        "    tasks:\n"
+        "      - {id: backend, skill: implement, scope: [\"**\"], out: artifact.json}\n"
+        "      - {id: frontend, skill: implement, scope: [\"**\"], out: artifact.json}\n"
+        "    gate: [{check: scope-diff}]\n")
+    with pytest.raises(FactoryError) as exc:
+        wf_mod.load_workflow(repo, Config(machine={}, repo={}), "chore")
+    assert "overlapping scopes" in str(exc.value)
