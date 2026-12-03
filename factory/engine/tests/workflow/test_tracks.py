@@ -93,3 +93,32 @@ def test_a_heading_with_no_runbook_ends_the_track_above_it_and_its_lines_are_not
             "## 2. Notes\n- [ ] 2.1 A line under a heading that names no runbook\n")
     (track,) = parse_tracks(plan)
     assert track.lines == ["- [ ] 1.1 Real work"]
+
+
+# ---- E13: the engine ticks a passed track's lines in tasks.md, and a worker never does (Q23) ----------------------
+
+from factory_engine.tracks import tick_track  # noqa: E402
+
+
+def test_ticking_a_track_ticks_only_that_tracks_lines():
+    out = tick_track(PLAN, "backend")
+    assert "- [x] 2.1 Add the CSV renderer" in out and "- [x] 2.2 Test the header row" in out
+    assert "- [ ] 1.1 Define" in out and "- [ ] 3.1 Add a" in out   # the contract and frontend tracks are untouched
+
+
+def test_ticking_is_idempotent_and_keeps_every_other_byte():
+    once = tick_track(PLAN, "backend")
+    assert tick_track(once, "backend") == once
+    assert once.replace("[x]", "[ ]") == PLAN.replace("[x]", "[ ]")   # only the boxes changed
+
+
+def test_ticking_an_unknown_track_is_refused_with_the_tracks_that_exist():
+    with pytest.raises(FactoryError) as e:
+        tick_track(PLAN, "mobile")
+    assert e.value.code == "config.invalid" and "contract" in e.value.hint
+
+
+def test_a_line_inside_a_code_fence_is_never_ticked():
+    plan = PLAN.replace("- [ ] 3.1", "```\n- [ ] 3.0 an example in a fence\n```\n- [ ] 3.1")
+    out = tick_track(plan, "frontend")
+    assert "- [ ] 3.0 an example in a fence" in out and "- [x] 3.1" in out
