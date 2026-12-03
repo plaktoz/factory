@@ -110,7 +110,7 @@ Pick a lane, not an item. Lanes touch disjoint files, so sessions in different l
 
 Closed items, finished sections (A to E), the wave 3 notes and older Log entries are in [`tasks-archive.md`](tasks-archive.md), unchanged.
 
-64. **Archived-spec Purpose (owner decision D4, 2026-12-03, option `plan-writes-purpose`): not built.** `openspec archive` writes the placeholder `TBD - created by archiving change` for a new capability, and `openspec validate --all --strict` then fails on that spec. Build: `factory/skills/own/plan/SKILL.md` writes a real `## Purpose` into each new capability's spec delta, from `proposal.md`'s Why, and refuses the placeholder. Check: archive a change that adds a capability, then `openspec validate --all --strict` passes. Record: `openspec/specs/skills/spec.md` (the row `2026-12-03-archived-spec-purpose`). Not built yet: the archive stage's own re-validation (the rejected option `stop-at-archive`).
+64. **Archived-spec Purpose (owner decision D4, 2026-12-03, option `plan-writes-purpose`): `[x]`, built.** The `plan` skill writes a real `## Purpose` into a new capability's delta (`factory/skills/own/plan/SKILL.md`, "Purpose for a new capability"); the plan stage scope in `feature.yaml` covers the delta files. Evidence: a fresh `openspec init` project archived a new capability with a Purpose, and `openspec validate --all --strict` passed (1 passed, no `TBD`), OpenSpec 2.2.0; engine `test_tracks_stage.py` and `tests/workflow` 176 passed. Not built: the archive stage's own re-validation (the rejected option `stop-at-archive`).
 
 ## Rules from the owner
 

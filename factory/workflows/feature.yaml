@@ -18,7 +18,7 @@ stages:
   # A worker writes tasks.md from the change. The owner approves it, and gates run first (E1).
   - id: plan
     needs: [spec]
-    tasks: [{id: plan, skill: plan, scope: ["openspec/changes/*/tasks.md"], out: tasks.md}]
+    tasks: [{id: plan, skill: plan, scope: ["openspec/changes/*/tasks.md", "openspec/changes/*/specs/*/spec.md"], out: tasks.md}]
     gate: [{check: scope-diff}]
     approval: human
     on_reject: {goto: plan}
