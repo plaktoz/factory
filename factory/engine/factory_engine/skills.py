@@ -169,15 +169,16 @@ def verify_lock(repo: Path) -> list[Problem]:
 
 
 PRACTICE_MAX_LINES_DEFAULT = 150
-_REVIEW_STAGES = ("review-standards", "review-spec", "critique")
+_REVIEW_SKILLS = ("review-standards", "review-spec", "critique")
 
 
-def practice_packs(languages: list[str], stage: str, repo: Path, cfg: Config) -> list[SkillRef]:
+def practice_packs(languages: list[str], skill: str, repo: Path, cfg: Config) -> list[SkillRef]:
     """The practice packs a task gets (module 10, phase 1b mechanism): one per language the task touches, chosen by
     the caller from 17A's detect and the task's scope, so a Java-only task never gets the TypeScript pack.
 
     A team override in .factory/config/overrides/practices/<lang>/ replaces the shipped pack, or is merged over it when
-    its SKILL.md says `merge: true` in its front matter. Review stages get `review.md`; other stages get the core rules.
+    its SKILL.md says `merge: true` in its front matter. A review task gets `review.md`; any other task gets the core rules.
+    The choice follows `skill`, the task's skill name (`review-standards`), never the stage id (`review`).
     Returns pointers (a path each), never the pack's text."""
     packs: list[SkillRef] = []
     for lang in dict.fromkeys(languages):  # keep order, drop duplicates
@@ -192,7 +193,7 @@ def practice_packs(languages: list[str], stage: str, repo: Path, cfg: Config) ->
         if chosen is None:
             continue
         source, path, args = chosen
-        args = {**args, "stage_file": "review.md" if stage in _REVIEW_STAGES and (path / "review.md").is_file() else "SKILL.md"}
+        args = {**args, "stage_file": "review.md" if skill in _REVIEW_SKILLS and (path / "review.md").is_file() else "SKILL.md"}
         packs.append(SkillRef(name=f"practices-{lang}", source=source, path=path, args=args))  # type: ignore[arg-type]
     return packs
 
