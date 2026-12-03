@@ -1347,7 +1347,7 @@ Section 10A lists what is open. Every earlier round is answered (section 3).
 
 No item waits on the owner. The owner answered all five items of the decision page on 2026-12-02 and 2026-12-03: Q46, Q48, Q49 and Q50, and the router gaps G1, G3, G4 and G7, all in section 3. A new item that needs the owner goes in a table here, with its options, a recommendation and the fact it rests on, because a session that starts on `main` has no decision page.
 
-As of 2026-12-03: G4 is built, the `review.md` bug (item 7) is settled by the code, and the ten pin tests were re-run on 2.2.0 and match the table (`/tmp/pin/run_pin.sh`, scratch). E2 is built (2026-12-03): a feature run's approval page lists its change's files; tests in `tests/decisions/test_approval_lists_change_files.py` and `test_page.py`. Nothing in 10A is left to build.
+As of 2026-12-03: G4 is built, the `review.md` bug (item 7) is settled by the code, and the ten pin tests were re-run on 2.2.0 and match the table (`/tmp/pin/run_pin.sh`, scratch). E2 is built (2026-12-03): a feature run's approval page lists its change's files; tests in `tests/decisions/test_approval_lists_change_files.py` and `test_page.py`. Items 12 and 14 are built (PR #320, 2026-12-03, checked against the code and 17 targeted tests). Nothing in 10A is left to build. What remains: the live feature run on the pilot repo (it needs the owner), and archiving this file in the same pull request as the last build row, once every build row is built.
 
 Other items, and how each was settled.
 
@@ -1359,9 +1359,9 @@ Other items, and how each was settled.
 | 9 | Review loop limit | Decided at the recommendation: stays 1 per track. The shipped `feature.yaml` uses 1 for `review` and 2 for `implement` and `verify`. Raise it after a live run shows a second round is needed. | `factory/workflows/feature.yaml` |
 | 10 | Does the doubt agent also run in `plan`? | Decided at the recommendation: no, `review` only. A second doubt agent in `plan` doubts the plan and not the code. Revisit after a live run. | 4B.7 |
 | 11 | The one-shot path (a request that names no runbook) | Decided at the recommendation: a second workflow file `feature-oneshot.yaml`, chosen at intake when `runbooks:` is absent. A stage field would change the schema. | Q19, Q28, 4B.6 |
-| 12 | The security check at load time | A task in the build list: refuse a `feature` workflow with no `review-security` task before `archive`. | 4B.3 |
+| 12 | The security check at load time | **Built (2026-12-03, PR #320).** A `feature` or `feature-oneshot` workflow with no `review-security` task before `archive` is refused at load (`workflow.py`, `SECURITY_SKILL`). | `tests/workflow/test_feature_security_review.py`; 4B.3 |
 | 13 | Runbook field names | Decided when E9 is built. The sketches in 4B.5 and 4B.8 are the starting point. | 4B.6 |
-| 14 | What a rejected plan's branch does | A task: check what `_abort` leaves (it writes only `run.status` and an event, `engine.py:183-191`), then decide in E1. | 6 |
+| 14 | What a rejected plan's branch does | **Built (2026-12-03, PR #320).** A reject ends the run `aborted` and keeps the run branch, each finished task's branch and the worktree, so a person can read the plan; `gc` removes them later. Logged as `rejected-plan-keeps-its-branches` in `docs/decisions.md`. | `test_a_reject_keeps_the_run_branch_and_the_finished_task_branches_for_a_person` |
 
 ## 11. Build list for the ADR
 
