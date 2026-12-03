@@ -108,6 +108,24 @@ The module SHALL meet the criterion named in the scenario below.
 - **THEN** `factory/launcher/tests/server/test_token_kept.py` passes: a request with the first start's token gets 200 on the second start, and 403 after a rotate (`test_a_rotate_ends_the_old_token`), with a file wider than 0600 (`test_a_file_wider_than_0600_is_not_trusted_and_its_token_is_replaced`) or with no usable token (`test_a_file_with_no_usable_token_is_replaced`)
 - **Test:** factory/launcher/tests/server/test_token_kept.py::test_a_second_start_keeps_the_token_and_the_old_link_still_works
 
+### Requirement: `factory dashboard status` reports the server, and removes a stale `dashboard.json`; `doctor` warns about one
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: `factory dashboard status` reports the server, and removes a stale `dashboard.json`
+- **CRITERION:** `factory dashboard status` reports "running" with the pid and port when the pid in `dashboard.json` is alive and its port accepts a connection; otherwise it exits 1 with `dashboard.not_running`, removes the file, and says so. `factory doctor` warns about a `dashboard.json` that names no running dashboard, and does not remove it. (test: factory/launcher/tests/test_dashboard_status.py::test_status_says_not_running_and_removes_a_file_whose_pid_is_dead)
+- **WHEN** `factory dashboard status` runs, or `factory doctor` runs with a stale file
+- **THEN** the status and the doctor check match the rule above
+- **Test:** factory/launcher/tests/test_dashboard_status.py (eight tests, including a live pid whose port does not answer, a file with no pid after a clean stop, and the doctor warning that leaves the file in place)
+
+### Requirement: `factory dashboard install` and `remove` keep the server running on macOS; Linux is not in scope
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: `factory dashboard install` writes a LaunchAgent that keeps the server running
+- **CRITERION:** `factory dashboard install` writes `~/Library/LaunchAgents/com.factory.dashboard.plist` with `RunAtLoad` and `KeepAlive`, running the foreground server on the configured port, and loads it with `launchctl`; `factory dashboard remove` unloads and deletes it. Linux is not in scope in phase 1: the command says so and exits 2. (not ticked: not built; issue #250, step 3)
+- **WHEN** the module is built and its tests run
+- **THEN** the plist has `RunAtLoad` and `KeepAlive` and runs the foreground server; `remove` deletes it and stops the server
+- **Test:** none, because the LaunchAgent is not built (issue #250, step 3)
+
 ### Requirement: Scheduler health shows the last tick from `tick.json`, and warns after `stale_after_ticks` intervals without o
 The module SHALL meet the criterion named in the scenario below.
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -21,6 +22,7 @@ from pathlib import Path
 from factory_engine import api, state
 from factory_engine.errors import FactoryError
 from factory_engine.loadcfg import load_config
+from factory_engine.types import CheckResult
 
 from . import repos as repos_mod
 from . import schedule as schedule_mod
@@ -192,7 +194,64 @@ def _load_hint(path: Path) -> str:
     return f"systemctl --user enable --now {path.name}"
 
 
+def dashboard_state(home: Path) -> tuple[str, dict | None]:
+    """What dashboard.json says now: ("running", info) when its pid is alive and its port accepts a connection,
+    ("not_running", info or None) otherwise. A stop keeps only the token, so that file is "not_running" too."""
+    path = home / "dashboard.json"
+    try:
+        info = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return "not_running", None
+    if not isinstance(info, dict):
+        return "not_running", None
+    pid, port = info.get("pid"), info.get("port")
+    if not isinstance(pid, int) or not isinstance(port, int):
+        return "not_running", info
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return "not_running", info
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            pass
+    except OSError:
+        return "not_running", info
+    return "running", info
+
+
+def dashboard_warnings(home: Path) -> list:
+    """doctor's check for a stale dashboard.json: a file that is there but names no running dashboard. It is a warning
+    only; `factory dashboard status` is what removes it."""
+    if not (home / "dashboard.json").exists():
+        return []
+    state_name, info = dashboard_state(home)
+    if state_name == "running":
+        return []
+    return [CheckResult("dashboard.json", False,
+                        f"names pid {info.get('pid') if info else '?'} on port {info.get('port') if info else '?'}, which is not a running dashboard",
+                        "run `factory dashboard status` to remove it")]
+
+
+def _dashboard_status(args, home: Path) -> int:
+    state_name, info = dashboard_state(home)
+    if state_name == "running":
+        data = {"state": "running", "pid": info["pid"], "port": info["port"]}
+        _emit(True, "ok", f"running on port {info['port']} (pid {info['pid']})", "", data, args.json)
+        return 0
+    path = home / "dashboard.json"
+    removed = False
+    if path.exists():
+        path.unlink()
+        removed = True
+    data = {"state": "not_running", "removed_stale_file": removed}
+    message = "not running" + ("; removed the stale dashboard.json" if removed else "")
+    _emit(False, "dashboard.not_running", message, "start it with `factory dashboard --detach`", data, args.json)
+    return 1
+
+
 def _dashboard(args, home: Path) -> int:
+    if args.action == "status":
+        return _dashboard_status(args, home)
     if args.detach:
         return _dashboard_detached(args, home)
     from factory_launcher.server.serve import REPLACED_NOTE, start
@@ -294,7 +353,7 @@ def _config_init(args, home: Path) -> int:
 
 def _doctor(args, home: Path) -> int:
     repo = None if args.no_repo else find_repo(args.repo, None, home)
-    checks = api.doctor(repo, as_scheduler=args.as_scheduler)
+    checks = api.doctor(repo, as_scheduler=args.as_scheduler) + dashboard_warnings(home)
     failed = [c for c in checks if not c.ok]
     data = {"checks": [{"name": c.name, "ok": c.ok, "detail": c.detail, "hint": c.hint} for c in checks]}
     _emit(not failed, "ok" if not failed else "failed", f"{len(checks) - len(failed)} of {len(checks)} checks passed",
@@ -326,7 +385,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("job", nargs="*", help="at: the command to run, after --")
     s.add_argument("--json", action="store_true")
 
-    d = sub.add_parser("dashboard", help="start the dashboard server")
+    d = sub.add_parser("dashboard", help="start the dashboard server, or report or install it")
+    d.add_argument("action", nargs="?", choices=["status", "install", "remove"],
+                   help="status: is it running; install and remove: the macOS LaunchAgent that keeps it running")
     d.add_argument("--port", type=int, default=8765)
     d.add_argument("--detach", action="store_true")
     d.add_argument("--rotate-token", action="store_true", dest="rotate_token",
