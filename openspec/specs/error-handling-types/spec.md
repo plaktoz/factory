@@ -15,8 +15,9 @@ The spec SHALL hold the reference content of `docs/design/shared/19-error-handli
 
 ## Design
 
+# 19. Error handling types
 
-Part of the [phase 1 design](../phase-1.md#shared-sections).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#shared-sections).
 
 Every error falls into one of five handling types, and each module maps its failures onto them. A run never fails silently: each error writes an event, and anything a person must act on becomes an attention item.
 

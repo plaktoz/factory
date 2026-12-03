@@ -15,8 +15,9 @@ The spec SHALL hold the reference content of `docs/design/shared/18-shared-contr
 
 ## Design
 
+# 18. Shared contracts
 
-Part of the [phase 1 design](../phase-1.md#shared-sections).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#shared-sections).
 
 These are the types, conventions and package layout every module codes against. Freeze them first; each module can then be built and tested in parallel against fakes of its upstream modules. Each module's own interface is in its **Module contract** block.
 
@@ -187,11 +188,11 @@ class UsageRecord:    run_id: str; task_id: str; stage: str; attempt: int; harne
 | `Event` | 6, 12, 15 | The `events.jsonl` catalogue in 6, including `run_snapshot` (decision E1) |
 | `CheckResult`, `Problem` | 3, 5, 9, 10, 16 | `doctor`, `validate_workflow`, `verify_lock` |
 | `UsageRecord` | 13, 14, 15, 16 | The `usage.jsonl` table in 14, with P4 |
-| `ErrorKind` | 8, 19 | The five handling types in [section 19](19-error-handling-types.md) |
+| `ErrorKind` | 8, 19 | The five handling types in [section 19](../error-handling-types/spec.md) |
 
 **Commands are argument lists.** `GateSpec.cmd`, `TaskSpec.cmd` and `Workflow.join_cmd` hold a list of strings, never a shell string. A string in a workflow or plugin file fails at load with `config.invalid`, the file, the line and the list form to write. The decision is Q3, commands are lists only.
 
-**`Config`.** `Config` is the one configuration type. It has a `.machine` part, read from the machine file, and a `.repo` part, read from `.factory/config/`. `load_config(repo)` ([module 3](../modules/03-kit-and-configuration.md)) builds it, and `.repo` is `None` when `repo` is `None`. A function that runs without a repo, such as `tick` ([module 16](../modules/16-drivers.md)), takes a `Config` loaded that way. The keys of each part are defined by the schemas in module 3, not here.
+**`Config`.** `Config` is the one configuration type. It has a `.machine` part, read from the machine file, and a `.repo` part, read from `.factory/config/`. `load_config(repo)` ([module 3](../kit-and-configuration/spec.md)) builds it, and `.repo` is `None` when `repo` is `None`. A function that runs without a repo, such as `tick` ([module 16](../drivers/spec.md)), takes a `Config` loaded that way. The keys of each part are defined by the schemas in module 3, not here.
 
 The JSON Schemas in `factory/schemas/` are the source of truth for every file; the dataclasses mirror them, and a test checks that both stay in step. `TaskState` is written as `task`, `UsageRecord` as `usage` and `Event` as `event`.
 
@@ -204,7 +205,7 @@ The JSON Schemas in `factory/schemas/` are the source of truth for every file; t
 - **Fakes for parallel work:** each module that others call ships a fake, so downstream modules can be tested before it exists. The fakes are `FakeWorkerAdapter` (9), `FakeTracker` and `FakePullRequests` (7), and `FakeClock` (18), which implements `Clock` as `SystemClock` does.
 - **Two install layers:**
   - The machine-level launcher (`factory`) handles the machine commands: `tick`, `dashboard`, `inbox`, `config init`, `doctor`, `schedule`.
-  - It hands every command about a run to that run's own engine, `python -m factory_engine` from the run's kit snapshot, and every command that creates a run to the repo's committed kit, so repos and runs on different kit versions coexist. In phase 1a the launcher selects that engine by setting `PYTHONPATH` to `kits/<kit hash>/factory/engine` (or the repo's `factory/engine` for a command that creates a run) and runs it with its own Python; the per-snapshot virtual environment of [module 3](../modules/03-kit-and-configuration.md) is phase 1b (decision 2026-11-20-which-engine-serves-each-repo).
+  - It hands every command about a run to that run's own engine, `python -m factory_engine` from the run's kit snapshot, and every command that creates a run to the repo's committed kit, so repos and runs on different kit versions coexist. In phase 1a the launcher selects that engine by setting `PYTHONPATH` to `kits/<kit hash>/factory/engine` (or the repo's `factory/engine` for a command that creates a run) and runs it with its own Python; the per-snapshot virtual environment of [module 3](../kit-and-configuration/spec.md) is phase 1b (decision 2026-11-20-which-engine-serves-each-repo).
   - The dashboard makes its writes by calling the launcher with `--json`, which puts each write through the right engine version.
 
 **CLI exit codes** (all commands)

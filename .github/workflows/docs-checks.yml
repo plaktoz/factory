@@ -1,4 +1,4 @@
-# The four docs checks (AGENTS.md, "Specs and checks"; docs/process.md, D1 of 2026-11-24).
+# The four docs checks (AGENTS.md, "Specs and checks"; openspec/specs/process/spec.md, D1 of 2026-11-24).
 # The full engine suite is not part of this job. Settings (auto-merge, the required check on main)
 # are the owner's and are not set by this file.
 name: docs-checks

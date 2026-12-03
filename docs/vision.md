@@ -1,8 +1,8 @@
 # Vision
 
-Where the project ends up, and which way to lean when no rule settles a choice. It names no phase: `docs/design/phase-1.md` and `phase-2.md` are the route, and this file is the destination. It changes only through a `proposed` ADR that the owner accepts (section 11).
+Where the project ends up, and which way to lean when no rule settles a choice. It names no phase: `openspec/specs/roadmap-phase-1/spec.md` and `phase-2.md` are the route, and this file is the destination. It changes only through a `proposed` ADR that the owner accepts (section 11).
 
-`AGENTS.md` says how to work. The specs in `docs/design/` say what to build. `docs/process.md` says how this repo is built. This file says what it is for.
+`AGENTS.md` says how to work. The specs in `openspec/specs/` say what to build. `openspec/specs/process/spec.md` says how this repo is built. This file says what it is for.
 
 ## How to use this file
 
@@ -44,7 +44,7 @@ The owner's time goes into policy and real stops, and the work still gets done. 
 | Signal | Better when |
 | --- | --- |
 | Time a run or task waits on the owner | Lower |
-| Share of decisions taken at the recommendation | Stays high (71 of 89 answers, 80%, in `docs/process.md`, 2026-11-23); a drop means the recommendations got worse |
+| Share of decisions taken at the recommendation | Stays high (71 of 89 answers, 80%, in `openspec/specs/process/spec.md`, 2026-11-23); a drop means the recommendations got worse |
 | Runs that finish without a person repairing state by hand | Higher |
 | Rework loops per run | Lower |
 | Spec and code out of step (`records`, `links`, `criteria`, `contracts`) | Zero failures |
@@ -89,7 +89,7 @@ When two principles pull apart, the higher one wins. Most choices touch only one
 - Not an agent framework or a harness. Claude Code and Codex are workers the engine starts. The engine, not a model, runs the work (P2).
 - Not a hosted service shared by many people. One operator for each install; the dashboard listens only on its own machine.
 - Not a replacement for a target repo's CI, hooks or own rules.
-- Not a spend limiter yet. Budget caps are on hold (`docs/design/modules/14-token-tracking.md`).
+- Not a spend limiter yet. Budget caps are on hold (`openspec/specs/token-tracking/spec.md`).
 
 A request that needs one of these is a scope change, so it is a stop trigger.
 
@@ -117,8 +117,8 @@ Each one has happened in this repo, and each became a rule.
 | Sign | What it cost | Rule that answers it |
 | --- | --- | --- |
 | Every branch edits one long file | 15 of 86 merges conflicted in `tasks.md` (`AGENTS.md`, dated 2026-11-20 on) | The merger writes `tasks.md` |
-| A turn ends on a status update | An estimated 10 hours of owner gaps over 66 sessions, read by keyword (`docs/process.md`) | End a turn only for the owner |
-| Decision pages of eight cards | Two batch days hold 64 of 99 answers (`docs/process.md`) | At most five cards a page |
+| A turn ends on a status update | An estimated 10 hours of owner gaps over 66 sessions, read by keyword (`openspec/specs/process/spec.md`) | End a turn only for the owner |
+| Decision pages of eight cards | Two batch days hold 64 of 99 answers (`openspec/specs/process/spec.md`) | At most five cards a page |
 | Process work while product items wait | Calibration runs 3 to 8 in `references/calibration-2026-11-21.md`; the one `ready` was scored by the file's own author, not an independent scorer (dated 2026-11-22) | Product before process |
 | A tick with no evidence | A reader cannot check it | Evidence on the same line |
 
@@ -127,16 +127,16 @@ If your change looks like one of these, stop and choose again.
 ## 9. Worked examples
 
 - **`gc` takes the run lock before removing a worktree.** Simpler code could skip the lock. P1 wins over P7: a live run must never lose its worktree (decision `gc-takes-the-run-lock-before-removing-a-worktree`).
-- **Pull requests run the four docs checks, not the full engine suite.** The full suite would have stopped PR #170, but it needs `srt`, Chrome and Claude, which a hosted runner lacks, and its speed there is unmeasured. P1 is served by fast checks plus local runs; P3 and P7 rule out a check that cannot run (`docs/process.md`, 2026-11-24).
+- **Pull requests run the four docs checks, not the full engine suite.** The full suite would have stopped PR #170, but it needs `srt`, Chrome and Claude, which a hosted runner lacks, and its speed there is unmeasured. P1 is served by fast checks plus local runs; P3 and P7 rule out a check that cannot run (`openspec/specs/process/spec.md`, 2026-11-24).
 - **The merger writes `tasks.md`.** A single writer keeps the resume page in one place (P4) and ends the merge conflicts the owner had to sort out (P3).
 
 ## 10. Open questions for the owner
 
 None open. The three questions were answered on 2026-11-29, and each answer is a `Decisions` row, which is the only place its rule is written:
 
-1. Autonomy is earned by a record, and the owner applies it. The engine may propose a wider `auto.workflows` after a run of clean runs; it never edits the policy itself (P2, P3). Row `2026-11-29-engine-proposes-owner-applies-autonomy`, in `docs/design/modules/13-delivery.md`. Not built.
-2. A non-software kind earns autonomy only when its own ADR names a deterministic gate on its output, a delivery sink and a clean-run record. The first two kinds to name are the customer slide deck and the written document. Row `2026-11-29-first-non-software-kinds-are-deck-and-document`, in `docs/design/phase-2.md`. Their ADRs are not written.
-3. A second operator sharing one install is not in scope (section 3). Row `2026-11-29-no-shared-install`, in `docs/process.md`.
+1. Autonomy is earned by a record, and the owner applies it. The engine may propose a wider `auto.workflows` after a run of clean runs; it never edits the policy itself (P2, P3). Row `2026-11-29-engine-proposes-owner-applies-autonomy`, in `openspec/specs/delivery/spec.md`. Not built.
+2. A non-software kind earns autonomy only when its own ADR names a deterministic gate on its output, a delivery sink and a clean-run record. The first two kinds to name are the customer slide deck and the written document. Row `2026-11-29-first-non-software-kinds-are-deck-and-document`, in `openspec/specs/roadmap-phase-2/spec.md`. Their ADRs are not written.
+3. A second operator sharing one install is not in scope (section 3). Row `2026-11-29-no-shared-install`, in `openspec/specs/process/spec.md`.
 
 A new open question goes here only through section 11.
 

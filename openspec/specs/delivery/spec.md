@@ -112,13 +112,13 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 13. Module: delivery
 
-Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 3. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#module-map). Build wave: 3. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared-contracts/spec.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../roadmap-phase-1/spec.md#2-glossary).
 
 A run delivers through its sink. Code runs open a pull request, and the merge policy decides deterministically whether it can be auto-merged or needs a human. Every run ends with a run summary.
 
 **Two kinds of merge**
 
-- **Task branches into the run branch, at each join:** always automatic. A conflict routes the run back ([module 8](08-gates-error-handling-and-rework.md)) and is never resolved silently.
+- **Task branches into the run branch, at each join:** always automatic. A conflict routes the run back ([module 8](../gates-and-rework/spec.md)) and is never resolved silently.
 - **The run branch into the base branch, through the pull request:** decided by `merge-policy.yaml`.
 
 ```yaml

@@ -1,11 +1,11 @@
-"""Step 3 of the migration: criteria.py reads openspec/specs and must reproduce today's baseline (251 ticked, 20 open).
+"""criteria.py reads openspec/specs and counts the criteria it reads.
 
 A converted criterion is a requirement with a `**Test:**` path, or with a reason on its `none` line.
 """
 import pathlib, re, subprocess, sys, tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-CRIT = HERE / "criteria_specs.py"
+CRIT = HERE / "criteria.py"
 
 
 def run(root):

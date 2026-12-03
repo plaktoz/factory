@@ -2,9 +2,8 @@
 
 | Folder | Holds |
 | --- | --- |
-| `design/` | Specs. `phase-1.md` is the overview and index. `modules/` has one file per module, `shared/` the cross-cutting sections, and `phase-2.md` tracks what moved out of phase 1. Each module file ends with a `Decisions` table. |
+| `../openspec/specs/` | The specs: one OpenSpec capability per folder. `roadmap-phase-1` is the overview, and each module is its own capability. `process` holds how this repo is built, with its `Decisions` table. |
 | `vision.md` | The end state and the principles, ranked, with no phase. Read it after `AGENTS.md` when no rule settles a choice. |
-| `process.md` | How this repo is built: the rules for sessions, the pilot and the checks, each with its why. |
 | `adr/` | Proposed decisions only, named `<date>-<slug>.md`. An accepted ADR is folded into a spec's `Decisions` table and its file deleted; `adr/README.md` names the commit that holds the full text. The rule is in `AGENTS.md`, and `process.md` gives the reasons. |
 | `decision-pages/` | Source (`*.json`) and generated `*.html` for decision pages the owner answers in one sitting. Empty until the next page; each answer then becomes a `Decisions` row in a spec, or a `proposed` ADR in `adr/` while it waits. |
 | `setup/` | Step-by-step setup for a piece of work the owner runs by hand, such as [the spec workflow pilot](setup/spec-workflow-pilot.md). |
@@ -20,4 +19,4 @@ Some folded ADRs cite files under `docs/reviews/`. That folder no longer exists;
 
 Change the spec in the same commit as the code that changes the behavior.
 
-Format: markdown only, with diagrams as Mermaid blocks. Do not commit `.docx` or `.pdf` copies of a spec; see the first row of the `Decisions` table in `process.md`.
+Format: markdown only, with diagrams as Mermaid blocks. Do not commit `.docx` or `.pdf` copies of a spec; see the first row of the `Decisions` table in `openspec/specs/process/spec.md`.

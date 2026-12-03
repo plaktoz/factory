@@ -211,7 +211,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 17. Module: housekeeping
 
-Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared-contracts/spec.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../roadmap-phase-1/spec.md#2-glossary).
 
 Everything the factory creates has a defined end of life. `factory gc` shows the plan and `--apply` carries it out. It is meant to delete only inside the factory home and the worktree root, and only for runs that have ended. The code checks the second rule but not the first (see the contract's Writes line). A run has ended when its `status` in `run.json` is `done`, `failed` or `aborted`. `pending`, `running`, `retrying`, `awaiting_approval` and `blocked` runs have not ended.
 
@@ -230,7 +230,7 @@ Everything the factory creates has a defined end of life. `factory gc` shows the
 **Safety rules**
 
 - **Clean worktrees** are removed as the table says.
-- **A worktree that is not clean** (uncommitted, untracked or ignored files) is removed only when the repo's `cleanup_check` ([module 3](03-kit-and-configuration.md)) exits 0, run in that worktree. With no `cleanup_check`, or when it exits non-zero, times out or is missing, the worktree stays and `gc` reports it with the check's output. The engine never uses `--force` without a passing check.
+- **A worktree that is not clean** (uncommitted, untracked or ignored files) is removed only when the repo's `cleanup_check` ([module 3](../kit-and-configuration/spec.md)) exits 0, run in that worktree. With no `cleanup_check`, or when it exits non-zero, times out or is missing, the worktree stays and `gc` reports it with the check's output. The engine never uses `--force` without a passing check.
 
 ```mermaid
 flowchart TD
@@ -254,7 +254,7 @@ A skipped worktree is not an error: its run is still archived, the run's `worktr
   - A task branch is never pushed, so it has no remote. Its delivery is the join. When the join has applied it, the join commit `task(<id>): joined from <branch>` is on a local branch, and `gc` deletes the task branch whatever commits it holds. A task branch that the join did not apply has no such commit, so the unpushed rule applies to it, and `gc` keeps it.
   - `cleanup_after_join` deletes a joined task branch right after the join, with the same exemption, and it does not run the unpushed count.
   - `cleanup_after_merge` runs after the pull request merged. A squash merge leaves the run branch's own commits on no remote, so the merge is the evidence that they were delivered, and the branch is not counted. `gc` does the same for a run whose pull request it reads as merged.
-- **The run's pull request.** When the run has a pull request (the `pr` field of `run.json`), `gc` reads its state with `PullRequests.state` ([module 7](07-git-and-github-operations.md)), through a `prs` argument that its caller passes to `plan`, as the engine passes it to module 13's `watch_pr`. The run is still archived whatever the state is. Its own worktree and its branch are then handled as follows. A task worktree does not wait for the pull request.
+- **The run's pull request.** When the run has a pull request (the `pr` field of `run.json`), `gc` reads its state with `PullRequests.state` ([module 7](../git-and-github/spec.md)), through a `prs` argument that its caller passes to `plan`, as the engine passes it to module 13's `watch_pr`. The run is still archived whatever the state is. Its own worktree and its branch are then handled as follows. A task worktree does not wait for the pull request.
   - The pull request is open: the worktree and the branch are kept, and `gc` reports a skip with the reason `pull request open`.
   - The pull request is merged: the worktree and the branch are removed, and the unpushed count is not taken, because the merge delivered the commits.
   - The pull request is closed: the worktree and the branch are removed as the unpushed rule says.
@@ -267,7 +267,7 @@ A skipped worktree is not an error: its run is still archived, the run's `worktr
 
 **What ends up in the repo**
 
-Only the deliverables, through the pull request: product code, tests, ADRs in `docs/adr/`, and research reports when the doc sink points inside the repo. Run state, logs and summaries stay in the factory home, and `history.jsonl` keeps one line per run: its id, repo key, final status and end time (`HistoryRecord`, [module 6](06-engine-core.md)). The request, pull request and tokens stay in the run's own files or its archive.
+Only the deliverables, through the pull request: product code, tests, ADRs in `docs/adr/`, and research reports when the doc sink points inside the repo. Run state, logs and summaries stay in the factory home, and `history.jsonl` keeps one line per run: its id, repo key, final status and end time (`HistoryRecord`, [module 6](../engine-core/spec.md)). The request, pull request and tokens stay in the run's own files or its archive.
 
 **Module contract: 17 Housekeeping**
 

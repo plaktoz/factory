@@ -43,10 +43,11 @@ def main():
         if line.strip().split(" ", 1)[0] == target.name:
             blocks.append(f"links: {line.strip()}")
 
-    # contracts.py prints "<module key> | depends on N.name | reason". Only module files are covered.
-    m = re.match(r"docs/design/modules/(\w+?)-", rel)
-    if m:
-        key = m.group(1).upper().lstrip("0")
+    # contracts.py prints "<module key> | depends on N.name | reason". Only the module capabilities are covered.
+    m = re.match(r"openspec/specs/([\w-]+)/spec\.md$", rel)
+    fm = re.search(r"^module:\s*(\d+)", target.read_text(encoding="utf-8"), re.M) if m else None
+    if fm:
+        key = fm.group(1).lstrip("0")
         _, out = run(str(CHECKS / "contracts.py"), ".")
         for line in out:
             if line.startswith(f"{key} | ") and "dashboard_url" not in line:  # known, documented non-gap

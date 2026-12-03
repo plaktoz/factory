@@ -157,7 +157,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 8. Module: gates, error handling and rework
 
-Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared-contracts/spec.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../roadmap-phase-1/spec.md#2-glossary).
 
 The engine sorts every failure into one class, and each class has a fixed response. A failed gate routes the run back to an earlier stage with a feedback record. When retries or loops run out, the run is blocked and shown under Needs you.
 
@@ -267,10 +267,14 @@ Plugins can add checks by placing a function in their `gates/` folder; the name 
 
 **A silent `cmd` task is reported, not killed.** Not built yet. The planned rule: the engine notes when a running `cmd` task's `worker.log` last grew. After `stall_minutes` with no growth (a task field, default 10, `0` turns the check off), it logs one `task_silent` event and shows it on the task card. It does not kill the task or change its state. Claude tasks are left out. The fields and event are not in the schemas or the event list yet.
 
-**Gate commands run sandboxed.** A `cmd` gate such as `[make, build]` runs through `CommandAdapter`, so it runs under `srt` with the worker's read and write rules ([module 9](09-worker-adapters-and-governed-helpers.md)). A gate that needs a domain or a cache folder gets them the way a task does. The exit code is the one the command returned: 0 passes, any other value is a gate failure, and a missing binary or a sandbox that cannot start is a task error, not a gate failure.
+**Gate commands run sandboxed.** A `cmd` gate such as `[make, build]` runs through `CommandAdapter`, so it runs under `srt` with the worker's read and write rules ([module 9](../worker-adapters/spec.md)). A gate that needs a domain or a cache folder gets them the way a task does. The exit code is the one the command returned: 0 passes, any other value is a gate failure, and a missing binary or a sandbox that cannot start is a task error, not a gate failure.
 
 Acceptance criteria:
 
+
+The router's owner rule is built (`rework.py` `owning_tracks_for` and `route_owning_tracks`, E14, first step). A track owns the files its scope matches, with the same glob matcher as the scope check, so routing and the scope check cannot disagree. A file two tracks own goes to the first in the order the tracks are listed (G7). A file no track owns has no owner and is returned as blocked, for the run to block on (G4). `route_owning_tracks` groups a failure's files by owning track, so each track gets only its own. **Not built:** calling it from a failed gate on an edge with `route: owning-tracks`, and the task-level reset (E15) that resets only the routed tracks.
+
+The rerun set is built (`rework.py` `tracks_to_rerun`, E14, step 3). A routed track reruns with every track that needs it, through the chain of `needs`, because each starts from its dependency's branch; the set comes back in the plan's listed order, so the join and the reruns follow the plan. A failed per-task gate on an edge with `route: owning-tracks` is routed to the task that owns it: `engine.py` `_owning_tasks` names the failing task, and `_reset_owners` clears only that task's work and its dependents' (E15), so the other tracks keep their work. `test_owning_route.py` proves it on a real failed scope-diff gate, and disabling the owner routing fails it. **Not built:** a failed stage-level gate, which has no owning task and still reruns the whole stage.
 
 
 ## Decisions

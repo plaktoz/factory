@@ -166,13 +166,13 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 7. Module: git and GitHub operations
 
-Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 1. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#module-map). Build wave: 1. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared-contracts/spec.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../roadmap-phase-1/spec.md#2-glossary).
 
 Every git and GitHub action is run by the engine with `git` and `gh` as argument lists, with no LLM involved. Workers edit files only. They never commit, push, merge or touch issues.
 
 | Operation | When | Command (simplified) |
 | --- | --- | --- |
-| Read GitHub requests | `factory sync`, or every `watch` interval | `gh issue list --label factory --state open --limit 200 --json number,title,body,labels,author,updatedAt`. `gh` returns 30 without `--limit`, so the limit is 200 (decision `issue-sync-limit-and-warning`). `list_new` returns a plain list and writes nothing. When the answer holds 200 issues, `intake.sync` writes a `sync_limit_reached` line to the intake log (`$FACTORY_HOME/intake/<repo key>/events.jsonl`, [module 4](04-intake-and-triage.md)), and the issues beyond 200 are not read this sync |
+| Read GitHub requests | `factory sync`, or every `watch` interval | `gh issue list --label factory --state open --limit 200 --json number,title,body,labels,author,updatedAt`. `gh` returns 30 without `--limit`, so the limit is 200 (decision `issue-sync-limit-and-warning`). `list_new` returns a plain list and writes nothing. When the answer holds 200 issues, `intake.sync` writes a `sync_limit_reached` line to the intake log (`$FACTORY_HOME/intake/<repo key>/events.jsonl`, [module 4](../intake-and-triage/spec.md)), and the issues beyond 200 are not read this sync |
 | Mark an issue picked up | Run created | `gh issue edit 42 --add-label factory:queued`, then `gh issue comment 42` with the run id and dashboard link |
 | Read markdown requests | `factory sync` | Read `.factory/inbox/*.md`, parse front matter |
 | Make the run id | Run created | Slug of the title plus 5 random characters, checked against existing branches and worktree paths |
@@ -188,7 +188,7 @@ Every git and GitHub action is run by the engine with `git` and `gh` as argument
 | Status back to the issue | Each status change | `gh issue edit` labels; `gh issue comment` at start, human stops and end |
 | Merge | Merge policy says auto | `gh pr merge <n> --auto --squash --delete-branch` |
 | Watch the pull request | Until merged or closed | `gh pr view <n> --json state,mergeable,reviewDecision,statusCheckRollup` |
-| Clean up | Task joined, run finished | `git worktree remove <path>`, `git branch -D <branch>` (after the join commit is recorded; a task branch is never an ancestor of the run branch, so `-d` always refuses it), `git worktree prune`. Removal of a worktree that is not clean goes through the repo's `cleanup_check` first, see [module 17](17-housekeeping.md) |
+| Clean up | Task joined, run finished | `git worktree remove <path>`, `git branch -D <branch>` (after the join commit is recorded; a task branch is never an ancestor of the run branch, so `-d` always refuses it), `git worktree prune`. Removal of a worktree that is not clean goes through the repo's `cleanup_check` first, see [module 17](../housekeeping/spec.md) |
 
 **What still uses an LLM**
 
@@ -197,7 +197,7 @@ Only skill tasks: reproduce, root cause, propose, fix, review, architecture pack
 **Rules**
 
 - The engine never force-pushes and never pushes to the base branch.
-- **Commit authority.** Workers never commit. The engine commits in two places only: checkpoint commits on a task branch, which stay local and are never pushed, and one join commit per task on the run branch, which is the only history that is pushed. A repo whose own rules say "no commit without a request" (the pilot repo; decision P1) accepts these engine commits when its owner runs `factory init` there ([module 3](03-kit-and-configuration.md)). There is no switch to turn checkpoints off: crash recovery (D12), note delivery and the reset target all need them.
+- **Commit authority.** Workers never commit. The engine commits in two places only: checkpoint commits on a task branch, which stay local and are never pushed, and one join commit per task on the run branch, which is the only history that is pushed. A repo whose own rules say "no commit without a request" (the pilot repo; decision P1) accepts these engine commits when its owner runs `factory init` there ([module 3](../kit-and-configuration/spec.md)). There is no switch to turn checkpoints off: crash recovery (D12), note delivery and the reset target all need them.
 
 ```mermaid
 flowchart LR
@@ -209,7 +209,7 @@ flowchart LR
   push --> remote
 ```
 
-- GitHub calls retry with backoff on rate limits and network errors ([module 8](08-gates-error-handling-and-rework.md)).
+- GitHub calls retry with backoff on rate limits and network errors ([module 8](../gates-and-rework/spec.md)).
 - With `tracker: file`, every GitHub row is skipped and status goes to markdown front matter and the CLI. GitLab and other hosts are out of scope for phase 1.
 
 **Avoiding merge conflicts**

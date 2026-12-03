@@ -1,6 +1,6 @@
 ---
 name: revise-spec
-description: Score a design doc in docs/design/ or a proposed ADR on judgment dimensions and write an advisory scorecard. Use before you mark a change to either done, or when asked to review or score a spec. Advice only; it is not a gate or an approval.
+description: Score a design doc in openspec/specs/ or a proposed ADR on judgment dimensions and write an advisory scorecard. Use before you mark a change to either done, or when asked to review or score a spec. Advice only; it is not a gate or an approval.
 ---
 
 # revise-spec
@@ -11,14 +11,14 @@ This is not `factory/skills/own/review-spec`. That skill is a workflow stage tha
 
 ## Scope
 
-- **Design doc:** any file under `docs/design/`. Use the four design dimensions.
+- **Design doc:** any file under `openspec/specs/`. Use the four design dimensions.
 - **Proposed ADR:** a file in `docs/adr/` whose front matter says `status: proposed`. Use the three ADR dimensions.
 - **Not scored:** an `accepted` or `superseded` ADR (it cannot be edited; the only fix is a new ADR), and `docs/research/`. Say so and stop. For calibration only, `references/` scores accepted ADRs as examples.
 
 ## Steps
 
 1. **Run the checks.** `python3 -I .claude/skills/revise-spec/scripts/precheck.py <file>` from the repo root. If it exits 1, print its output, write no scorecard, and stop. If it exits 0, copy its notes into the scorecard; they are problems elsewhere in the repo and do not block. Never score or mention a link, a signature, a tick count or a decision record yourself: the scripts settle those.
-2. **Read the file whole, then the files it depends on.** For a module file, read its "Depends on" modules' contracts and the dependency map in `docs/design/shared/20-dependencies-and-plan.md`. Use the glossary in `docs/design/phase-1.md` section 2 for terms.
+2. **Read the file whole, then the files it depends on.** For a module file, read its "Depends on" modules' contracts and the dependency map in `openspec/specs/dependencies/spec.md`. Use the glossary in `openspec/specs/roadmap-phase-1/spec.md` section 2 for terms.
 3. **Score each dimension 1 to 5, whole numbers.** Use the anchors below. Cite evidence as the rules below require.
 4. **Set the recommendation by the lowest score:** `ready` if every dimension is 4 or more; `needs-changes` if the lowest is 3; `rework` if the lowest is 2 or less. There are no weights and no overall number. If two or more dimensions tie at the lowest score, name every tied dimension in the recommendation; the recommendation itself does not change.
 5. **List blocking items:** one per dimension scored 3 or less, each naming the dimension and the line to change.
@@ -73,4 +73,4 @@ Blocking items:
 
 ## When an agent runs this
 
-Run it before you mark a change to `docs/design/**` or a proposed ADR done. If the result is `needs-changes` or `rework`, fix the blocking items and run once more. If the second result is not `ready`, stop and report the scorecard to the person. Do not loop. Calibrated examples are in `references/`.
+Run it before you mark a change to `openspec/specs/**` or a proposed ADR done. If the result is `needs-changes` or `rework`, fix the blocking items and run once more. If the second result is not `ready`, stop and report the scorecard to the person. Do not loop. Calibrated examples are in `references/`.

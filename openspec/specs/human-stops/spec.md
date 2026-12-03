@@ -112,7 +112,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 # 11. Module: human stops
 
-Part of the [phase 1 design](../phase-1.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared/18-shared-contracts.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../phase-1.md#2-glossary).
+Part of the [phase 1 design](../roadmap-phase-1/spec.md#module-map). Build wave: 2. Contracts and acceptance criteria are in this file; shared types are in [section 18](../shared-contracts/spec.md). Terms such as run, stage, task, attempt and rework are defined in the [glossary](../roadmap-phase-1/spec.md#2-glossary).
 
 Every point where a run waits for you works the same way. The engine writes a YAML decision file, raises one attention item, and notifies you through the request's source and the dashboard. A real blocked stop writes its decision file too (see the blocked-run answer below). Your answer, from any route, goes through one check, and the run resumes where it stopped.
 
@@ -231,7 +231,7 @@ factory decide new-color-q1w2e --packet 661cb74d --question D2="Can option B add
 
 Every route ends in the engine's `evaluate()`:
 
-- It loads the file with the factory's safe YAML loader ([module 3](03-kit-and-configuration.md), YAML 1.2 booleans), validates the schema and checks the packet hash.
+- It loads the file with the factory's safe YAML loader ([module 3](../kit-and-configuration/spec.md), YAML 1.2 booleans), validates the schema and checks the packet hash.
 - It checks that every decision has a valid choice.
 - It logs the outcome once per distinct file content.
 

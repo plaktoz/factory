@@ -7,7 +7,7 @@ The page exists so a decision can be made and a prompt generated. Put each open 
 
 ## Where the page lives, and why nothing may stay only on it
 
-The page (`<name>.json` and the `<name>.html` rendered from it) is created in **`.scratch/`**. That folder is gitignored, so the page is a working copy: it is never committed, and anything that exists only on it is lost when the worktree goes. The record of a decision is therefore a **`Decisions` row in the spec** it belongs to (`docs/process.md` for how this repo is built), and its follow-up work is a **task in `docs/tasks.md`**, both tracked. A card that is not answered yet is a `proposed` ADR in `docs/adr/`.
+The page (`<name>.json` and the `<name>.html` rendered from it) is created in **`.scratch/`**. That folder is gitignored, so the page is a working copy: it is never committed, and anything that exists only on it is lost when the worktree goes. The record of a decision is therefore a **`Decisions` row in the spec** it belongs to (`openspec/specs/process/spec.md` for how this repo is built), and its follow-up work is a **task in `docs/tasks.md`**, both tracked. A card that is not answered yet is a `proposed` ADR in `docs/adr/`.
 
 **Both are written at the moment a decision is made, not later.** That moment is when the user's answer arrives: the pasted prompt, or an answer given in chat. Do not defer them to the end of the session, to "once the rest are answered", or to another turn. Do them before you do anything else with that answer. Once every card is closed (step 9), remove the page.
 
@@ -38,7 +38,7 @@ The page (`<name>.json` and the `<name>.html` rendered from it) is created in **
 
 ## Fold the decision
 
-An accepted decision is a row, not a file. Add one row to the `## Decisions` table at the end of the module file it belongs to (`docs/design/shared/` or `docs/design/phase-2.md` for those; `docs/process.md` for how this repo is built): **Rule** (what now holds), **Why** (the fact it rests on), **Not chosen** (each option that was turned down, in a few words), **Id** (`<date>-<slug>`, then the decision id and option id, such as `D3 fix-the-words`). Each cell is about 35 words. Make sure the spec's body states the rule too, and delete the `proposed` ADR file. The full options text stays in git.
+An accepted decision is a row, not a file. Add one row to the `## Decisions` table at the end of the module file it belongs to (`openspec/specs/` or `openspec/specs/roadmap-phase-2/spec.md` for those; `openspec/specs/process/spec.md` for how this repo is built): **Rule** (what now holds), **Why** (the fact it rests on), **Not chosen** (each option that was turned down, in a few words), **Id** (`<date>-<slug>`, then the decision id and option id, such as `D3 fix-the-words`). Each cell is about 35 words. Make sure the spec's body states the rule too, and delete the `proposed` ADR file. The full options text stays in git.
 
 ## Proposed ADR (for a card that is not answered)
 
@@ -64,7 +64,7 @@ The follow-up task goes in **`docs/tasks.md`**, which is where this project keep
 {
   "title": "Page title",
   "intro": "One sentence on what is already fixed and what is asked.",
-  "target": "docs/design/modules/09-worker-adapters-and-governed-helpers.md",
+  "target": "openspec/specs/worker-adapters/spec.md",
   "storage_key": "unique-per-page",
   "decisions": [{
     "id": "D1", "title": "Short noun phrase", "ref": "Where it lands (module, section)",

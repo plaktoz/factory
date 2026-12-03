@@ -18,7 +18,7 @@ MECHANISM = ("script", "function", "module", "adapter", "schema", "json", "yaml"
              "dataclass", "runner", "hook", "regex", "parser", "argparse", "refactor")
 # The stop triggers in AGENTS.md (Working rules). A card that meets none of them is decided by the session, not asked.
 TRIGGERS = ("reopens-decision", "changes-scope", "costly-to-reverse", "no-clear-winner")
-# Guidance: a page holds at most this many cards (docs/process.md, 2026-11-23-cap-a-decision-page-at-five-cards).
+# Guidance: a page holds at most this many cards (openspec/specs/process/spec.md, 2026-11-23-cap-a-decision-page-at-five-cards).
 MAX_CARDS = 5
 INTERNAL_ID = re.compile(r"\b(?:[A-Z]{1,2}\d{1,2}[A-Z]?|module \d+[A-Z]?)\b")
 
