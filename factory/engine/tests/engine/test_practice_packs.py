@@ -34,6 +34,9 @@ stages:
     tasks: [{id: polish, skill: fix, scope: ["**"], helpers: {mode: off}, out: polish.json}]
 """
 
+REVIEW_WORKFLOW = WORKFLOW.replace("  - id: polish\n    needs: [verify]\n    tasks: [{id: polish, skill: fix,",
+                                   "  - id: review\n    needs: [verify]\n    tasks: [{id: polish, skill: review-standards,")
+
 JAVA_AND_TS = {"pom.xml": "<project/>", "src/main/A.java": "class A {}\n",
                "package.json": "{}", "web/app.ts": "export const a = 1;\n"}
 
@@ -71,7 +74,7 @@ def _pack_of(worker, task_id):
     return contexts[0].practices
 
 
-def _run(new_run, engine, files):
+def _run(new_run, engine, files, workflow=WORKFLOW):
     """Runs implement (writing `files` into its worktree), the verify test tasks, then polish. Polish is the skill
     task under test: it starts after the run's changes are on the run branch."""
     run_dir = new_run()
@@ -95,7 +98,7 @@ def _run(new_run, engine, files):
     worker.start = start
     wf_dir = eng.repo / ".factory" / "config" / "workflows"
     wf_dir.mkdir(parents=True)
-    (wf_dir / "chore.yaml").write_text(WORKFLOW)
+    (wf_dir / "chore.yaml").write_text(workflow)
     eng.run(["bump-q1w2e"])
     return worker
 
@@ -127,3 +130,19 @@ def test_a_test_task_is_a_command_and_gets_no_pack(new_run, engine):
     worker = _run(new_run, engine, {"pyproject.toml": "[project]\nname = 'p'\n", "services/api.py": "x = 2\n"})
     assert [c.task_id for c in worker.started if c.task_id.startswith("test-")] == ["test-python"]
     assert _pack_of(worker, "test-python") == []
+
+
+def test_a_review_task_gets_review_md_by_its_skill_name_not_its_stage_id(new_run, engine, fake_kit):
+    """The stage id is `review`; the choice follows the task's skill (`review-standards`), as `_REVIEW_SKILLS` lists
+    skill names."""
+    (fake_kit / "skills" / "own" / "practices" / "java" / "review.md").write_text("review checklist\n")
+    files = {"pom.xml": "<project/>", "src/main/A.java": "class A {}\n"}
+    review = _pack_of(_run(new_run, engine, files, REVIEW_WORKFLOW), "polish")
+    assert [p.args["stage_file"] for p in review] == ["review.md"]
+
+
+def test_a_fix_task_in_a_repo_with_a_review_file_gets_the_core_rules(new_run, engine, fake_kit):
+    (fake_kit / "skills" / "own" / "practices" / "java" / "review.md").write_text("review checklist\n")
+    files = {"pom.xml": "<project/>", "src/main/A.java": "class A {}\n"}
+    fix = _pack_of(_run(new_run, engine, files), "polish")
+    assert [p.args["stage_file"] for p in fix] == ["SKILL.md"]
