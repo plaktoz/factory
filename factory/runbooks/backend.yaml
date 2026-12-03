@@ -1,0 +1,3 @@
+description: "Server work: endpoints, business rules and data access, with their tests."
+skill: implement
+timeout_minutes: 30
