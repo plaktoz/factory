@@ -1,0 +1,228 @@
+{
+  "task": "feature-needs-security-review",
+  "branch": "plaktoz/feature-needs-security-review",
+  "base": "origin/main",
+  "sessions": [
+    "2944cb5a-2ad9-4d20-b36b-a75ed21fc016"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 124,
+    "spec": 11,
+    "process": 2
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "2944cb5a-2ad9-4d20-b36b-a75ed21fc016"
+  ],
+  "time": {
+    "wall_s": 98995.5,
+    "buckets": {
+      "agent_think": 37580.1,
+      "think_reply": 13984.9,
+      "github": 92.1,
+      "commit_hooks": 12.3,
+      "investigate": 1395.1,
+      "run_tests": 1026.6,
+      "deliver_chain": 85.6,
+      "mixed_shell": 87.0,
+      "wait_machine": 7628.9,
+      "wait_reply": 593.0,
+      "build_product": 51.0,
+      "ask_owner": 4.6,
+      "wait_question": 36402.5,
+      "records_checks": 25.5,
+      "delegate": 11.9,
+      "push_hooks": 12.4,
+      "write_spec": 1.9
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 422,
+      "output": 137460,
+      "cache_creation": 2376130,
+      "cache_read": 30818103
+    },
+    "subagent": {
+      "input": 42,
+      "output": 81926,
+      "cache_creation": 177618,
+      "cache_read": 1292864
+    },
+    "by_activity": {
+      "github": {
+        "new": 289234,
+        "reread": 2338839
+      },
+      "commit_hooks": {
+        "new": 7502,
+        "reread": 379369
+      },
+      "investigate": {
+        "new": 1616199,
+        "reread": 16712514
+      },
+      "run_tests": {
+        "new": 28691,
+        "reread": 2397101
+      },
+      "deliver_chain": {
+        "new": 347643,
+        "reread": 1394014
+      },
+      "mixed_shell": {
+        "new": 197772,
+        "reread": 1025883
+      },
+      "wait_machine": {
+        "new": 10188,
+        "reread": 1265301
+      },
+      "think_reply": {
+        "new": 41357,
+        "reread": 3053124
+      },
+      "build_product": {
+        "new": 208450,
+        "reread": 1550286
+      },
+      "ask_owner": {
+        "new": 14651,
+        "reread": 356087
+      },
+      "records_checks": {
+        "new": 7928,
+        "reread": 890278
+      },
+      "delegate": {
+        "new": 1564,
+        "reread": 217785
+      },
+      "push_hooks": {
+        "new": 2419,
+        "reread": 530386
+      }
+    }
+  },
+  "prompts": {
+    "harness": 7,
+    "handoff": 1,
+    "deliver": 4,
+    "instruction": 2,
+    "approve": 2
+  },
+  "owner_decisions": [
+    {
+      "source": "question",
+      "header": "Seed method",
+      "question": "How should I seed the bug-fix fixture into plaktoz/test-adapters for Part C? It adds Makefile, services/, web/, e2e/ and two repro scripts, plus a seeded off-by-one bug. The run reads its base from main.",
+      "day": "2026-11-29",
+      "theme": "other",
+      "outcome": "overridden",
+      "answer": "Seed a separate base branch",
+      "category": "code",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "question",
+      "header": "PYTHON, fix.patch",
+      "question": "For Part C's PYTHON setting: may I use the engine's own .venv interpreter (it has pytest on Python 3.15), and remove fix.patch from the seeded repo so the model cannot read the answer?",
+      "day": "2026-11-29",
+      "theme": "other",
+      "outcome": "followed",
+      "answer": "Yes, both (Recommended)",
+      "category": "code",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "question",
+      "header": "Approve propose",
+      "question": "Run order-report-total-is-too-low-for-rows-o-9c2j3 (Part C rerun, on bugfix-seed) is waiting at the `propose` stage. Its plan changes one line, services/api/report.py line 9, from `rows[:-1]` to `rows`. May I answer the approval (packet cc372789) for you and carry the run through fix, verify and review?",
+      "day": "2026-11-30",
+      "theme": "other",
+      "outcome": "followed",
+      "answer": "Approve (Recommended)",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "2026-12-03-feature-needs-security-review",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "7296f58dd"
+    }
+  ],
+  "friction": {
+    "tool_errors": 4,
+    "interrupts": 0,
+    "secret_scans": 13,
+    "slow": [
+      [
+        258,
+        "R=fix-the-implmnted-typo-in-the-readme-sta-umyzn; for i in $"
+      ],
+      [
+        268,
+        "D=~/.factory/runs/github.com/plaktoz/test-adapters/fix-the-t"
+      ],
+      [
+        276,
+        "D=~/.factory/runs/github.com/plaktoz/test-adapters/order-rep"
+      ],
+      [
+        151,
+        "cd /Users/tianhonglee/Developer/factory-schema-gate/factory/"
+      ],
+      [
+        151,
+        "cd /Users/tianhonglee/Developer/factory-schema-gate/factory/"
+      ],
+      [
+        151,
+        "cd /Users/tianhonglee/Developer/factory-schema-gate/factory/"
+      ],
+      [
+        290,
+        "rm -f /tmp/old-engine-run.txt; cd /Users/tianhonglee/Develop"
+      ],
+      [
+        538,
+        "until grep -q \"^exit=\" /tmp/schema-gate-suite.txt 2>/dev/nul"
+      ],
+      [
+        133,
+        "until grep -q \"^exit=\" /tmp/schema-gate-rest.txt 2>/dev/null"
+      ],
+      [
+        415,
+        "until grep -q \"^exit=\" /tmp/sg-final.txt 2>/dev/null; do sle"
+      ],
+      [
+        145,
+        "D=~/.factory/runs/github.com/plaktoz/test-adapters/order-rep"
+      ],
+      [
+        36365,
+        "AskUserQuestion"
+      ],
+      [
+        195,
+        "D=~/.factory/runs/github.com/plaktoz/test-adapters/order-rep"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 47.7,
+    "PostToolUse": 38.1,
+    "PostToolBatch": 38.8,
+    "PostToolUseFailure": 0.6,
+    "Stop": 3.5
+  }
+}
