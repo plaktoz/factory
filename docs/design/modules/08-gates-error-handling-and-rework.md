@@ -133,6 +133,8 @@ Acceptance criteria:
 
 The router's owner rule is built (`rework.py` `owning_tracks_for` and `route_owning_tracks`, E14, first step). A track owns the files its scope matches, with the same glob matcher as the scope check, so routing and the scope check cannot disagree. A file two tracks own goes to the first in the order the tracks are listed (G7). A file no track owns has no owner and is returned as blocked, for the run to block on (G4). `route_owning_tracks` groups a failure's files by owning track, so each track gets only its own. **Not built:** calling it from a failed gate on an edge with `route: owning-tracks`, and the task-level reset (E15) that resets only the routed tracks.
 
+The rerun set is built (`rework.py` `tracks_to_rerun`, E14, step 3). A routed track reruns with every track that needs it, through the chain of `needs`, because each starts from its dependency's branch; the set comes back in the plan's listed order, so the join and the reruns follow the plan. **Not built:** the task-level reset (E15) that clears only this set, and calling the router from a failed gate on an edge with `route: owning-tracks`.
+
 ## Decisions
 
 A row changes only through a new `proposed` ADR in `docs/adr/`. To read a folded ADR in full, see `docs/adr/README.md`; the Id cell is the file name without `.md`.
