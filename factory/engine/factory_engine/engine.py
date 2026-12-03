@@ -518,7 +518,7 @@ class Engine:
         picked = outcome.choices.get("D1") if outcome.status == "approved" else None
         if picked is None:
             return
-        rtype = next((t for t, wid in triage.TYPE_WORKFLOW.items() if wid == picked), None)
+        rtype = triage.type_for_workflow(picked)
         if rtype is None:
             return
         doc = json.loads(artifact.read_text()) if artifact.is_file() else {"schema_version": 1}

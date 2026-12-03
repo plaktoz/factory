@@ -387,10 +387,10 @@ def test_markdown_request_file_gets_factory_run_front_matter(repo, cfg, tracker,
 
 # --- triage rules ---
 
-def make_request(*, type=None, type_source=None, labels=(), title="Plain title", body="Plain body."):
+def make_request(*, type=None, type_source=None, labels=(), title="Plain title", body="Plain body.", runbooks=()):
     src = Source(type="github", ref="acme/report#7", title=title, body=body, labels=list(labels), author=None, files=[])
     return Request(request_id="gh-7", source=src, body_sha="abc", repo="report", title=title, type=type,
-                   type_source=type_source, priority=None, acceptance=[])
+                   type_source=type_source, priority=None, acceptance=[], runbooks=list(runbooks))
 
 
 def test_explicit_type_wins_over_every_other_rule(cfg):
@@ -403,7 +403,7 @@ def test_a_type_label_wins_over_front_matter_and_keywords(cfg):
     req = make_request(type="chore", type_source="front_matter", labels=("feature",), title="Fix crash")
     r = triage_rules(req, cfg)
     assert (r.type, r.type_source) == ("feature", "label")
-    assert r.workflow == "feature"
+    assert r.workflow == "feature-oneshot"   # no runbook is named, so the request is one-shot
 
 
 def test_front_matter_type_wins_over_keywords(cfg):
@@ -470,10 +470,10 @@ def test_triage_candidates_offer_only_workflows_that_load(repo, cfg):
     offered = [wid for wid, _, _ in triage_candidates(make_request(title="Something vague"), loads)]
     assert offered == sorted(offered)  # equal keyword hits (none) fall back to workflow id order
     assert offered and all(loads(wid) for wid in offered)
-    # the shipped kit has bug-fix, chore and feature (ADR 2026-11-24-the-feature-workflow-stage-list); new-app and
-    # research are phase 1b and do not load yet
-    assert set(offered) == {"bug-fix", "chore", "feature"}
-    assert set(TYPE_WORKFLOW.values()) - set(offered) == {"new-app", "research"}
+    # the shipped kit has bug-fix, chore and the one-shot feature workflow (a request names no runbook, so feature
+    # offers feature-oneshot); new-app and research are phase 1b and do not load yet
+    assert set(offered) == {"bug-fix", "chore", "feature-oneshot"}
+    assert set(TYPE_WORKFLOW.values()) - set(offered) == {"new-app", "research", "feature"}
 
 
 def test_a_workflow_that_does_not_load_is_never_offered_even_when_its_keywords_match(repo, cfg):
@@ -485,17 +485,68 @@ def test_a_workflow_that_does_not_load_is_never_offered_even_when_its_keywords_m
 
 def test_the_shipped_feature_workflow_is_offered_first_for_a_feature_request(repo, cfg):
     from factory_engine.triage import triage_candidates
-    req = make_request(title="Add support for dark mode and implement the toggle")  # feature keywords only
+    req = make_request(title="Add support for dark mode and implement the toggle")  # feature keywords only, no runbook
     ids = [wid for wid, _, _ in triage_candidates(req, _kit_loads(repo, cfg))]
-    assert ids[0] == "feature"
+    assert ids[0] == "feature-oneshot"  # no runbook named, so the feature request is one-shot
+    planned = [wid for wid, _, _ in triage_candidates(make_request(title=req.title, runbooks=["backend"]),
+                                                      _kit_loads(repo, cfg))]
+    assert planned[0] == "feature"
 
 
 def test_a_request_with_the_word_add_routes_to_the_shipped_feature_workflow(repo, cfg):
     """The route that failed before item 58: keyword triage picked `feature`, and loading it raised config.invalid."""
     from factory_engine.workflow import load_workflow
-    r = triage_rules(make_request(title="Add a CSV export"), cfg)
+    r = triage_rules(make_request(title="Add a CSV export", runbooks=["backend"]), cfg)
     assert r.workflow == "feature"
     assert load_workflow(repo, cfg, r.workflow).name == "feature"
+
+
+@pytest.mark.parametrize("how", [
+    dict(type="feature", type_source="explicit"),
+    dict(type="feature", type_source="front_matter"),
+    dict(labels=("feature",)),
+    dict(title="Add a CSV export"),
+])
+def test_a_feature_request_that_names_no_runbook_resolves_to_the_one_shot_workflow(cfg, how):
+    """Q19, Q28, section 10A item 11: the same type `feature`, and the workflow is chosen by the `runbooks` list."""
+    r = triage_rules(make_request(**how), cfg)
+    assert (r.type, r.workflow) == ("feature", "feature-oneshot")
+
+
+@pytest.mark.parametrize("how", [
+    dict(type="feature", type_source="explicit"),
+    dict(labels=("feature",)),
+    dict(title="Add a CSV export"),
+])
+def test_a_feature_request_that_names_runbooks_resolves_to_the_planned_workflow(cfg, how):
+    r = triage_rules(make_request(runbooks=["contract", "backend"], **how), cfg)
+    assert (r.type, r.workflow) == ("feature", "feature")
+
+
+def test_the_other_types_are_unchanged_by_the_one_shot_rule(cfg):
+    assert triage_rules(make_request(type="chore", type_source="explicit"), cfg).workflow == "chore"
+    assert triage_rules(make_request(title="Login fails on expired token"), cfg).workflow == "bug-fix"
+
+
+def test_the_one_shot_workflow_loads_and_the_type_resolved_gate_accepts_it(repo, cfg, tmp_path):
+    """triage.json keeps type `feature` and names the other workflow; the schema and the gate accept the pair."""
+    from factory_engine.types import GateContext, GateSpec
+    from factory_engine.workflow import load_workflow
+    r = triage_rules(make_request(title="Add a CSV export"), cfg)
+    assert load_workflow(repo, cfg, r.workflow).type == "feature"
+    artifact = tmp_path / "triage.json"
+    artifact.write_text(json.dumps({"schema_version": 1, "type": r.type, "workflow": r.workflow,
+                                    "confidence": r.confidence, "type_source": r.type_source}))
+    ctx = GateContext(run=None, stage="triage", task_id=None, worktree=tmp_path, task_dir=tmp_path, artifact=artifact,
+                      task_base=None, scope=[], deny=[], cfg=cfg)
+    assert check_type_resolved(GateSpec("check", None, "type-resolved", None, {}), ctx).passed
+
+
+def test_workflow_for_names_the_one_shot_workflow_only_for_a_feature_with_no_runbook():
+    from factory_engine.triage import workflow_for
+    assert workflow_for("feature", make_request()) == "feature-oneshot"
+    assert workflow_for("feature", make_request(runbooks=["backend"])) == "feature"
+    assert workflow_for("chore", make_request()) == "chore"
 
 
 def test_the_better_keyword_match_is_offered_first(cfg):

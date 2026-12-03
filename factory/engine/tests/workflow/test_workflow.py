@@ -18,7 +18,7 @@ from factory_engine.workflow import expand_helpers, expand_tasks_from, load_work
 KIT = Path(__file__).resolve().parents[3]  # factory/
 CFG = Config(machine={}, repo={})
 
-BUILT_IN_1A = ["_triage", "bug-fix", "chore", "feature"]
+BUILT_IN_1A = ["_triage", "bug-fix", "chore", "feature", "feature-oneshot"]
 
 
 @pytest.fixture(autouse=True)
@@ -674,6 +674,44 @@ def test_archive_runs_last_in_the_branch_as_a_command_task(repo):
     arch = next(s for s in wf.stages if s.id == "archive")
     assert [t.cmd for t in arch.tasks] == [["factory", "change", "archive"]]
     assert arch.needs == ["security"]
+
+
+# ---- the one-shot feature workflow (feature-openspec.md Q19, Q28, section 10A item 11) ------------------------------
+
+def test_feature_oneshot_runs_spec_implement_verify_review_security_archive_in_order(repo):
+    wf = load_workflow(repo, CFG, "feature-oneshot")
+    assert wf.name == "feature-oneshot" and wf.type == "feature" and wf.sink == "pull_request"
+    assert [s.id for s in wf.stages] == ["spec", "implement", "verify", "review", "security", "archive"]
+
+
+def test_feature_oneshot_has_no_plan_stage_and_no_approval_stop(repo):
+    wf = load_workflow(repo, CFG, "feature-oneshot")
+    assert "plan" not in [s.id for s in wf.stages]
+    assert all(s.approval == "none" for s in wf.stages)
+    assert not any(s.tasks_from == "tracks" for s in wf.stages)
+
+
+def test_feature_oneshot_implement_is_one_task_that_needs_spec(repo):
+    wf = load_workflow(repo, CFG, "feature-oneshot")
+    impl = next(s for s in wf.stages if s.id == "implement")
+    assert impl.needs == ["spec"] and [t.id for t in impl.tasks] == ["change"]
+    assert validate_workflow(wf, CFG) == []
+
+
+def test_feature_oneshot_keeps_security_required_and_archive_last(repo):
+    wf = load_workflow(repo, CFG, "feature-oneshot")
+    sec = next(s for s in wf.stages if s.id == "security")
+    assert not any(g.skippable for g in sec.gate) and sec.needs == ["review"]
+    assert [t.cmd for t in wf.stages[-1].tasks] == [["factory", "change", "archive"]]
+    assert wf.stages[0].tasks[0].cmd == ["factory", "change", "validate"]
+
+
+def test_feature_oneshot_is_feature_without_its_plan_stage(repo):
+    """The two files differ only where the one-shot path says they do: no `plan`, and `implement` waits on `spec`."""
+    full, one = load_workflow(repo, CFG, "feature"), load_workflow(repo, CFG, "feature-oneshot")
+    assert full.policy == one.policy and full.defaults == one.defaults and full.sink == one.sink
+    assert [s.id for s in one.stages] == [s.id for s in full.stages if s.id != "plan"]
+    assert [s for s in one.stages if s.id != "implement"] == [s for s in full.stages if s.id not in ("plan", "implement")]
 
 
 # ---- E16: a failure edge may name a route (feature-openspec.md section 4B.4, G3, owner 2026-12-02) ---------------

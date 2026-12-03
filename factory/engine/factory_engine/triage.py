@@ -23,6 +23,24 @@ TYPE_WORKFLOW: dict[str, str] = {
     "research": "research",
 }
 
+# The one-shot feature workflow (feature-openspec.md Q19, Q28, section 10A item 11). A feature request that names no
+# runbook uses it instead of `feature`: the type stays `feature`, and only the workflow differs.
+ONE_SHOT_WORKFLOW = "feature-oneshot"
+
+
+def workflow_for(rtype: str, request: Request) -> str:
+    """The workflow a request of this type runs. A feature request with an empty `runbooks` list is one-shot."""
+    if rtype == "feature" and not request.runbooks:
+        return ONE_SHOT_WORKFLOW
+    return TYPE_WORKFLOW[rtype]
+
+
+def type_for_workflow(workflow: str) -> str | None:
+    """The request type a workflow id belongs to, or None. Both feature workflows belong to `feature`."""
+    if workflow == ONE_SHOT_WORKFLOW:
+        return "feature"
+    return next((t for t, wid in TYPE_WORKFLOW.items() if wid == workflow), None)
+
 KEYWORDS: dict[str, tuple[str, ...]] = {
     "bug": ("bug", "fix", "fails", "failing", "crash", "broken", "regression", "error", "exception"),
     "chore": ("chore", "bump", "upgrade", "cleanup", "dependency", "rename"),
@@ -45,19 +63,19 @@ class TriageResult:
     type_source: str  # explicit | label | front_matter | keyword | llm
 
 
-def _result(type_: str, confidence: float, source: str) -> TriageResult:
-    return TriageResult(type_, TYPE_WORKFLOW[type_], confidence, source)
+def _result(type_: str, confidence: float, source: str, request: Request) -> TriageResult:
+    return TriageResult(type_, workflow_for(type_, request), confidence, source)
 
 
 def triage_rules(request: Request, cfg: Config) -> TriageResult:
     """Order: explicit type, then a type label, then front matter, then keywords. The first rule that decides wins."""
     if request.type and request.type_source == "explicit":
-        return _result(request.type, RULE_CONFIDENCE, "explicit")
+        return _result(request.type, RULE_CONFIDENCE, "explicit", request)
     labelled = sorted({lab.strip().lower() for lab in request.source.labels} & set(TYPE_WORKFLOW))
     if len(labelled) == 1:
-        return _result(labelled[0], RULE_CONFIDENCE, "label")
+        return _result(labelled[0], RULE_CONFIDENCE, "label", request)
     if request.type and request.type_source == "front_matter":
-        return _result(request.type, RULE_CONFIDENCE, "front_matter")
+        return _result(request.type, RULE_CONFIDENCE, "front_matter", request)
     return _keywords(request)
 
 
@@ -66,7 +84,7 @@ def _keywords(request: Request) -> TriageResult:
     matched = [t for t, words in KEYWORDS.items()
                if any(re.search(rf"\b{re.escape(w)}\b", text) for w in words)]
     if len(matched) == 1:
-        return _result(matched[0], KEYWORD_CONFIDENCE, "keyword")
+        return _result(matched[0], KEYWORD_CONFIDENCE, "keyword", request)
     # Nothing matched, or several types matched: no decision. The classify task decides.
     return TriageResult(None, None, 0.0, "keyword")
 
@@ -82,7 +100,8 @@ def triage_candidates(request: Request, loads: Callable[[str], bool]) -> list[tu
     """
     text = f"{request.title}\n{request.source.body}".lower()
     ranked = []
-    for rtype, wid in TYPE_WORKFLOW.items():
+    for rtype in TYPE_WORKFLOW:
+        wid = workflow_for(rtype, request)
         if not loads(wid):
             continue
         hits = [w for w in KEYWORDS.get(rtype, ()) if re.search(rf"\b{re.escape(w)}\b", text)]
