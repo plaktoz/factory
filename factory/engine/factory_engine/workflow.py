@@ -340,7 +340,8 @@ def _parse(doc: dict, name: str) -> Workflow:
     sink = doc.get("sink", "pull_request" if policy["write"] else "comment")
     return Workflow(
         name=doc.get("name", name), type=doc.get("type", name), sink=sink,
-        policy=Policy(write=policy["write"], deny_paths=list(policy.get("deny_paths", []))),
+        policy=Policy(write=policy["write"], deny_paths=list(policy.get("deny_paths", [])),
+                      checks=list(policy.get("checks", []))),
         defaults=defaults,
         stages=[_parse_stage(s, defaults) for s in doc["stages"]],
         regenerate_at_join=list(doc.get("regenerate_at_join", [])),

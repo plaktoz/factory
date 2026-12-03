@@ -1011,7 +1011,8 @@ class Engine:
         # checkpoint the task would make anyway, so the recovery path and the checkpoint count are unchanged.
         self._checkpoint(ts, spec)
         run = state.read_run(run_dir)
-        policy_deny = self._load(run.workflow).policy.deny_paths   # the stage gate judges by the same list
+        # E5: the repo's check script and test config are denied with the policy's paths; the stage gate judges by the same list.
+        policy_deny = [*self._load(run.workflow).policy.deny_paths, *self._load(run.workflow).policy.checks]
         ctx = GateContext(run=run, stage=ts.stage, task_id=spec.id, worktree=ts.worktree,
                           task_dir=run_dir / "tasks" / spec.id / "work", artifact=outcome.artifact, task_base=ts.task_base,
                           scope=list(spec.scope), deny=[*spec.deny, *policy_deny, *notes.delivered_deny(run_dir, spec.id)],
@@ -1239,7 +1240,7 @@ class Engine:
                 continue  # a skipped task wrote no artifact on purpose, so no gate applies to it
             ts = state.read_task(run_dir, spec.id)
             artifact = run_dir / "tasks" / spec.id / "work" / (spec.out or "artifact.json")
-            denied = [*spec.deny, *wf.policy.deny_paths, *notes.delivered_deny(run_dir, spec.id)]
+            denied = [*spec.deny, *wf.policy.deny_paths, *wf.policy.checks, *notes.delivered_deny(run_dir, spec.id)]
             if report is not None:
                 artifact = report  # the test-report gate reads the stage's report, not one task's JUnit file
             ctx = GateContext(run=run, stage=stage.id, task_id=spec.id, worktree=ts.worktree or run.worktree,

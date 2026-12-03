@@ -293,6 +293,8 @@ class UsageRecord:
 class Policy:
     write: bool
     deny_paths: list[str]
+    # E5: the repo's check script and test config. The gate reads each from the base branch.
+    checks: list[str] = field(default_factory=list)
 
 
 @dataclass
