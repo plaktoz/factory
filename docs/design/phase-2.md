@@ -92,7 +92,7 @@ Decided in D6. Phase 1 marks each Windows-only rule "(phase 2)" in place: Task S
 
 ## P2-3 Answering a human stop by GitHub comment
 
-Decided before the review ([phase 1 decisions](shared/21-decisions-and-sources.md), question 5). Phase 1 links GitHub comments to the local dashboard and the CLI command; answering by comment closes the gap for phone access.
+Decided before the review (the phase 1 decisions in the modules' `Decisions` tables, question 5). Phase 1 links GitHub comments to the local dashboard and the CLI command; answering by comment closes the gap for phone access.
 
 ## P2-4 Pilot repo: plaktoz/test-adapters
 

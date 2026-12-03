@@ -230,6 +230,8 @@ Acceptance criteria:
 - [x] The issue's label follows the run, a stop is told once, and a CLI request is never sent to the tracker. (test: factory/engine/tests/engine/test_tells_the_source.py, five tests)
 - [x] A parked run is reminded once a day by the tick, in the words of a reminder, and the tick starts no engine for it. (test: factory/engine/tests/decisions/test_notify.py::test_a_reminder_is_worded_as_one_and_reaches_the_source_and_the_webhook, ::test_remind_notifies_only_a_parked_run_whose_reminder_is_due; factory/launcher/tests/test_tick.py::test_a_tick_sends_one_reminder_a_day_while_a_run_waits_and_starts_no_engine, ::test_a_run_that_is_not_waiting_gets_no_reminder, ::test_reminders_off_and_a_failed_tracker_are_both_quiet_for_the_tick)
 
+In phase 1 a stop that is reached by phone is answered at the machine that runs the factory. The webhook message names the stop, but its links open only on that machine. Answering by GitHub comment is phase 2 (`phase-2.md`). This note was carried from the removed `shared/21-decisions-and-sources.md`, where it was an interaction between two of its decisions.
+
 ## Decisions
 
 A row changes only through a new `proposed` ADR in `docs/adr/`. To read a folded ADR in full, see `docs/adr/README.md`; the Id cell is the file name without `.md`.
