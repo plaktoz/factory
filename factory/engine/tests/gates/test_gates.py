@@ -286,6 +286,22 @@ def test_no_blocking_findings_fails_on_medium_or_high_and_passes_on_low(tmp_path
             assert r.code == "gate.blocking_findings" and "services/auth.py:1" in r.output_tail
 
 
+def test_no_blocking_findings_puts_each_blocking_finding_in_details_with_its_message(tmp_path):
+    """E17 (G5): the router reads file, line, rule, severity and message from details, not from the output tail."""
+    worktree, _ = make_repo(tmp_path)
+    doc = {"schema_version": 1, "findings": [
+        {"file": "services/auth.py", "line": 3, "severity": "high", "rule": "r1", "message": "token never expires"},
+        {"file": "services/auth.py", "line": 9, "severity": "low", "rule": "r2", "message": "naming"},
+        {"file": "web/app.js", "line": 1, "severity": "medium", "rule": "r3"}]}
+    ctx = _stage_ctx(tmp_path / "e17", worktree, "standards.json", doc)
+    r = resolve("no-blocking-findings")(check("no-blocking-findings"), ctx)
+    assert r.passed is False
+    assert r.details["blocking"] == 2
+    assert r.details["findings"] == [
+        {"file": "services/auth.py", "line": 3, "rule": "r1", "severity": "high", "message": "token never expires"},
+        {"file": "web/app.js", "line": 1, "rule": "r3", "severity": "medium", "message": ""}]
+
+
 def test_evidence_cites_code_needs_claims_that_point_at_real_lines(tmp_path):
     worktree, _ = make_repo(tmp_path)                                  # services/auth.py has one line
     report = lambda *claims: {"schema_version": 1, "stage": "root-cause", "summary": "s",
