@@ -29,7 +29,7 @@ from . import schedule as schedule_mod
 from . import tick as tick_mod
 from .server.settings import DEFAULT_PORT
 
-MACHINE = {"tick", "watch", "schedule", "dashboard", "inbox", "doctor", "config", "triage"}
+MACHINE = {"tick", "watch", "schedule", "dashboard", "inbox", "doctor", "config", "triage", "change"}
 RUN_COMMANDS = {"resume", "recover", "status", "where", "events", "logs", "open", "decide", "check", "reopen",
                 "note", "retry", "goto", "skip", "abort", "usage", "run", "add", "sync", "gc", "init", "upgrade",
                 "intake", "sink", "plugins"}
@@ -446,10 +446,32 @@ def _parser() -> argparse.ArgumentParser:
 
     tr = sub.add_parser("triage", help="the rules task of the triage stage: write triage.json from the task's request")
     tr.add_argument("--json", action="store_true")
+    ch = sub.add_parser("change", help="the spec and archive stages' commands for an OpenSpec change")
+    ch.add_argument("change_command", choices=["validate", "archive"])
+    ch.add_argument("--json", action="store_true")
     c = sub.add_parser("config", help="machine config")
     c.add_argument("action", choices=["init"])
     c.add_argument("--json", action="store_true")
     return p
+
+
+def _change(args, home: Path) -> int:
+    """`factory change validate|archive`: the `spec` and `archive` stage commands. Like triage they run in a task folder,
+    so they take no repo and go to the engine's change code directly (feature-openspec.md section 4B.1)."""
+    from factory_engine import change_cli
+    run, ok, log = ((change_cli.run_validate, "the change is valid", change_cli.LOG_FILE) if args.change_command == "validate"
+                    else (change_cli.run_archive, "the change is archived", change_cli.ARCHIVE_LOG_FILE))
+    try:
+        code = run()
+    except FactoryError as e:
+        _emit(False, e.code, e.message, e.hint, {}, args.json)
+        return e.exit_code
+    if code != 0:
+        _emit(False, "config.invalid", f"openspec {args.change_command} failed with exit {code}; its output is in {log}",
+              "fix the change in openspec/changes/ with a new spec pull request", {}, args.json)
+        return 1
+    _emit(True, "ok", ok, "", {"change": "valid" if args.change_command == "validate" else "archived"}, args.json)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -490,6 +512,8 @@ def main(argv: list[str] | None = None) -> int:
             return _config_init(args, home)
         if args.command == "triage":
             return _triage(args, home)
+        if args.command == "change":
+            return _change(args, home)
     except FactoryError as e:
         _emit(False, e.code, e.message, e.hint, {}, getattr(args, "json", False))
         return e.exit_code
