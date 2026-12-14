@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,12 +24,23 @@ class LauncherResult:
 Launcher = Callable[[list[str]], LauncherResult]
 
 
+def find_factory() -> str:
+    """The `factory` script of the interpreter running this server, else the one on PATH, else the bare name.
+
+    A LaunchAgent starts with almost no PATH, so the bare name is not found there (issue #328). The script sits next to
+    the interpreter that is running the server, whatever the user's PATH says."""
+    beside = Path(sys.executable).parent / "factory"
+    if beside.is_file() and os.access(beside, os.X_OK):
+        return str(beside)
+    return shutil.which("factory") or "factory"
+
+
 class SubprocessLauncher:
     """Runs `<executable> <args>` with FACTORY_HOME set to the dashboard's home."""
 
-    def __init__(self, *, home: Path, executable: str = "factory", timeout: float = 120.0) -> None:
+    def __init__(self, *, home: Path, executable: str | None = None, timeout: float = 120.0) -> None:
         self.home = home
-        self.executable = executable
+        self.executable = executable or find_factory()
         self.timeout = timeout
 
     def __call__(self, args: list[str]) -> LauncherResult:
