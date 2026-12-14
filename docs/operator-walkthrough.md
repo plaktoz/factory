@@ -27,7 +27,11 @@ This is the sequence from a clean machine to a merged fix, using a repo called `
 
 **Start the services** (once per machine, after the first repo)
 
-8. **Dashboard.** Run `factory dashboard --detach`, then open http://127.0.0.1:8765. `factory schedule install --dashboard` starts it at login.
+8. **Dashboard.** Run `factory dashboard --detach`, then open http://127.0.0.1:8765. To keep it running (macOS):
+   - Put `factory` on your PATH, for example `ln -sf <factory repo>/factory/launcher/.venv/bin/factory ~/.local/bin/factory`. The agent starts with almost no PATH, so the install writes the full path of the `factory` it finds.
+   - Open a new shell, so `FACTORY_HOME` is set if you use a non-default home. The install copies its value into the agent.
+   - Run `factory dashboard install` (add `--port N` to change the port, default 8765). It starts at login, and launchd restarts it when it exits. Logs: `$FACTORY_HOME/logs/dashboard.launchd.log`.
+   - Run `factory dashboard status` to check it, and `factory dashboard remove` to undo it. The link keeps the same token across restarts; `factory dashboard --rotate-token` makes a new one.
 9. **Scheduler.** Run `factory tick --all-repos` once by hand and check its output, then run `factory schedule install --every 10m`. The dashboard now shows "last tick".
 
 **Every request**
