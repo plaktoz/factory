@@ -1,0 +1,98 @@
+{
+  "task": "doctor-names-port-holder",
+  "branch": "plaktoz/doctor-names-port-holder",
+  "base": "origin/main",
+  "sessions": [
+    "7f3e33c1-f981-43ed-af5d-e08a9a6a59db"
+  ],
+  "commits": 2,
+  "lines": {
+    "product": 29,
+    "spec": 1,
+    "process": 0
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "doctor-port-holder"
+  ],
+  "time": {
+    "wall_s": 862.7,
+    "buckets": {
+      "agent_think": 0.7,
+      "think_reply": 128.0,
+      "investigate": 21.7,
+      "wait_reply": 637.8,
+      "github": 6.9,
+      "run_tests": 48.9,
+      "build_product": 1.1,
+      "commit_hooks": 6.7,
+      "wait_machine": 11.0
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 52,
+      "output": 9155,
+      "cache_creation": 68026,
+      "cache_read": 1494664
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 59245,
+        "reread": 669792
+      },
+      "think_reply": {
+        "new": 10689,
+        "reread": 278408
+      },
+      "github": {
+        "new": 320,
+        "reread": 98928
+      },
+      "run_tests": {
+        "new": 2569,
+        "reread": 122060
+      },
+      "build_product": {
+        "new": 915,
+        "reread": 61367
+      },
+      "commit_hooks": {
+        "new": 1178,
+        "reread": 131721
+      },
+      "wait_machine": {
+        "new": 2317,
+        "reread": 132388
+      }
+    }
+  },
+  "prompts": {
+    "harness": 1,
+    "handoff": 1,
+    "instruction": 3,
+    "approve": 1,
+    "deliver": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 2,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 2.2,
+    "PostToolUse": 1.7,
+    "PostToolBatch": 1.6,
+    "Stop": 0.6
+  }
+}
