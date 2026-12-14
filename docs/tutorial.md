@@ -273,6 +273,8 @@ It prints a URL with a token, and the server keeps running after the command ret
 
 The page refreshes every 5 seconds. A warning at the top says `no tick has been recorded yet` until a `tick` runs. If you lose the URL, the token is in `dashboard.json` under the factory home: `$FACTORY_HOME` if you set it, otherwise `~/.factory`. To stop the server, read its pid from `dashboard.json` (the `pid` field) and run `kill <pid>`. Do not use `pkill -f`: it matches any process whose command line names the server, such as a scan of its source file.
 
+To keep the dashboard running (macOS), put `factory` on your PATH (for example, link `factory/launcher/.venv/bin/factory` into `~/.local/bin`) and run `factory dashboard install`. It starts at login, and launchd starts it again when it exits, so `kill <pid>` no longer stops it. The token stays the same across restarts; `factory dashboard --rotate-token` makes a new one. `factory dashboard status` says whether it runs, and `factory dashboard remove` stops it and deletes the agent. Use `--port N` with `install` to change the port. Logs go to `$FACTORY_HOME/logs/dashboard.launchd.log`.
+
 ## Part 2. Fix a GitHub issue
 
 In part 2 the request is a GitHub issue and the workflow is `bug-fix`. The same repo works, after you add what `bug-fix` needs.

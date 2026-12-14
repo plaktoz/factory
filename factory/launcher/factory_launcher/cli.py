@@ -27,8 +27,9 @@ from factory_engine.types import CheckResult
 from . import repos as repos_mod
 from . import schedule as schedule_mod
 from . import tick as tick_mod
+from .server.settings import DEFAULT_PORT
 
-MACHINE = {"tick", "watch", "schedule", "dashboard", "inbox", "doctor", "config", "triage"}
+MACHINE = {"tick", "watch", "schedule", "dashboard", "inbox", "doctor", "config", "triage", "change"}
 RUN_COMMANDS = {"resume", "recover", "status", "where", "events", "logs", "open", "decide", "check", "reopen",
                 "note", "retry", "goto", "skip", "abort", "usage", "run", "add", "sync", "gc", "init", "upgrade",
                 "intake", "sink", "plugins"}
@@ -219,17 +220,41 @@ def dashboard_state(home: Path) -> tuple[str, dict | None]:
     return "running", info
 
 
+def port_holder(port: int) -> str:
+    """The program listening on 127.0.0.1:<port> as "name (pid N)", or "" when lsof is missing or finds none."""
+    try:
+        out = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpc"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    pid = name = ""
+    for line in out.splitlines():
+        if line.startswith("p") and not pid:
+            pid = line[1:]
+        elif line.startswith("c") and not name:
+            name = line[1:]
+    return f"{name or 'unknown program'} (pid {pid})" if pid else ""
+
+
 def dashboard_warnings(home: Path) -> list:
     """doctor's check for a stale dashboard.json: a file that is there but names no running dashboard. It is a warning
-    only; `factory dashboard status` is what removes it."""
+    only; `factory dashboard status` is what removes it. When the port is also answering, the warning names the
+    program holding it, since that is why an installed dashboard cannot start (dashboard.port_in_use)."""
     if not (home / "dashboard.json").exists():
         return []
     state_name, info = dashboard_state(home)
     if state_name == "running":
         return []
-    return [CheckResult("dashboard.json", False,
-                        f"names pid {info.get('pid') if info else '?'} on port {info.get('port') if info else '?'}, which is not a running dashboard",
-                        "run `factory dashboard status` to remove it")]
+    port = info.get("port") if info and isinstance(info.get("port"), int) else DEFAULT_PORT
+    message = (f"names pid {info.get('pid') if info else '?'} on port {info.get('port') if info else '?'}, "
+               "which is not a running dashboard")
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            holder = port_holder(port) or "an unknown program"
+        message += f"; port {port} is held by {holder}"
+    except OSError:
+        pass
+    return [CheckResult("dashboard.json", False, message, "run `factory dashboard status` to remove it")]
 
 
 def _dashboard_status(args, home: Path) -> int:
@@ -421,10 +446,32 @@ def _parser() -> argparse.ArgumentParser:
 
     tr = sub.add_parser("triage", help="the rules task of the triage stage: write triage.json from the task's request")
     tr.add_argument("--json", action="store_true")
+    ch = sub.add_parser("change", help="the spec and archive stages' commands for an OpenSpec change")
+    ch.add_argument("change_command", choices=["validate", "archive"])
+    ch.add_argument("--json", action="store_true")
     c = sub.add_parser("config", help="machine config")
     c.add_argument("action", choices=["init"])
     c.add_argument("--json", action="store_true")
     return p
+
+
+def _change(args, home: Path) -> int:
+    """`factory change validate|archive`: the `spec` and `archive` stage commands. Like triage they run in a task folder,
+    so they take no repo and go to the engine's change code directly (feature-openspec.md section 4B.1)."""
+    from factory_engine import change_cli
+    run, ok, log = ((change_cli.run_validate, "the change is valid", change_cli.LOG_FILE) if args.change_command == "validate"
+                    else (change_cli.run_archive, "the change is archived", change_cli.ARCHIVE_LOG_FILE))
+    try:
+        code = run()
+    except FactoryError as e:
+        _emit(False, e.code, e.message, e.hint, {}, args.json)
+        return e.exit_code
+    if code != 0:
+        _emit(False, "config.invalid", f"openspec {args.change_command} failed with exit {code}; its output is in {log}",
+              "fix the change in openspec/changes/ with a new spec pull request", {}, args.json)
+        return 1
+    _emit(True, "ok", ok, "", {"change": "valid" if args.change_command == "validate" else "archived"}, args.json)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -465,6 +512,8 @@ def main(argv: list[str] | None = None) -> int:
             return _config_init(args, home)
         if args.command == "triage":
             return _triage(args, home)
+        if args.command == "change":
+            return _change(args, home)
     except FactoryError as e:
         _emit(False, e.code, e.message, e.hint, {}, getattr(args, "json", False))
         return e.exit_code

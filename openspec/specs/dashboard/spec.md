@@ -67,7 +67,7 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: (1b) Submit on a decision page records the answer through the launcher
-- **CRITERION:** (1b) Submit on a decision page records the answer through the launcher and the run resumes. In 1a the page shows the command only. (not ticked: tested in `factory/launcher/tests/server/test_decision_submit.py`: the served page's Submit posts the picks with the session token to `/api/runs/<id>/decide` (headless Chrome, fetch stubbed), a shown error code appears inline, the decision file is answered by the real engine CLI and an engine start is requested (the start is a recorder, the launcher is an in-process CLI call, not a subprocess); not tested: the run resuming on a real engine process, the subprocess launcher, and a Submit against a running server, which needs module 16 end to end)
+- **CRITERION:** (1b) Submit on a decision page records the answer through the launcher and the run resumes. In 1a the page shows the command only. (not ticked: tested in `factory/launcher/tests/server/test_decision_submit.py`: the served page's Submit posts the picks with the session token to `/api/runs/<id>/decide` (headless Chrome, fetch stubbed), a shown error code appears inline, the decision file is answered by the real engine CLI and an engine start is requested (the start is a recorder, the launcher is an in-process CLI call, not a subprocess); live check 2026-12-14 on run `dashboard-resume-check-tidy-the-readme-g-6mnln` (plaktoz/test-adapters, triage decision): a Submit to the LaunchAgent's server returned `launcher.failed` (`factory` not found on the agent's PATH), the run stayed `awaiting_approval`, so the resume is NOT shown, issue #328; not tested: the run resuming on a real engine process)
 - **WHEN** the module is built
 - **THEN** this criterion is met
 - **Test:** none, because tested in `factory/launcher/tests/server/test_decision_submit.py`: the served page's Submit posts the picks with the session token to `/api/runs/<id>/decide` (headless Chrome, fetch stubbed), a shown error code appears inline, the decision file is answered by the real engine CLI and an engine start is requested (the start is a recorder, the launcher is an in-process CLI call, not a subprocess); not tested: the run resuming on a real engine process, the subprocess launcher, and a Submit against a running server, which needs module 16 end to end
@@ -133,7 +133,7 @@ The module SHALL meet the criterion named in the scenario below.
 - **Test:** none, because the doctor part is not built
 
 #### Scenario: a killed dashboard is restarted by launchd
-- **CRITERION:** After `factory dashboard install`, killing the server makes launchd start it again, and it answers within 10 seconds. (not ticked: a live launchd load is not run by the tests; issue #250 acceptance, step 3)
+- **CRITERION:** After `factory dashboard install`, killing the server makes launchd start it again, and it answers within 10 seconds. (checked live 2026-12-14: `factory dashboard install`, then `kill -9` of the server; launchd started a new pid and port 8765 answered HTTP 200 after 5 s; not covered by the tests; issue #250 acceptance, step 3)
 - **WHEN** the agent is loaded on macOS and the server is killed
 - **THEN** a new pid answers on the port within 10 seconds
 - **Test:** none, because it needs a real LaunchAgent load on the owner's machine
