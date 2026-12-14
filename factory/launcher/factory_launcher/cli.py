@@ -27,6 +27,7 @@ from factory_engine.types import CheckResult
 from . import repos as repos_mod
 from . import schedule as schedule_mod
 from . import tick as tick_mod
+from .server.settings import DEFAULT_PORT
 
 MACHINE = {"tick", "watch", "schedule", "dashboard", "inbox", "doctor", "config", "triage"}
 RUN_COMMANDS = {"resume", "recover", "status", "where", "events", "logs", "open", "decide", "check", "reopen",
@@ -219,17 +220,41 @@ def dashboard_state(home: Path) -> tuple[str, dict | None]:
     return "running", info
 
 
+def port_holder(port: int) -> str:
+    """The program listening on 127.0.0.1:<port> as "name (pid N)", or "" when lsof is missing or finds none."""
+    try:
+        out = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpc"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    pid = name = ""
+    for line in out.splitlines():
+        if line.startswith("p") and not pid:
+            pid = line[1:]
+        elif line.startswith("c") and not name:
+            name = line[1:]
+    return f"{name or 'unknown program'} (pid {pid})" if pid else ""
+
+
 def dashboard_warnings(home: Path) -> list:
     """doctor's check for a stale dashboard.json: a file that is there but names no running dashboard. It is a warning
-    only; `factory dashboard status` is what removes it."""
+    only; `factory dashboard status` is what removes it. When the port is also answering, the warning names the
+    program holding it, since that is why an installed dashboard cannot start (dashboard.port_in_use)."""
     if not (home / "dashboard.json").exists():
         return []
     state_name, info = dashboard_state(home)
     if state_name == "running":
         return []
-    return [CheckResult("dashboard.json", False,
-                        f"names pid {info.get('pid') if info else '?'} on port {info.get('port') if info else '?'}, which is not a running dashboard",
-                        "run `factory dashboard status` to remove it")]
+    port = info.get("port") if info and isinstance(info.get("port"), int) else DEFAULT_PORT
+    message = (f"names pid {info.get('pid') if info else '?'} on port {info.get('port') if info else '?'}, "
+               "which is not a running dashboard")
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            holder = port_holder(port) or "an unknown program"
+        message += f"; port {port} is held by {holder}"
+    except OSError:
+        pass
+    return [CheckResult("dashboard.json", False, message, "run `factory dashboard status` to remove it")]
 
 
 def _dashboard_status(args, home: Path) -> int:
