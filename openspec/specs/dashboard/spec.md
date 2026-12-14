@@ -133,7 +133,7 @@ The module SHALL meet the criterion named in the scenario below.
 - **Test:** none, because the doctor part is not built
 
 #### Scenario: a killed dashboard is restarted by launchd
-- **CRITERION:** After `factory dashboard install`, killing the server makes launchd start it again, and it answers within 10 seconds. (not ticked: a live launchd load is not run by the tests; issue #250 acceptance, step 3)
+- **CRITERION:** After `factory dashboard install`, killing the server makes launchd start it again, and it answers within 10 seconds. (checked live 2026-12-14: `factory dashboard install`, then `kill -9` of the server; launchd started a new pid and port 8765 answered HTTP 200 after 5 s; not covered by the tests; issue #250 acceptance, step 3)
 - **WHEN** the agent is loaded on macOS and the server is killed
 - **THEN** a new pid answers on the port within 10 seconds
 - **Test:** none, because it needs a real LaunchAgent load on the owner's machine
