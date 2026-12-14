@@ -1,0 +1,81 @@
+{
+  "task": "factory-change-route",
+  "branch": "plaktoz/factory-change-route",
+  "base": "origin/main",
+  "sessions": [
+    "9f2907a6-6515-44f2-9e3f-22d4129eefc7"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 67,
+    "spec": 0,
+    "process": 0
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "factory-change-route"
+  ],
+  "time": {
+    "wall_s": 1225.5,
+    "buckets": {
+      "agent_think": 1.6,
+      "think_reply": 212.9,
+      "investigate": 13.1,
+      "run_tests": 94.8,
+      "commit_hooks": 2.3,
+      "wait_reply": 900.8
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 24,
+      "output": 5969,
+      "cache_creation": 74127,
+      "cache_read": 576386
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 74221,
+        "reread": 349570
+      },
+      "run_tests": {
+        "new": 4304,
+        "reread": 110069
+      },
+      "commit_hooks": {
+        "new": 647,
+        "reread": 58234
+      },
+      "think_reply": {
+        "new": 948,
+        "reread": 58513
+      }
+    }
+  },
+  "prompts": {
+    "harness": 1,
+    "handoff": 1,
+    "deliver": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 1,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 0.9,
+    "PostToolUse": 0.7,
+    "PostToolBatch": 0.8,
+    "Stop": 0.1
+  }
+}
