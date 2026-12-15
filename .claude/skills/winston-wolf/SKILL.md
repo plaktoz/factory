@@ -1,6 +1,6 @@
 ---
 name: winston-wolf
-description: The daily full-suite check. Run the engine and launcher test suites on origin/main in a clean worktree, and report only a failure. Use when the owner asks whether main is green, asks to run or set up the daily suite, or asks why it failed. Named for the fixer in Pulp Fiction ("I solve problems"): he arrives on a schedule, checks the scene and says nothing unless it is bad.
+description: The daily full-suite check. Run the engine and launcher test suites on origin/main in a clean worktree, and send one message a run. Use when the owner asks whether main is green, asks to run or set up the daily suite, or asks why it failed. Named for the fixer in Pulp Fiction ("I solve problems"): he arrives on a schedule, checks the scene and reports. A day with no report means he did not come.
 ---
 
 A pull request runs the fast checks. This skill runs the full suites (about 6 minutes for the engine, more with the launcher) once a day, so a change that breaks a file nobody touched shows up the next morning and not weeks later. It runs on `origin/main` in a throwaway worktree, so an edit in a checkout cannot change the result.
@@ -22,6 +22,6 @@ Two lists beside the engine's `tests/conftest.py` mark tests, so one file holds 
 
 ## Rules
 
-- Say nothing on a green run. A message for a pass is noise.
+- Send one message a run: `ok` on a pass, the failure otherwise. A day with no message means the check did not run.
 - It never edits, commits or pushes. It reads `origin/main` and writes only under `~/.factory/winston-wolf/`.
 - One run at a time (a lock folder). A second start exits at once.
