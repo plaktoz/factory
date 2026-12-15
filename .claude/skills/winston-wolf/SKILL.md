@@ -1,0 +1,18 @@
+---
+name: winston-wolf
+description: The daily full-suite check. Run the engine and launcher test suites on origin/main in a clean worktree, and report only a failure. Use when the owner asks whether main is green, asks to run or set up the daily suite, or asks why it failed. Named for the fixer in Pulp Fiction ("I solve problems"): he arrives on a schedule, checks the scene and says nothing unless it is bad.
+---
+
+A pull request runs the fast checks. This skill runs the full suites (about 6 minutes for the engine, more with the launcher) once a day, so a change that breaks a file nobody touched shows up the next morning and not weeks later. It runs on `origin/main` in a throwaway worktree, so an edit in a checkout cannot change the result.
+
+## Steps
+
+1. **Run it.** `.claude/skills/winston-wolf/run.sh run`. It fetches `origin/main`, runs both suites with `-n 6`, and writes `~/.factory/winston-wolf/<date>.log`. Done when it exits: 0 means green and it wrote `last-ok`.
+2. **On a failure** it sends one Telegram message naming the failing tests and the log path. Read the log's `FAILED` and `ERROR` lines. Run each failing test alone with its suite's venv (`factory/engine/.venv/bin/python -m pytest <id> -n 0`). A test that passes alone and failed under load is flaky: say so and file an issue, do not fix it here. A test that fails alone is a real break: find the merge that caused it with `git log` on the test's subject, and open a fix.
+3. **Set up the daily run.** `.claude/skills/winston-wolf/run.sh install` writes the launchd entry for 07:30 and prints the `launchctl bootstrap` line. It loads nothing. The owner runs that line. `run.sh remove` deletes it. launchd runs a missed job when the laptop wakes.
+
+## Rules
+
+- Say nothing on a green run. A message for a pass is noise.
+- It never edits, commits or pushes. It reads `origin/main` and writes only under `~/.factory/winston-wolf/`.
+- One run at a time (a lock folder). A second start exits at once.
