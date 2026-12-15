@@ -6,6 +6,9 @@ Line format, checked by `scripts/docs-check/records.py`:
 
 `- YYYY-MM-DD \`slug\`: what was chosen, over what. Undo: how to reverse it.`
 
+- 2026-12-15 `winston-wolf-logs-one-file-per-run`: the daily check's log is `<date>-<hhmm>.log`, over one log per day that a second run overwrites. Undo: name the log `<date>.log` again in `run.sh`.
+- 2026-12-15 `winston-wolf-runs-a-pinned-copy`: `run.sh install` copies the script to `~/.factory/winston-wolf/run.sh` and the entry runs the copy, over the entry running the main checkout's file, which a checked-out branch changes. Undo: point the entry back at `<repo>/.claude/skills/winston-wolf/run.sh`.
+- 2026-12-15 `winston-wolf-clears-a-dead-lock`: the lock holds the run's process id and a start clears a lock whose process is gone, over exiting 0 for ever on a lock a killed run left. Undo: drop the process-id check.
 - 2026-12-15 `finished-proposals-go-to-docs-archive`: a finished proposal moves to `docs/archive/<name>.md`, so the rows that cite it keep a working path, over deleting it (git keeps it but the citations break) or leaving it in `docs/proposals/` (read as live). Undo: `git mv` it back and revert the path in the cited files.
 - 2026-12-02 `feature-oneshot-is-a-second-workflow-file`: a feature request that names no runbook runs `feature-oneshot.yaml`, which intake picks when `runbooks:` is absent, over a condition field on a stage (a workflow schema change). Undo: delete the file and add the field instead. (Proposal `docs/archive/feature-openspec.md`, section 10A, item 11.)
 - 2026-12-02 `doubt-agent-runs-in-review-only`: the doubt agent is a `review` task and not also a `plan` task, over a second one before the owner's approval that would doubt the plan and not the code. Undo: add a `doubt` task to the `plan` stage. (Section 10A, item 10.)
