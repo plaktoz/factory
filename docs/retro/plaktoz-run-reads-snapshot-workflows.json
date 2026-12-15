@@ -1,0 +1,116 @@
+{
+  "task": "run-reads-snapshot-workflows",
+  "branch": "plaktoz/run-reads-snapshot-workflows",
+  "base": "origin/main",
+  "sessions": [
+    "9f2907a6-6515-44f2-9e3f-22d4129eefc7"
+  ],
+  "commits": 3,
+  "lines": {
+    "product": 84,
+    "spec": 0,
+    "process": 0
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "frozen-workflow",
+    "run-reads-snapshot-workflows"
+  ],
+  "time": {
+    "wall_s": 10331.3,
+    "buckets": {
+      "agent_think": 109.7,
+      "think_reply": 414.0,
+      "investigate": 455.0,
+      "run_tests": 446.2,
+      "commit_hooks": 5.8,
+      "wait_reply": 2070.4,
+      "deliver_chain": 22.7,
+      "github": 30.6,
+      "mixed_shell": 4.4,
+      "build_product": 1.3,
+      "wait_machine": 398.9,
+      "away": 6372.3
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 118,
+      "output": 31232,
+      "cache_creation": 309373,
+      "cache_read": 4019884
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 288843,
+        "reread": 1454642
+      },
+      "run_tests": {
+        "new": 22777,
+        "reread": 941320
+      },
+      "commit_hooks": {
+        "new": 1684,
+        "reread": 161190
+      },
+      "think_reply": {
+        "new": 11339,
+        "reread": 721237
+      },
+      "deliver_chain": {
+        "new": 4715,
+        "reread": 157330
+      },
+      "github": {
+        "new": 8332,
+        "reread": 376552
+      },
+      "mixed_shell": {
+        "new": 462,
+        "reread": 61812
+      },
+      "build_product": {
+        "new": 2111,
+        "reread": 70872
+      },
+      "wait_machine": {
+        "new": 460,
+        "reread": 74929
+      }
+    }
+  },
+  "prompts": {
+    "harness": 3,
+    "handoff": 1,
+    "deliver": 4,
+    "interrupt": 1,
+    "instruction": 3,
+    "approve": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 3,
+    "interrupts": 1,
+    "secret_scans": 4,
+    "slow": [
+      [
+        120,
+        "python3 - <<'EOF'\np=\"factory_engine/engine.py\"; s=open(p).re"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 5.6,
+    "PostToolUse": 4.3,
+    "PostToolBatch": 4.7,
+    "Stop": 2.0
+  }
+}
