@@ -358,7 +358,7 @@ Three weak points, stated plainly:
 
 ### 4B.4 When the implementation has issues: the router
 
-**Decision.** The owner chose option B, the router, on 2026-12-02. A problem goes only to the tracks that own it. The router is not built. Every gap below has an accepted answer (section 3).
+**Decision.** The owner chose option B, the router, on 2026-12-02. A problem goes only to the tracks that own it. The router is built (E14 to E17 and G1 to G8, checked 2026-12-03). Every gap below has an accepted answer (section 3).
 
 **The baseline the router replaces.** When `review`, `verify` or `security` fails its gate, the stage's `on_fail` edge sends the run back to `implement`. The engine writes one feedback record into the folder of every task in `implement` (`engine.py:1246-1248`, `_tasks_of`). The prompt builder adds each record to the worker's prompt under "Feedback from earlier attempts" (`prompt.py:112-114`). The reset covers `implement` and every later stage (`rework.py:241-255`). So today every track gets every problem.
 
@@ -1334,7 +1334,7 @@ What the choice needs:
 1. **The owner writes a spec file for each feature.** That draws on the owner's attention, which vision P3 counts as the scarce resource. The gain is a plan grounded in a settled spec, so approval is short. The ADR states this trade-off.
 2. **This reopens a Decisions row and changes engine behavior.** Both are stop triggers, so the owner must accept an ADR.
 3. **E1 is engine-wide if done globally.** Limit it to stages that need it, or the change reaches bug-fix and chore.
-4. **Feature has no live proof yet.** The pilot is a chore. Feature work waits for the feature workflow to land (`phase-1.md:59`).
+4. **Feature had no live proof.** Settled on 2026-12-15: a live `feature-oneshot` run finished on `plaktoz/factory-live-feature-check` (run `the-readme-states-the-project-version-0gaw0`, pull request #4 merged). See section 10A, item 15.
 5. **OpenSpec's docs conflict** (section 7). The research could not run the CLI, so the `validate --json` output and the `RENAMED` syntax are unconfirmed.
 6. **A one-shot request gets no plan review (Q19 B).** A large request that names no runbook reaches the pull request with no plan check before implementation. Q28 A makes this the owner's choice: naming runbooks is how the owner asks for a plan.
 7. **The deck and document kinds depend on gates and skills that do not exist yet** (section 5C). Their workflows cannot run until those ADRs land.
@@ -1347,7 +1347,7 @@ Section 10A lists what is open. Every earlier round is answered (section 3).
 
 No item waits on the owner. The owner answered all five items of the decision page on 2026-12-02 and 2026-12-03: Q46, Q48, Q49 and Q50, and the router gaps G1, G3, G4 and G7, all in section 3. A new item that needs the owner goes in a table here, with its options, a recommendation and the fact it rests on, because a session that starts on `main` has no decision page.
 
-As of 2026-12-03: G4 is built, the `review.md` bug (item 7) is settled by the code, and the ten pin tests were re-run on 2.2.0 and match the table (`/tmp/pin/run_pin.sh`, scratch). E2 is built (2026-12-03): a feature run's approval page lists its change's files; tests in `tests/decisions/test_approval_lists_change_files.py` and `test_page.py`. Items 12 and 14 are built (PR #320, 2026-12-03, checked against the code and 17 targeted tests). Nothing in 10A is left to build. What remains: the live feature run on the pilot repo (it needs the owner), and archiving this file in the same pull request as the last build row, once every build row is built.
+As of 2026-12-03: G4 is built, the `review.md` bug (item 7) is settled by the code, and the ten pin tests were re-run on 2.2.0 and match the table (`/tmp/pin/run_pin.sh`, scratch). E2 is built (2026-12-03): a feature run's approval page lists its change's files; tests in `tests/decisions/test_approval_lists_change_files.py` and `test_page.py`. Items 12 and 14 are built (PR #320, 2026-12-03, checked against the code and 17 targeted tests). Nothing in 10A is left to build. The live feature run is done (item 15). This file moves to `docs/archive/` in the pull request that records this run.
 
 Other items, and how each was settled.
 
@@ -1361,6 +1361,7 @@ Other items, and how each was settled.
 | 11 | The one-shot path (a request that names no runbook) | Decided at the recommendation: a second workflow file `feature-oneshot.yaml`, chosen at intake when `runbooks:` is absent. A stage field would change the schema. | Q19, Q28, 4B.6 |
 | 12 | The security check at load time | **Built (2026-12-03, PR #320).** A `feature` or `feature-oneshot` workflow with no `review-security` task before `archive` is refused at load (`workflow.py`, `SECURITY_SKILL`). | `tests/workflow/test_feature_security_review.py`; 4B.3 |
 | 13 | Runbook field names | Decided when E9 is built. The sketches in 4B.5 and 4B.8 are the starting point. | 4B.6 |
+| 15 | The live feature run on a pilot repo | **Done (2026-12-15).** Run `the-readme-states-the-project-version-0gaw0` on `plaktoz/factory-live-feature-check` (workflow `feature-oneshot`, request `readme-version-line`): triage, spec, implement, review (standards, spec, doubt), security and archive ran, and pull request #4 merged with `Version: 0.1.0` in `README.md` and the change archived into `openspec/specs/readme/spec.md`. `verify` was skipped with `factory skip --gate no-test-results`, because the pilot repo has no tests, so this run shows no test gate passing. The `feature` workflow with runbooks (tracks, `plan`, the plan approval) did not run: the request named no runbook. Three runs were needed, and each stop was a defect, fixed on `main`: PR #336 (`validate` and `archive` named no `out` file, so a passing `openspec validate` failed the attempt) and PR #339 (`review-spec`, `review-standards` and `critique` did not spell out the finding fields, so a worker added a `blocking` key and failed the schema gate three times). Not shown: the multi-track path, a rejected plan, and a run with real tests. | `~/.factory/runs/github.com/plaktoz/factory-live-feature-check/the-readme-states-the-project-version-0gaw0/events.jsonl` (run folder, not in git); PRs #336, #339 here and #4 there |
 | 14 | What a rejected plan's branch does | **Built (2026-12-03, PR #320).** A reject ends the run `aborted` and keeps the run branch, each finished task's branch and the worktree, so a person can read the plan; `gc` removes them later. Logged as `rejected-plan-keeps-its-branches` in `docs/decisions.md`. | `test_a_reject_keeps_the_run_branch_and_the_finished_task_branches_for_a_person` |
 
 ## 11. Build list for the ADR
@@ -1426,7 +1427,7 @@ The two points that section 7 listed as unconfirmed are now checked. The `RENAME
 3. The request fields and the `spec` stage, with the pinned CLI. Run the pin task above first.
 4. Runbooks and `tasks_from: tracks`.
 5. `plan`, `archive` and the new `review-spec` checks.
-6. A live feature run on a pilot repo. Until it runs, feature work stays out of the pilot (`phase-1.md:59`).
+6. A live feature run on a pilot repo. Done on 2026-12-15 (section 10A, item 15).
 
 ## 12. Not in scope
 
