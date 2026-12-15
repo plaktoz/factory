@@ -619,7 +619,7 @@ def test_a_cmd_task_allowance_on_a_skill_task_is_refused(repo):
 # ---- E11 (a gate on a task): a task may carry its own gate, run when the task ends and before the join ------------
 
 def test_a_task_may_carry_a_gate_list_in_the_same_shape_as_a_stage_gate(repo):
-    """E11, docs/proposals/feature-openspec.md section 5B. The gate list is optional, and a task with none has none."""
+    """E11, docs/archive/feature-openspec.md section 5B. The gate list is optional, and a task with none has none."""
     wf = load_text(repo, wf_text(
         "  - id: build\n"
         "    tasks:\n"

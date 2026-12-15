@@ -683,7 +683,7 @@ def test_the_exit_code_for_several_runs_is_blocked_then_waiting_then_failed_then
 # ---- E1 (approval stage gates): a human stop comes only after the stage's gates pass ------------------------------
 
 def test_an_approval_stage_whose_gate_fails_routes_back_and_does_not_ask_the_owner(new_run, engine, repo):
-    """E1, decided in docs/proposals/feature-openspec.md section 6. A failed gate on an approval stage sends the run
+    """E1, decided in docs/archive/feature-openspec.md section 6. A failed gate on an approval stage sends the run
     back through the stage's on_fail. The owner is asked only about a stage that passed its checks, so the approval
     packet never offers a change that breaks a gate."""
     from factory_engine import decisions
