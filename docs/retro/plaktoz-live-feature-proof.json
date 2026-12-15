@@ -1,0 +1,166 @@
+{
+  "task": "live-feature-proof",
+  "branch": "plaktoz/live-feature-proof",
+  "base": "origin/main",
+  "sessions": [
+    "a8831c16-f9bd-4e4c-893e-00963311c3fc"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 2,
+    "spec": 2,
+    "process": 7
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "live-feature-rerun"
+  ],
+  "time": {
+    "wall_s": 2616.8,
+    "buckets": {
+      "agent_think": 0.7,
+      "think_reply": 496.4,
+      "github": 181.5,
+      "deliver_chain": 68.3,
+      "mixed_shell": 25.3,
+      "investigate": 156.3,
+      "run_tests": 301.1,
+      "wait_machine": 936.3,
+      "delegate": 0.5,
+      "ask_owner": 4.1,
+      "wait_question": 419.8,
+      "build_product": 1.6,
+      "commit_hooks": 3.6,
+      "records_checks": 21.1
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 302,
+      "output": 58771,
+      "cache_creation": 388659,
+      "cache_read": 16880312
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 34628,
+        "reread": 1361562
+      },
+      "deliver_chain": {
+        "new": 169500,
+        "reread": 859475
+      },
+      "mixed_shell": {
+        "new": 3579,
+        "reread": 347913
+      },
+      "investigate": {
+        "new": 197106,
+        "reread": 9944709
+      },
+      "run_tests": {
+        "new": 11454,
+        "reread": 942395
+      },
+      "wait_machine": {
+        "new": 14640,
+        "reread": 1821550
+      },
+      "think_reply": {
+        "new": 537,
+        "reread": 69387
+      },
+      "delegate": {
+        "new": 1026,
+        "reread": 70297
+      },
+      "ask_owner": {
+        "new": 2924,
+        "reread": 259804
+      },
+      "build_product": {
+        "new": 1790,
+        "reread": 115918
+      },
+      "commit_hooks": {
+        "new": 2100,
+        "reread": 117046
+      },
+      "records_checks": {
+        "new": 8448,
+        "reread": 970256
+      }
+    }
+  },
+  "prompts": {
+    "harness": 2,
+    "handoff": 1
+  },
+  "owner_decisions": [
+    {
+      "source": "question",
+      "header": "Pilot merge",
+      "question": "The pilot repo plaktoz/factory-live-feature-check holds its own copy of the kit, with the old feature workflows that cannot finish `validate` or `archive`. To rerun the readme-version-line feature run I must update that copy (the two workflow files, +4/-4 lines, from main #336) on the pilot repo's main. May I do that?",
+      "day": "2026-12-15",
+      "theme": "other",
+      "outcome": "followed",
+      "answer": "Yes, PR then merge (Recommended)",
+      "category": "other",
+      "importance": "medium",
+      "trigger": "no-clear-winner"
+    },
+    {
+      "source": "question",
+      "header": "Pilot merges",
+      "question": "The live feature run now stops at `review`: the pilot repo's kit copy still has the old review skills, so `review-spec` fails its schema gate. A third run needs the pilot's kit copy refreshed from main (8 files: engine state/workflow/engine, launcher cli/server, three review skills) with a PR and merge on plaktoz/factory-live-feature-check, and the run's own delivery PR there will need a merge too. May I do both?",
+      "day": "2026-12-15",
+      "theme": "spec wording",
+      "outcome": "followed",
+      "answer": "Yes, both merges (Recommended)",
+      "category": "process and records",
+      "importance": "high",
+      "trigger": "costly-to-reverse"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "finished-proposals-go-to-docs-archive",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "a437cc445"
+    }
+  ],
+  "friction": {
+    "tool_errors": 2,
+    "interrupts": 0,
+    "secret_scans": 9,
+    "slow": [
+      [
+        541,
+        "R=~/.factory/runs/github.com/plaktoz/factory-live-feature-ch"
+      ],
+      [
+        121,
+        ".venv/bin/python -m pytest tests/workflow tests/engine -q -n"
+      ],
+      [
+        384,
+        "AskUserQuestion"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 16.2,
+    "PostToolUse": 12.4,
+    "PostToolBatch": 12.7,
+    "Stop": 0.2,
+    "PostToolUseFailure": 0.1
+  }
+}
