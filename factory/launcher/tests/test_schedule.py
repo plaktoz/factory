@@ -181,3 +181,11 @@ def test_remove_once_deletes_only_that_job(home, tmp_path):
     assert schedule.remove_once("one", target_dir=folder, system="Darwin") is True
     assert schedule.remove_once("one", target_dir=folder, system="Darwin") is False
     assert (folder / "com.factory.once.two.plist").exists()
+
+
+def test_the_tick_plist_carries_the_installers_path_so_the_engine_finds_claude(home, tmp_path, monkeypatch):
+    """The scheduled tick starts engines, which start Claude. launchd gives an agent a bare PATH (live check 2026-12-15)."""
+    monkeypatch.setenv("PATH", "/opt/homebrew/bin:/usr/bin:/bin")
+    folder = tmp_path / "LaunchAgents"
+    path = schedule.install("10m", home=home, target_dir=folder, system="Darwin")
+    assert plistlib.loads(path.read_bytes())["EnvironmentVariables"]["PATH"] == "/opt/homebrew/bin:/usr/bin:/bin"
