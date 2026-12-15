@@ -37,15 +37,19 @@ KNOWN_CHECKS = frozenset({
 })
 
 
-def load_workflow(repo: Path, cfg: Config, name: str, *, apply_plugins: bool = True) -> Workflow:
+def load_workflow(repo: Path, cfg: Config, name: str, *, apply_plugins: bool = True,
+                  config_root: Path | None = None) -> Workflow:
     """Lookup .factory/config/workflows, then the kit's workflows; parse; validate; check skill names.
+
+    A run passes `config_root`, its kit snapshot's `.factory/config`, so a repo override edited in the checkout after
+    the snapshot cannot change it (kit-and-configuration, module 3). Without it the repo's own folder is read.
 
     Raises config.invalid listing every problem, with the file and the path inside it. Nothing starts on a failure.
     """
     if not NAME_PATTERN.fullmatch(name):
         raise FactoryError("config.invalid", f"workflow name {name!r} must be lower-case letters, digits and hyphens",
                            hint="pass the workflow's file name without .yaml, such as bug-fix")
-    path = _find(repo, name)
+    path = _find(repo, name, config_root)
     text = path.read_text()
     doc = load_yaml(text, file=str(path))
     if not isinstance(doc, dict):
@@ -272,8 +276,8 @@ def _task_schema() -> dict:
     return {"$ref": "#/$defs/task", "$defs": schema["$defs"]}
 
 
-def _find(repo: Path, name: str) -> Path:
-    for root in (repo / ".factory" / "config" / "workflows", skills.KIT / "workflows"):
+def _find(repo: Path, name: str, config_root: Path | None = None) -> Path:
+    for root in ((config_root or repo / ".factory" / "config") / "workflows", skills.KIT / "workflows"):
         candidate = root / f"{name}.yaml"
         if candidate.is_file():
             return candidate

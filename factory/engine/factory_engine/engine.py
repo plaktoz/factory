@@ -279,7 +279,7 @@ class Engine:
         if run.workflow is None:
             raise FactoryError("config.invalid", f"run {run_dir.name} is blocked before a workflow was chosen",
                                hint="set the request type and retry from triage")
-        return run, self._load(run.workflow)
+        return run, self._load(run.workflow, run)
 
     def tick_answered_blocked(self, run_id: str) -> None:
         with self._held(run_id) as (run_dir, lock):
@@ -452,7 +452,7 @@ class Engine:
             return result
         if run.workflow is None:
             return self._triage(run, run_dir, lock, result)
-        wf = self._load(run.workflow)
+        wf = self._load(run.workflow, run)
         stage = self._current_stage(run, wf)
         if stage is None:
             return self._finish(run, run_dir, lock, result)
@@ -476,7 +476,7 @@ class Engine:
         state.write_run(run_dir, run, lock=lock)
         if stage_id == "triage":
             return self._triage(run, run_dir, lock, result)
-        wf = self._load(run.workflow)
+        wf = self._load(run.workflow, run)
         stage = next(s for s in wf.stages if s.id == stage_id)
         return self._human_stop(run, run_dir, lock, wf, stage, result)
 
@@ -502,7 +502,7 @@ class Engine:
         doc = json.loads(artifact.read_text())
         run.workflow = doc["workflow"]
         run.request = Request(**{**vars(run.request), "type": doc["type"], "type_source": doc["type_source"]})
-        self._create_run_worktree(run, run_dir, self._load(run.workflow))
+        self._create_run_worktree(run, run_dir, self._load(run.workflow, run))
         self._set_stage(run, stage.id, "done").ended = self.clock.now().isoformat()
         state.append_event(run_dir, "stage_done", stage=stage.id, workflow=run.workflow)
         state.write_run(run_dir, run, lock=lock)
@@ -1012,7 +1012,7 @@ class Engine:
         self._checkpoint(ts, spec)
         run = state.read_run(run_dir)
         # E5: the repo's check script and test config are denied with the policy's paths; the stage gate judges by the same list.
-        policy_deny = [*self._load(run.workflow).policy.deny_paths, *self._load(run.workflow).policy.checks]
+        policy_deny = [*self._load(run.workflow, run).policy.deny_paths, *self._load(run.workflow, run).policy.checks]
         ctx = GateContext(run=run, stage=ts.stage, task_id=spec.id, worktree=ts.worktree,
                           task_dir=run_dir / "tasks" / spec.id / "work", artifact=outcome.artifact, task_base=ts.task_base,
                           scope=list(spec.scope), deny=[*spec.deny, *policy_deny, *notes.delivered_deny(run_dir, spec.id)],
@@ -1131,7 +1131,7 @@ class Engine:
     def _max_interruptions(self, run: Run, run_dir: Path, ts: TaskState) -> int:
         """The task's own `max_interruptions` (module 8). Only the task's stage is expanded, because a later stage's
         `tasks_from` artifact may not exist yet."""
-        wf = self._load(run.workflow or TRIAGE)
+        wf = self._load(run.workflow or TRIAGE, run)
         stage = next((s for s in wf.stages if s.id == ts.stage), None)
         specs = [] if stage is None else self._specs(stage, run_dir, run)
         spec = next((s for s in specs if s.id == ts.task_id), None)
@@ -1438,7 +1438,7 @@ class Engine:
                 raise
             self._wait_on_feedback(run, run_dir, lock, operation, e, TickResult())
             return
-        wf = self._load(run.workflow)
+        wf = self._load(run.workflow, run)
         routing = rework.apply_pending_route(run, wf, pending)
         rework.infra_recovered(run)
         state.append_event(run_dir, "infra_recovered", operation=operation)
@@ -1596,7 +1596,7 @@ class Engine:
     def _push_hook_failed(self, run: Run, run_dir: Path, lock: Lock, error: FactoryError, result: TickResult) -> TickResult:
         """A repo pre-push hook stopped the push at delivery. It routes like a failed gate on the last stage: the stage's
         on_fail edge, with the hook output in the feedback record (module 8). Nothing reached the remote."""
-        wf = self._load(run.workflow)
+        wf = self._load(run.workflow, run)
         stage = wf.stages[-1]
         failed = rework.hook_failure_result(error)
         routing = rework.route(run, wf, stage, rework.classify(failed))
@@ -1622,7 +1622,7 @@ class Engine:
             state.write_run(run_dir, run, lock=lock)
             state.append_event(run_dir, "run_aborted", reason=f"pull request #{run.pr.number} was closed without a merge")
         elif pr.ci == "red":
-            wf = self._load(run.workflow)
+            wf = self._load(run.workflow, run)
             stage = wf.stages[-1]
             failed = GateResult(passed=False, gate="ci", code="gate.ci_red", output_tail=pr.checks_output, details={})
             routing = rework.route_red_ci(run, wf, stage)
@@ -1658,5 +1658,9 @@ class Engine:
             raise FactoryError("config.invalid", f"no run named {run_id!r} in {self.home}", hint="check the run id")
         return ref.run_dir
 
-    def _load(self, name: str) -> Workflow:
-        return wf_mod.load_workflow(self.repo, self.cfg, name)
+    def _load(self, name: str, run: Run | None = None) -> Workflow:
+        """Load a workflow. A run reads the config of its own kit snapshot, not the live checkout (module 3)."""
+        kit = self.home / "kits" / run.kit_hash if run and run.kit_hash else None
+        # A snapshot with no committed .factory/config has no such folder: the run then has no overrides, not the checkout's.
+        root = kit / ".factory" / "config" if kit and kit.is_dir() else None
+        return wf_mod.load_workflow(self.repo, self.cfg, name, config_root=root)
