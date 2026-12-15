@@ -5,40 +5,40 @@
   "sessions": [
     "afbe4141-58b6-456f-bfbb-385f239e5431"
   ],
-  "commits": 3,
+  "commits": 5,
   "lines": {
     "product": 167,
-    "spec": 90,
-    "process": 14
+    "spec": 114,
+    "process": 15
   },
   "adrs_added": 0,
   "agent_runs": [
     "winston-wolf-spec"
   ],
   "time": {
-    "wall_s": 33844.1,
+    "wall_s": 34291.7,
     "buckets": {
       "agent_think": 1.2,
-      "think_reply": 3531.1,
-      "investigate": 165.6,
+      "think_reply": 3575.6,
+      "investigate": 169.3,
       "wait_machine": 637.9,
       "away": 26768.8,
       "decision_pages": 3.5,
       "build_product": 34.8,
-      "records_checks": 60.2,
-      "wait_reply": 2325.6,
+      "records_checks": 77.1,
+      "wait_reply": 2663.6,
       "commit_hooks": 6.3,
       "run_tests": 250.8,
-      "mixed_shell": 33.0,
+      "mixed_shell": 77.5,
       "write_spec": 25.4
     }
   },
   "tokens": {
     "main": {
-      "input": 190,
-      "output": 88485,
-      "cache_creation": 810264,
-      "cache_read": 9791120
+      "input": 208,
+      "output": 94981,
+      "cache_creation": 816329,
+      "cache_read": 11423668
     },
     "subagent": {
       "input": 0,
@@ -48,16 +48,16 @@
     },
     "by_activity": {
       "investigate": {
-        "new": 554551,
-        "reread": 4775589
+        "new": 559298,
+        "reread": 5499719
       },
       "wait_machine": {
         "new": 65863,
         "reread": 385953
       },
       "think_reply": {
-        "new": 16930,
-        "reread": 786358
+        "new": 19782,
+        "reread": 1144146
       },
       "decision_pages": {
         "new": 180304,
@@ -68,8 +68,8 @@
         "reread": 319767
       },
       "records_checks": {
-        "new": 39955,
-        "reread": 1193352
+        "new": 42745,
+        "reread": 1374787
       },
       "commit_hooks": {
         "new": 4135,
@@ -80,8 +80,8 @@
         "reread": 1430149
       },
       "mixed_shell": {
-        "new": 5653,
-        "reread": 572633
+        "new": 7843,
+        "reread": 941828
       },
       "write_spec": {
         "new": 4417,
@@ -92,8 +92,8 @@
   "prompts": {
     "harness": 1,
     "handoff": 4,
-    "instruction": 3,
-    "deliver": 1
+    "instruction": 4,
+    "deliver": 2
   },
   "owner_decisions": [
     {
@@ -168,7 +168,7 @@
   "friction": {
     "tool_errors": 1,
     "interrupts": 0,
-    "secret_scans": 5,
+    "secret_scans": 7,
     "slow": [
       [
         621,
@@ -178,9 +178,9 @@
   },
   "hooks": {
     "SessionStart": 0.2,
-    "PreToolUse": 10.9,
-    "PostToolUse": 7.3,
-    "PostToolBatch": 7.2,
-    "Stop": 0.9
+    "PreToolUse": 11.6,
+    "PostToolUse": 8.0,
+    "PostToolBatch": 7.8,
+    "Stop": 1.1
   }
 }
