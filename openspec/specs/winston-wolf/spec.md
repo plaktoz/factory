@@ -62,6 +62,30 @@ A run SHALL make the folder `<out>/lock` first and write its process id into `<o
 - **THEN** the edit does not run, and one `ok` message is sent
 - **Test:** factory/launcher/tests/test_winston_wolf.py::test_the_entrys_command_runs_the_origin_main_copy_not_the_checkout_copy
 
+## Set up, run and check that it works
+
+Do these in order on the Mac that should run the daily check. Steps 1 and 2 are a one-time setup. Step 6 is a manual step that can only be done after the change that introduced it (decision D3) is merged to `main`.
+
+| # | Step | Command | You should see |
+| --- | --- | --- | --- |
+| 1 | Check what the check needs | `ls <repo>/factory/engine/.venv/bin/python <repo>/factory/launcher/.venv/bin/python ~/.claude/channels/telegram/notify.sh` | All three paths print. The check runs the suites with those two virtual environments and sends its message with `notify.sh`. A missing `notify.sh` is not an error, but nothing is sent. |
+| 2 | Run it once by hand | `.claude/skills/winston-wolf/run.sh run` | The terminal waits about 7 minutes and prints nothing on a pass. One Telegram message `winston-wolf: ok origin/main <sha> in <n>m` arrives, and `~/.factory/winston-wolf/last-ok` holds the same line. On a failure it prints one line and sends one failure message with the log path. |
+| 3 | Install the daily entry | `.claude/skills/winston-wolf/run.sh install` | It prints `wrote ~/Library/LaunchAgents/com.factory.winston-wolf.plist` and a `launchctl bootstrap` line. It loads nothing. |
+| 4 | Load it (the manual step) | The `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.factory.winston-wolf.plist` line from step 3 | No output. If the entry is already loaded, the line fails with `Bootstrap failed: 5: Input/output error` (checked 2026-12-15) and changes nothing; run `launchctl bootout gui/$(id -u)/com.factory.winston-wolf` first, then the line again. |
+| 5 | Check it is loaded | `launchctl print gui/$(id -u)/com.factory.winston-wolf` | The entry prints, with `state = not running` until 07:30 and a `StartCalendarInterval` of hour 7, minute 30. If it prints `Could not find service`, step 4 was not done. |
+| 6 | Start it now the way the schedule does | `launchctl kickstart gui/$(id -u)/com.factory.winston-wolf` | It returns at once and `launchctl print` shows `state = running`. About 7 minutes later `last exit code = 0`, one `ok` message arrives and `last-ok` has a new time. This runs the script from `origin/main`, so it only proves the new behavior once the change is on `main`. |
+| 7 | Read the evidence | `cat ~/.factory/winston-wolf/last-ok` and `ls -t ~/.factory/winston-wolf/*.log \| head -1` | `last-ok` names the last green commit. The newest log ends with `done in <n>m; failing: none`. |
+
+**Every day after that:** one Telegram message by about 07:40, either `ok` or the failure. No message by 08:00 means the check did not run. Look at step 5: `runs` that has not gone up, or a Mac that was off at 07:30, are the usual reasons. launchd is documented to start a job missed during sleep when the Mac wakes; a job missed while the Mac was off is not run (neither was tested here).
+
+**If something is wrong**
+- *`already running` and nothing else.* A run is still going (the lock holds a live process id), or the lock folder is left by an older version of the script. Look at `~/.factory/winston-wolf/lock/pid` and `ps -p <pid>`. If the process is gone, a new run clears the lock itself; an older script does not, and `rm -r ~/.factory/winston-wolf/lock` is the fix.
+- *A failure message.* Open the log it names, find the `FAILED` lines, and follow `SKILL.md` step 2.
+- *Nothing in `launchd.log`, and no run.* The entry is not loaded: step 4.
+- *The 07:30 run behaves like the old script after the change merged.* `git -C <repo> fetch origin main` failed, or the Mac had no network; the entry runs whatever `origin/main` the last fetch got. `~/.factory/winston-wolf/launchd.log` shows the git error.
+- *To stop it.* `.claude/skills/winston-wolf/run.sh remove`.
+- *Do not probe `notify.sh`.* It treats its first argument as the message text, so `notify.sh --help` sends the words "--help" to Telegram. Test the check, not the notifier.
+
 ## How to trigger it
 
 | To | Run | What you see |

@@ -9,7 +9,7 @@ A pull request runs the fast checks. This skill runs the full suites (about 6 mi
 
 1. **Run it.** `.claude/skills/winston-wolf/run.sh run`. It fetches `origin/main`, runs both suites with `-n 6`, and writes `~/.factory/winston-wolf/<date>.log`. Done when it exits: 0 means green and it wrote `last-ok`.
 2. **On a failure** it sends one Telegram message naming the failing tests and the log path. Read the log's `FAILED` and `ERROR` lines. Run each failing test alone with its suite's venv (`factory/engine/.venv/bin/python -m pytest <id> -n 0`). A test that passes alone and failed under load is flaky: say so and file an issue, do not fix it here. A test that fails alone is a real break: find the merge that caused it with `git log` on the test's subject, and open a fix.
-3. **Set up the daily run.** `.claude/skills/winston-wolf/run.sh install` writes the launchd entry for 07:30 and prints the `launchctl bootstrap` line. It loads nothing. The owner runs that line. `run.sh remove` deletes it. launchd runs a missed job when the laptop wakes.
+3. **Set up the daily run.** Follow the numbered table "Set up, run and check that it works" in `openspec/specs/winston-wolf/spec.md`. In short: `run.sh run` once by hand, `run.sh install`, then run the `launchctl bootstrap` line it prints (this is the manual step; `install` loads nothing), then `launchctl kickstart gui/$(id -u)/com.factory.winston-wolf` and read `~/.factory/winston-wolf/last-ok` about 7 minutes later. `run.sh remove` deletes the entry. launchd runs a job missed during sleep when the Mac wakes.
 
 ## Which tests run where
 
