@@ -5,7 +5,7 @@
   "sessions": [
     "afbe4141-58b6-456f-bfbb-385f239e5431"
   ],
-  "commits": 2,
+  "commits": 3,
   "lines": {
     "product": 58,
     "spec": 2,
@@ -16,28 +16,30 @@
     "dashboard-agent-login"
   ],
   "time": {
-    "wall_s": 9232.2,
+    "wall_s": 34317.2,
     "buckets": {
       "agent_think": 1.2,
-      "think_reply": 2940.4,
-      "investigate": 82.9,
-      "wait_machine": 632.2,
-      "away": 5394.7,
-      "decision_pages": 3.3,
-      "build_product": 16.4,
-      "records_checks": 6.4,
-      "wait_reply": 64.1,
-      "commit_hooks": 2.5,
-      "run_tests": 84.5,
-      "mixed_shell": 3.6
+      "think_reply": 3580.3,
+      "investigate": 169.3,
+      "wait_machine": 637.9,
+      "away": 26768.8,
+      "decision_pages": 3.5,
+      "build_product": 34.8,
+      "records_checks": 77.1,
+      "wait_reply": 2663.6,
+      "commit_hooks": 6.3,
+      "run_tests": 250.8,
+      "mixed_shell": 87.9,
+      "write_spec": 25.4,
+      "github": 10.4
     }
   },
   "tokens": {
     "main": {
-      "input": 96,
-      "output": 26136,
-      "cache_creation": 345160,
-      "cache_read": 3345323
+      "input": 212,
+      "output": 96470,
+      "cache_creation": 818057,
+      "cache_read": 11795380
     },
     "subagent": {
       "input": 0,
@@ -47,50 +49,107 @@
     },
     "by_activity": {
       "investigate": {
-        "new": 215074,
-        "reread": 1992553
+        "new": 559298,
+        "reread": 5499719
       },
       "wait_machine": {
-        "new": 61068,
-        "reread": 259760
+        "new": 65863,
+        "reread": 385953
       },
       "think_reply": {
-        "new": 5793,
-        "reread": 240717
+        "new": 19782,
+        "reread": 1144146
       },
       "decision_pages": {
-        "new": 70676,
+        "new": 180304,
         "reread": 0
       },
       "build_product": {
-        "new": 3436,
-        "reread": 156489
+        "new": 8260,
+        "reread": 319767
       },
       "records_checks": {
-        "new": 3658,
-        "reread": 89697
+        "new": 42745,
+        "reread": 1374787
       },
       "commit_hooks": {
-        "new": 2769,
-        "reread": 94143
+        "new": 4135,
+        "reread": 200379
       },
       "run_tests": {
-        "new": 7715,
-        "reread": 406058
+        "new": 18871,
+        "reread": 1430149
       },
       "mixed_shell": {
-        "new": 1203,
-        "reread": 105906
+        "new": 9387,
+        "reread": 1127941
+      },
+      "write_spec": {
+        "new": 4417,
+        "reread": 126940
+      },
+      "github": {
+        "new": 1677,
+        "reread": 185599
       }
     }
   },
   "prompts": {
     "harness": 1,
-    "handoff": 2,
-    "instruction": 1,
-    "deliver": 1
+    "handoff": 4,
+    "instruction": 4,
+    "deliver": 2
   },
-  "owner_decisions": [],
+  "owner_decisions": [
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "What you hear when the daily check does not run",
+      "answer": "Look at the last green time whenever you run the health check",
+      "day": "2026-12-15",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "A check that was killed halfway",
+      "answer": "Clear a leftover marker when its process is gone",
+      "day": "2026-12-15",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D3",
+      "header": "Which copy of the script the schedule runs",
+      "answer": "Run the script as it is on origin/main",
+      "day": "2026-12-15",
+      "outcome": "overridden",
+      "theme": "other",
+      "category": "code",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D4",
+      "header": "A second run on the same day",
+      "answer": "One log file per run, named with the time",
+      "day": "2026-12-15",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
   "agent_decisions": [
     {
       "id": "2026-12-15-dashboard-agent-login",
@@ -108,7 +167,7 @@
   "friction": {
     "tool_errors": 1,
     "interrupts": 0,
-    "secret_scans": 1,
+    "secret_scans": 8,
     "slow": [
       [
         621,
@@ -118,9 +177,9 @@
   },
   "hooks": {
     "SessionStart": 0.2,
-    "PreToolUse": 5.8,
-    "PostToolUse": 3.8,
-    "PostToolBatch": 3.8,
-    "Stop": 0.4
+    "PreToolUse": 11.8,
+    "PostToolUse": 8.1,
+    "PostToolBatch": 8.0,
+    "Stop": 1.1
   }
 }
