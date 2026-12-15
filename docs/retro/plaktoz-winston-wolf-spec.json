@@ -1,0 +1,186 @@
+{
+  "task": "winston-wolf-spec",
+  "branch": "plaktoz/winston-wolf-spec",
+  "base": "origin/main",
+  "sessions": [
+    "afbe4141-58b6-456f-bfbb-385f239e5431"
+  ],
+  "commits": 3,
+  "lines": {
+    "product": 167,
+    "spec": 90,
+    "process": 14
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "winston-wolf-spec"
+  ],
+  "time": {
+    "wall_s": 33844.1,
+    "buckets": {
+      "agent_think": 1.2,
+      "think_reply": 3531.1,
+      "investigate": 165.6,
+      "wait_machine": 637.9,
+      "away": 26768.8,
+      "decision_pages": 3.5,
+      "build_product": 34.8,
+      "records_checks": 60.2,
+      "wait_reply": 2325.6,
+      "commit_hooks": 6.3,
+      "run_tests": 250.8,
+      "mixed_shell": 33.0,
+      "write_spec": 25.4
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 190,
+      "output": 88485,
+      "cache_creation": 810264,
+      "cache_read": 9791120
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 554551,
+        "reread": 4775589
+      },
+      "wait_machine": {
+        "new": 65863,
+        "reread": 385953
+      },
+      "think_reply": {
+        "new": 16930,
+        "reread": 786358
+      },
+      "decision_pages": {
+        "new": 180304,
+        "reread": 0
+      },
+      "build_product": {
+        "new": 8260,
+        "reread": 319767
+      },
+      "records_checks": {
+        "new": 39955,
+        "reread": 1193352
+      },
+      "commit_hooks": {
+        "new": 4135,
+        "reread": 200379
+      },
+      "run_tests": {
+        "new": 18871,
+        "reread": 1430149
+      },
+      "mixed_shell": {
+        "new": 5653,
+        "reread": 572633
+      },
+      "write_spec": {
+        "new": 4417,
+        "reread": 126940
+      }
+    }
+  },
+  "prompts": {
+    "harness": 1,
+    "handoff": 4,
+    "instruction": 3,
+    "deliver": 1
+  },
+  "owner_decisions": [
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "What you hear when the daily check does not run",
+      "answer": "Look at the last green time whenever you run the health check",
+      "day": "2026-12-15",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "A check that was killed halfway",
+      "answer": "Clear a leftover marker when its process is gone",
+      "day": "2026-12-15",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D3",
+      "header": "Which copy of the script the schedule runs",
+      "answer": "Run the script as it is on origin/main",
+      "day": "2026-12-15",
+      "outcome": "overridden",
+      "theme": "other",
+      "category": "code",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D4",
+      "header": "A second run on the same day",
+      "answer": "One log file per run, named with the time",
+      "day": "2026-12-15",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "2026-12-15-winston-wolf-silence",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "8f58b4147"
+    },
+    {
+      "id": "2026-12-15-winston-wolf-silence",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "cd7915467"
+    },
+    {
+      "id": "2026-12-15-winston-wolf-silence",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "3ea6630a2"
+    }
+  ],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 5,
+    "slow": [
+      [
+        621,
+        "R=~/.factory/runs/github.com/plaktoz/test-adapters/dashboard"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 10.9,
+    "PostToolUse": 7.3,
+    "PostToolBatch": 7.2,
+    "Stop": 0.9
+  }
+}
