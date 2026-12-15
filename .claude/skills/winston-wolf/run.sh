@@ -20,16 +20,22 @@ run() {
   mkdir "$OUT/lock" 2>/dev/null || { echo "winston-wolf is already running" >&2; return 0; }
   tree="$(mktemp -d)"; trap cleanup EXIT
   git -C "$REPO" fetch -q origin main || { echo "fetch failed" >"$log"; fail "fetch of origin/main failed"; return 1; }
-  sha="$(git -C "$REPO" rev-parse --short origin/main)"
-  git -C "$REPO" worktree add -q --detach "$tree/wt" origin/main || { fail "could not make a worktree"; return 1; }
+  REF="${WOLF_REF:-origin/main}"; sha="$(git -C "$REPO" rev-parse --short "$REF")"
+  git -C "$REPO" worktree add -q --detach "$tree/wt" "$REF" || { fail "could not make a worktree"; return 1; }
   local start; start=$(date +%s); : >"$log"; local bad=""
   echo "origin/main $sha, $(date)" >>"$log"
   for part in engine launcher; do
     # Only the engine venv has xdist; the launcher suite is short enough to run on one core.
-    local par=""; [ "$part" = engine ] && par="-n 6"
+    local par="" sel=""; [ "$part" = engine ] && { par="-n 6"; sel='-m "not flaky_under_load"'; }
     ( cd "$tree/wt/factory/$part" && PYTHONUNBUFFERED=1 PYTHONPATH="$tree/wt/factory/engine:$tree/wt/factory/launcher" \
-      "$REPO/factory/$part/.venv/bin/python" -m pytest tests -q $par -p no:cacheprovider -rfE ) >>"$log" 2>&1 || bad="$bad $part"
+      eval "\"$REPO/factory/$part/.venv/bin/python\" -m pytest tests -q $par $sel -p no:cacheprovider -rfE" ) >>"$log" 2>&1 || bad="$bad $part"
   done
+  # Quarantine: tests that pass alone and fail under load run last, alone, with nothing else running. A failure here is real.
+  echo "--- quarantined tests, run alone" >>"$log"
+  ( cd "$tree/wt/factory/engine" && PYTHONUNBUFFERED=1 PYTHONPATH="$tree/wt/factory/engine" \
+    "$REPO/factory/engine/.venv/bin/python" -m pytest tests -q -n 0 -m flaky_under_load -p no:cacheprovider -rfE ) >>"$log" 2>&1
+  # Exit 5 means no test is quarantined, which is fine: the list may be empty.
+  local q=$?; [ $q -ne 0 ] && [ $q -ne 5 ] && bad="$bad quarantine"
   local mins=$(( ($(date +%s) - start) / 60 ))
   echo "done in ${mins}m; failing:${bad:- none}" >>"$log"
   if [ -n "$bad" ]; then

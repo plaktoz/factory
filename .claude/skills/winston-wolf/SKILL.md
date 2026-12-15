@@ -11,6 +11,15 @@ A pull request runs the fast checks. This skill runs the full suites (about 6 mi
 2. **On a failure** it sends one Telegram message naming the failing tests and the log path. Read the log's `FAILED` and `ERROR` lines. Run each failing test alone with its suite's venv (`factory/engine/.venv/bin/python -m pytest <id> -n 0`). A test that passes alone and failed under load is flaky: say so and file an issue, do not fix it here. A test that fails alone is a real break: find the merge that caused it with `git log` on the test's subject, and open a fix.
 3. **Set up the daily run.** `.claude/skills/winston-wolf/run.sh install` writes the launchd entry for 07:30 and prints the `launchctl bootstrap` line. It loads nothing. The owner runs that line. `run.sh remove` deletes it. launchd runs a missed job when the laptop wakes.
 
+## Which tests run where
+
+Two lists beside the engine's `tests/conftest.py` mark tests, so one file holds each list and no decorator is needed:
+
+- `tests/slow_tests.txt` (`slow`): 10 s or more. A pull request can run `pytest -m "not slow"`, about 1.5 minutes faster than the full suite; this daily run runs them all.
+- `tests/flaky_under_load.txt` (`flaky_under_load`): passes alone, fails under load or on a slow network. The daily run leaves it out of the main run and then runs it alone. It fails the run only if it fails alone, which is a real break.
+- A line in either list that names no test fails the whole-suite collection, so a rename cannot leave a stale entry.
+- To add a test to the quarantine, show first that it passed alone and failed in a full run, then add its id. Take it out after 14 daily runs where it passed.
+
 ## Rules
 
 - Say nothing on a green run. A message for a pass is noise.
