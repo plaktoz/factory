@@ -1,0 +1,4 @@
+# Tests that pass alone and fail under load or on a slow network. conftest.py marks each one `flaky_under_load`.
+# A failure in one is reported apart from the others and does not fail the run on its own (see winston-wolf).
+# Add a test here only after it passed alone and failed in a full run. Remove it when it has passed in 14 daily runs.
+tests/toolchains/test_step_network.py::test_the_shipped_go_test_step_under_srt_downloads_a_module_with_its_grant_and_host
