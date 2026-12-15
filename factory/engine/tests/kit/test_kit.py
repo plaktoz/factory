@@ -386,3 +386,18 @@ def test_doctor_ignores_engine_tests_and_caches_when_it_compares_kits(repo, fake
 
 def test_doctor_says_nothing_about_the_kit_when_the_repo_has_none(repo, fake_kit):
     assert _kit_check(repo) is None            # `init` has not run: repo-config already says so
+
+
+def test_init_copies_a_kit_that_ignores_the_bytecode_the_engine_writes(tmp_path, monkeypatch):
+    """Issue #340: a repo that commits the kit under factory/ staged 54 .pyc files, because init never edits the root
+    .gitignore. The real kit carries its own, so the copy ignores bytecode and the root file stays untouched."""
+    monkeypatch.setattr(kit, "KIT_SOURCE", Path(kit.__file__).resolve().parents[2])  # the real factory/ folder
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    kit.init_repo(repo)
+    cache = repo / "factory" / "engine" / "factory_engine" / "__pycache__" / "x.cpython-313.pyc"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_bytes(b"x")
+    assert subprocess.run(["git", "check-ignore", "-q", str(cache)], cwd=repo).returncode == 0
+    assert not (repo / ".gitignore").exists()

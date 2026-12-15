@@ -129,3 +129,12 @@ def test_the_cli_install_and_remove_print_the_shared_shape(home, tmp_path, monke
     assert cli.main(["dashboard", "remove", "--json"]) == 0
     out = capsys.readouterr().out
     assert '"code": "ok"' in out and out.count('"ok": true') == 2
+
+
+def test_the_plist_carries_the_installers_path_so_the_engine_finds_claude(home, tmp_path, monkeypatch):
+    """launchd starts an agent with a bare PATH. A run the dashboard resumed failed at its first Claude task with
+    `claude: binary 'claude' not found` (live check 2026-12-15), so the agent gets the PATH it was installed from."""
+    monkeypatch.setenv("PATH", "/opt/homebrew/bin:/usr/bin:/bin")
+    agents = tmp_path / "LaunchAgents"
+    dashboard_agent.install(home=home, port=8799, target_dir=agents, system="Darwin", runner=Recorder())
+    assert _plist(agents)["EnvironmentVariables"]["PATH"] == "/opt/homebrew/bin:/usr/bin:/bin"

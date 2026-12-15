@@ -57,7 +57,8 @@ def plist_doc(port: int, *, home: Path, command: list[str], log_dir: Path) -> di
         "KeepAlive": True,
         "StandardOutPath": str(log),
         "StandardErrorPath": str(log),
-        "EnvironmentVariables": {"FACTORY_HOME": str(home)},
+        # launchd gives an agent a bare PATH; the engine this starts needs the installer's, to find `claude` (as schedule.py does).
+        "EnvironmentVariables": {"FACTORY_HOME": str(home), "PATH": os.environ.get("PATH", "/usr/bin:/bin")},
     }
 
 

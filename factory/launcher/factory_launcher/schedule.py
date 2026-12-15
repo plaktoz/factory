@@ -19,6 +19,7 @@ import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from factory_engine.errors import FactoryError
 
@@ -60,7 +61,8 @@ def launchd_plist(every_seconds: int, *, home: Path, command: list[str]) -> str:
         f"  <key>StartInterval</key>\n  <integer>{every_seconds}</integer>\n"
         f"  <key>StandardOutPath</key>\n  <string>{log}</string>\n"
         f"  <key>StandardErrorPath</key>\n  <string>{log}</string>\n"
-        f"  <key>EnvironmentVariables</key>\n  <dict>\n    <key>FACTORY_HOME</key>\n    <string>{home}</string>\n  </dict>\n"
+        f"  <key>EnvironmentVariables</key>\n  <dict>\n    <key>FACTORY_HOME</key>\n    <string>{home}</string>\n"
+        f"    <key>PATH</key>\n    <string>{escape(os.environ.get('PATH', '/usr/bin:/bin'))}</string>\n  </dict>\n"
         "</dict>\n</plist>\n"
     )
 
