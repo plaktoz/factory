@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# winston-wolf: the daily full-suite check of origin/main. `run` tests, `install` adds the daily launchd job, `remove` deletes it.
+# Tests run in a throwaway worktree of origin/main, so a half-edited checkout cannot change the result. The engine and
+# launcher venvs are the main checkout's; PYTHONPATH points them at the worktree's code.
+set -u
+REPO="${WOLF_REPO:-$(git -C "$(dirname "$0")" rev-parse --show-toplevel)}"
+OUT="${WOLF_OUT:-$HOME/.factory/winston-wolf}"
+LABEL="com.factory.winston-wolf"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+NOTIFY="$HOME/.claude/channels/telegram/notify.sh"
+
+cleanup() {
+  rm -rf "$OUT/lock"
+  [ -n "${tree:-}" ] && { git -C "$REPO" worktree remove --force "$tree/wt" 2>/dev/null; rm -rf "$tree"; }
+}
+
+run() {
+  mkdir -p "$OUT"; local stamp log sha; stamp="$(date +%Y-%m-%d)"; log="$OUT/$stamp.log"
+  # One run at a time: a second one while the first still tests would double the machine load and skew timings.
+  mkdir "$OUT/lock" 2>/dev/null || { echo "winston-wolf is already running" >&2; return 0; }
+  tree="$(mktemp -d)"; trap cleanup EXIT
+  git -C "$REPO" fetch -q origin main || { echo "fetch failed" >"$log"; fail "fetch of origin/main failed"; return 1; }
+  sha="$(git -C "$REPO" rev-parse --short origin/main)"
+  git -C "$REPO" worktree add -q --detach "$tree/wt" origin/main || { fail "could not make a worktree"; return 1; }
+  local start; start=$(date +%s); : >"$log"; local bad=""
+  echo "origin/main $sha, $(date)" >>"$log"
+  for part in engine launcher; do
+    # Only the engine venv has xdist; the launcher suite is short enough to run on one core.
+    local par=""; [ "$part" = engine ] && par="-n 6"
+    ( cd "$tree/wt/factory/$part" && PYTHONUNBUFFERED=1 PYTHONPATH="$tree/wt/factory/engine:$tree/wt/factory/launcher" \
+      "$REPO/factory/$part/.venv/bin/python" -m pytest tests -q $par -p no:cacheprovider -rfE ) >>"$log" 2>&1 || bad="$bad $part"
+  done
+  local mins=$(( ($(date +%s) - start) / 60 ))
+  echo "done in ${mins}m; failing:${bad:- none}" >>"$log"
+  if [ -n "$bad" ]; then
+    fail "origin/main $sha: the$bad suite failed after ${mins}m. $(grep -hE '^(FAILED|ERROR)' "$log" | head -5 | cut -c1-120 | tr '\n' ';') Log: $log"
+    return 1
+  fi
+  echo "ok origin/main $sha in ${mins}m" >"$OUT/last-ok"
+}
+
+fail() { [ -x "$NOTIFY" ] && "$NOTIFY" "winston-wolf: $1" >/dev/null 2>&1; echo "winston-wolf: $1" >&2; }
+
+install() {
+  mkdir -p "$(dirname "$PLIST")" "$OUT"
+  cat >"$PLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>$REPO/.claude/skills/winston-wolf/run.sh</string><string>run</string></array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string><key>WOLF_REPO</key><string>$REPO</string></dict>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>30</integer></dict>
+  <key>StandardOutPath</key><string>$OUT/launchd.log</string><key>StandardErrorPath</key><string>$OUT/launchd.log</string>
+</dict></plist>
+PL
+  echo "wrote $PLIST"; echo "load it: launchctl bootstrap gui/\$(id -u) $PLIST"
+}
+
+remove() { launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null; rm -f "$PLIST" && echo "removed"; }
+
+case "${1:-run}" in run) run;; install) install;; remove) remove;; *) echo "usage: run.sh run|install|remove" >&2; exit 2;; esac
