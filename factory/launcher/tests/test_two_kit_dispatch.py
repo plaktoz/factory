@@ -224,3 +224,20 @@ def test_a_kit_command_runs_on_the_installed_engine_even_before_the_repo_has_one
         cli.subprocess.run = original
     assert code == 0
     assert len(seen) == 1 and "PYTHONPATH" not in seen[0]
+
+
+def test_an_absolute_path_argument_is_not_taken_for_a_run_id(home, tmp_path, monkeypatch, capfd):
+    """`factory add "title" --body /abs/body.md` once crashed: every bare argument was tried as a run id, and
+    `runs.rglob("/abs/body.md")` raises NotImplementedError (issue #329)."""
+    alpha = _repo(tmp_path, "alpha", "engine-alpha")
+    _run(home, "run-alpha", alpha, "aaaa")  # makes the runs folder exist, as it does on any machine that has run work
+    body = tmp_path / "body.md"
+    body.write_text("text")
+    calls = []
+    monkeypatch.setattr(cli, "_engine_argv", lambda argv, repo: calls.append(argv) or [sys.executable, "-c", "print('OK')"])
+
+    code = cli._engine_passthrough(["add", "a title", "--body", str(body), "--repo", str(alpha)])
+
+    assert code == 0
+    assert str(body) in calls[0]
+    assert "OK" in capfd.readouterr().out

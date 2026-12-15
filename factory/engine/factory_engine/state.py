@@ -308,8 +308,8 @@ def find_by_source(home: Path, key: str, ref: str, body_sha: str) -> str | None:
 
 def find_run(home: Path, run_id: str) -> RunRef | None:
     runs = home / "runs"
-    if not runs.is_dir():
-        return None
+    if not runs.is_dir() or not run_id or Path(run_id).name != run_id:
+        return None  # a run id is one folder name; a path (an absolute `--body`, say) is never one, and rglob rejects it
     for d in runs.rglob(run_id):
         if d.is_dir() and d.name == run_id and (d / "run.json").is_file():
             key = str(d.parent.relative_to(runs))
