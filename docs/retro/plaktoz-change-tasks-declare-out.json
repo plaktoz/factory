@@ -1,0 +1,108 @@
+{
+  "task": "change-tasks-declare-out",
+  "branch": "plaktoz/change-tasks-declare-out",
+  "base": "origin/main",
+  "sessions": [
+    "a8831c16-f9bd-4e4c-893e-00963311c3fc"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 47,
+    "spec": 0,
+    "process": 0
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "live-feature-rerun"
+  ],
+  "time": {
+    "wall_s": 1258.3,
+    "buckets": {
+      "agent_think": 0.7,
+      "think_reply": 235.6,
+      "github": 47.9,
+      "deliver_chain": 6.9,
+      "mixed_shell": 0.8,
+      "investigate": 49.2,
+      "run_tests": 133.8,
+      "wait_machine": 783.0,
+      "delegate": 0.5
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 104,
+      "output": 17855,
+      "cache_creation": 149624,
+      "cache_read": 3516893
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 26362,
+        "reread": 321722
+      },
+      "deliver_chain": {
+        "new": 3598,
+        "reread": 143757
+      },
+      "mixed_shell": {
+        "new": 666,
+        "reread": 48386
+      },
+      "investigate": {
+        "new": 127979,
+        "reread": 2402910
+      },
+      "run_tests": {
+        "new": 3871,
+        "reread": 242297
+      },
+      "wait_machine": {
+        "new": 3544,
+        "reread": 218137
+      },
+      "think_reply": {
+        "new": 537,
+        "reread": 69387
+      },
+      "delegate": {
+        "new": 1026,
+        "reread": 70297
+      }
+    }
+  },
+  "prompts": {
+    "harness": 2,
+    "handoff": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 1,
+    "slow": [
+      [
+        541,
+        "R=~/.factory/runs/github.com/plaktoz/factory-live-feature-ch"
+      ],
+      [
+        121,
+        ".venv/bin/python -m pytest tests/workflow tests/engine -q -n"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 6.2,
+    "PostToolUse": 4.7,
+    "PostToolBatch": 5.1,
+    "Stop": 0.2
+  }
+}

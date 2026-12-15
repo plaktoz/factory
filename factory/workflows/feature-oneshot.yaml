@@ -16,7 +16,7 @@ defaults:
 stages:
   # Command task: the request's change must validate with `openspec validate --strict` (E4, Q8, Q10).
   - id: spec
-    tasks: [{id: validate, cmd: [factory, change, validate]}]
+    tasks: [{id: validate, cmd: [factory, change, validate], out: validate.log}]
   - id: implement
     needs: [spec]
     tasks: [{id: change, skill: implement, scope: ["**"], helpers: {mode: off}, out: change.json}]
@@ -45,4 +45,4 @@ stages:
   # Command task, in the run's branch, so the pull request carries the merged specs (E6).
   - id: archive
     needs: [security]
-    tasks: [{id: archive, cmd: [factory, change, archive]}]
+    tasks: [{id: archive, cmd: [factory, change, archive], out: archive.log}]
