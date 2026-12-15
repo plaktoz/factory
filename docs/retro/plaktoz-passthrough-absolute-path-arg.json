@@ -1,0 +1,138 @@
+{
+  "task": "passthrough-absolute-path-arg",
+  "branch": "plaktoz/passthrough-absolute-path-arg",
+  "base": "origin/main",
+  "sessions": [
+    "a8831c16-f9bd-4e4c-893e-00963311c3fc"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 19,
+    "spec": 0,
+    "process": 0
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "live-feature-rerun"
+  ],
+  "time": {
+    "wall_s": 1592.3,
+    "buckets": {
+      "agent_think": 0.7,
+      "think_reply": 313.8,
+      "github": 89.0,
+      "deliver_chain": 26.2,
+      "mixed_shell": 0.8,
+      "investigate": 80.5,
+      "run_tests": 253.2,
+      "wait_machine": 784.4,
+      "delegate": 0.5,
+      "ask_owner": 1.8,
+      "wait_question": 36.3,
+      "build_product": 1.6,
+      "commit_hooks": 3.6
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 164,
+      "output": 30261,
+      "cache_creation": 171759,
+      "cache_read": 6732815
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 29402,
+        "reread": 621264
+      },
+      "deliver_chain": {
+        "new": 5780,
+        "reread": 365518
+      },
+      "mixed_shell": {
+        "new": 666,
+        "reread": 48386
+      },
+      "investigate": {
+        "new": 147513,
+        "reread": 4419608
+      },
+      "run_tests": {
+        "new": 7665,
+        "reread": 475635
+      },
+      "wait_machine": {
+        "new": 4333,
+        "reread": 328297
+      },
+      "think_reply": {
+        "new": 537,
+        "reread": 69387
+      },
+      "delegate": {
+        "new": 1026,
+        "reread": 70297
+      },
+      "ask_owner": {
+        "new": 1372,
+        "reread": 101459
+      },
+      "build_product": {
+        "new": 1790,
+        "reread": 115918
+      },
+      "commit_hooks": {
+        "new": 2100,
+        "reread": 117046
+      }
+    }
+  },
+  "prompts": {
+    "harness": 2,
+    "handoff": 1
+  },
+  "owner_decisions": [
+    {
+      "source": "question",
+      "header": "Pilot merge",
+      "question": "The pilot repo plaktoz/factory-live-feature-check holds its own copy of the kit, with the old feature workflows that cannot finish `validate` or `archive`. To rerun the readme-version-line feature run I must update that copy (the two workflow files, +4/-4 lines, from main #336) on the pilot repo's main. May I do that?",
+      "day": "2026-12-15",
+      "theme": "other",
+      "outcome": "followed",
+      "answer": "Yes, PR then merge (Recommended)",
+      "category": "other",
+      "importance": "medium",
+      "trigger": "no-clear-winner"
+    }
+  ],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 2,
+    "interrupts": 0,
+    "secret_scans": 4,
+    "slow": [
+      [
+        541,
+        "R=~/.factory/runs/github.com/plaktoz/factory-live-feature-ch"
+      ],
+      [
+        121,
+        ".venv/bin/python -m pytest tests/workflow tests/engine -q -n"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 9.3,
+    "PostToolUse": 7.1,
+    "PostToolBatch": 7.3,
+    "Stop": 0.2,
+    "PostToolUseFailure": 0.1
+  }
+}
