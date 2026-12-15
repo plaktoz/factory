@@ -38,11 +38,20 @@ A run SHALL make the folder `<out>/lock` first and, if that fails, print `winsto
 #### Scenario: a leftover lock stops every later run
 - **CRITERION:** A lock left by a killed run is detected and cleared, or reported. (not ticked: not built; checked 2026-12-15, with a lock folder made by hand `run.sh run` printed `winston-wolf is already running` and exited 0, and the lock folder holds no process id today)
 - **WHEN** `<out>/lock` exists and no run is alive
-- **THEN** the lock holds the run's process id in `<out>/lock/pid`; a start that finds a lock whose process is gone clears it and runs, and one whose process is alive exits 0 with `winston-wolf is already running` (decided 2026-12-15 at the recommendation, `winston-wolf-clears-a-dead-lock`; not built)
+- **THEN** the lock holds the run's process id in `<out>/lock/pid`; a start that finds a lock whose process is gone clears it and runs, and one whose process is alive exits 0 with `winston-wolf is already running` (decision `2026-12-15-winston-wolf-silence` D2; not built)
+- **Test:** none, because it is not built
+
+### Requirement: `factory doctor` reports the age of the last green run and warns when it is older than 2 days
+`factory doctor` SHALL print one line from `<out>/last-ok`: the commit and the age of the file, such as `winston-wolf: last green 2026-12-15, 2 days ago`. It SHALL warn when the file is older than 2 days or missing. A green run still sends no message, so silence in Telegram means green or not run; doctor is where the difference shows (decision `2026-12-15-winston-wolf-silence` D1).
+
+#### Scenario: a check that has not run is visible in doctor
+- **CRITERION:** `factory doctor` names the last green commit and its age, and warns past 2 days. (not ticked: not built; checked 2026-12-15 that `last-ok` holds `ok origin/main <sha> in <n>m` and that `factory doctor` takes `--as-scheduler` and `--json`)
+- **WHEN** `last-ok` is 3 days old
+- **THEN** doctor prints the warning with the date and the commit
 - **Test:** none, because it is not built
 
 ### Requirement: The daily job is a launchd entry for 07:30, and `install` writes it without loading it
-`run.sh install` SHALL write `~/Library/LaunchAgents/com.factory.winston-wolf.plist` and print the `launchctl bootstrap` line, and load nothing. The entry runs `/bin/bash <repo>/.claude/skills/winston-wolf/run.sh run` at 07:30 with `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin` and `WOLF_REPO=<repo>`, and logs to `<out>/launchd.log`. `run.sh remove` unloads the entry and deletes the file. launchd runs a job missed during sleep when the Mac wakes. macOS only: on Linux the entry is not written (not built).
+`run.sh install` SHALL write `~/Library/LaunchAgents/com.factory.winston-wolf.plist` and print the `launchctl bootstrap` line, and load nothing. The entry runs the check's `run.sh` as it is on `origin/main`, not the file in the main checkout (decision D3; not built: today the entry runs `/bin/bash <repo>/.claude/skills/winston-wolf/run.sh run`), at 07:30 with `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin` and `WOLF_REPO=<repo>`, and logs to `<out>/launchd.log`. `run.sh remove` unloads the entry and deletes the file. launchd runs a job missed during sleep when the Mac wakes. macOS only: on Linux the entry is not written (not built).
 
 #### Scenario: the scheduled run starts under launchd
 - **CRITERION:** After `launchctl kickstart gui/$(id -u)/com.factory.winston-wolf`, launchd starts the job (`runs` goes from 0 to 1) and the run holds `<out>/lock`. (checked live 2026-12-15 21:29: before the kick `runs = 0` and `last exit code = (never exited)`; after it `state = running`, `runs = 1`; not covered by a test; the 07:30 timer itself has not fired yet)
@@ -61,21 +70,9 @@ A run SHALL make the folder `<out>/lock` first and, if that fails, print `winsto
 | Set up the daily run | `run.sh install`, then the `launchctl bootstrap gui/$(id -u) <plist>` line it prints | The entry exists and the next 07:30 fires it. |
 | Stop the daily run | `run.sh remove` | The entry is unloaded and its file is deleted. |
 | See whether it is alive | `launchctl print gui/$(id -u)/com.factory.winston-wolf` | `runs`, `last exit code` and `job state`. `cat ~/.factory/winston-wolf/last-ok` names the last green commit. |
-| Find out why it failed | `grep -E '^(FAILED|ERROR)' ~/.factory/winston-wolf/<date>.log` | The failing tests. Run each alone with its suite's venv and `-n 0`: if it passes alone it is flaky (file an issue); if it fails alone it is a real break (find the merge with `git log`, open a fix). |
+| Find out why it failed | `grep -E '^(FAILED|ERROR)' ~/.factory/winston-wolf/<date>-<hhmm>.log` | The failing tests. Run each alone with its suite's venv and `-n 0`: if it passes alone it is flaky (file an issue); if it fails alone it is a real break (find the merge with `git log`, open a fix). |
 
-A second run on the same day writes the same `<date>.log`, so it replaces the first run's log. Read the first log before starting another.
-
-## Choices made at the recommendation, not built
-
-Each was a reversible choice with no stop trigger, so it was taken at the recommendation and logged in `docs/decisions.md` (2026-12-15). The script does not do them yet.
-
-| Choice | Today | Decided |
-| --- | --- | --- |
-| A leftover lock | Every later run exits 0 and says nothing. | The lock holds the run's process id; a dead one is cleared (`winston-wolf-clears-a-dead-lock`). |
-| Where the job's script comes from | The main checkout's `run.sh`, so a branch checked out there changes the daily check. | `install` copies `run.sh` to `~/.factory/winston-wolf/run.sh` and the entry runs the copy, so a branch cannot change it; `install` is rerun to update it (`winston-wolf-runs-a-pinned-copy`). |
-| A second run on one day | It overwrites that day's log. | The log is `<date>-<hhmm>.log` (`winston-wolf-logs-one-file-per-run`). |
-
-One choice is the owner's and is on a decision page: what happens when a run never starts (a Mac that is off or an entry that is not loaded sends nothing today).
+Each run writes its own log, `<out>/<date>-<hhmm>.log`, so a second run on the same day does not replace the first (decision D4; not built: today the script still writes `<date>.log` and empties it at the start).
 
 ## Decisions
 
@@ -83,5 +80,8 @@ A row changes only through a new `proposed` ADR in `docs/adr/`. The Id cell is t
 
 | Rule | Why | Not chosen | Id |
 | --- | --- | --- | --- |
-| A green run is silent, and a failure sends one Telegram message. | A message for a pass is noise, and the owner reads a message only when it needs action. | A message on every run, and a weekly summary. | None recorded: the rule is in the skill's `SKILL.md` (Rules), and no ADR or decision line names it |
 | A test that fails only under load goes in `tests/flaky_under_load.txt` and runs alone after the main run. It is removed after 14 daily runs where it passed. | A full run was failing on tests that pass alone; running them alone separates a load problem from a break. Fixing the tests is not part of this check. | Rerun a failed test in the same run. Delete the test. | None recorded: the rule is in the skill's `SKILL.md` (Which tests run where) |
+| A green run is silent, and a failing run sends one Telegram message. `factory doctor` shows the age of the last green run and warns past 2 days, so a check that did not run is visible. | A message for a pass is noise. Until 2026-12-15 21:29 launchd had never started the job, so silence could not tell green from not run; `last-ok` already holds the time, so doctor needs no second job. | A second morning job (another thing that can stop quietly). A message on every green run (reverses the silent-green rule). Leave it silent (the check was dead for a day unseen). | `2026-12-15-winston-wolf-silence` (D1 check-at-doctor) |
+| A lock records its run's process id, and a start clears a lock whose process is gone. | A run killed mid-suite left `<out>/lock`, and every later run printed "already running" and exited 0 with no message (tried by hand 2026-12-15). | Clear a lock older than 3 hours (a guess that can start two runs at once). Keep it and clear it by hand (it sticks silently). | `2026-12-15-winston-wolf-silence` (D2 clear-dead-lock) |
+| The scheduled job runs the check's script as it is on `origin/main`, not the copy in the main checkout. | The tests already come from `origin/main`; the script that ran them came from whatever branch the main folder had out, and the main folder was on a work branch on 2026-12-15. The owner chose this over a pinned copy. | A pinned copy in `~/.factory/winston-wolf/` (a script fix reaches the schedule only after a reinstall; the recommended option). Run the main checkout's file as before (a checked-out branch changes the check). | `2026-12-15-winston-wolf-silence` (D3 run-from-origin, not the recommendation) |
+| Each run writes its own log, `<date>-<hhmm>.log`. | A second run on 2026-12-15 emptied the log of the 12:37 run, so a failing morning run is lost when it is rerun to look. | One log per day with later runs appended (long files). One log per day that the last run replaces (loses the first). | `2026-12-15-winston-wolf-silence` (D4 log-per-run) |
