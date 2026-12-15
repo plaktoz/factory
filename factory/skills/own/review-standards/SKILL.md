@@ -5,7 +5,9 @@ description: Review a change against the repo's own coding standards.
 
 Read the repo's `AGENTS.md` and the standards it points to. Check the changed files against them and list each finding with its file, line, severity (low, medium, high) and the rule it breaks. Report only what you can cite.
 
-The artifact's schema is `review-findings`, defined by module 5.
+## What to write
+
+The `review-findings` schema. Each finding is an object with `file`, `line`, `severity` (`low`, `medium` or `high`), `rule` and `message`, and no other key: a key such as `blocking` fails the gate. `rule` names the standard the code breaks, for example `AGENTS.md: add a test for new logic`. `message` says what the code shows in one or two sentences. The top level holds `schema_version: 1` and a `findings` array. When there is nothing to report, write an empty `findings` array.
 
 ## Rules for every factory skill
 

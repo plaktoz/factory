@@ -5,7 +5,9 @@ description: Check that a change does what the request asked.
 
 Compare the change with the request's acceptance criteria, one by one. For each, say whether the change meets it and cite the code or test that shows it. A criterion with no evidence is a finding.
 
-The artifact's schema is `review-findings`, defined by module 5.
+## What to write
+
+The `review-findings` schema. Each finding is an object with `file`, `line`, `severity` (`low`, `medium` or `high`), `rule` and `message`, and no other key: a key such as `blocking` fails the gate. `rule` names the criterion or requirement, for example `criterion: CSV flag`. `message` says what the code shows in one or two sentences. The top level holds `schema_version: 1` and a `findings` array. When there is nothing to report, write an empty `findings` array.
 
 ## Checking the change's spec deltas
 

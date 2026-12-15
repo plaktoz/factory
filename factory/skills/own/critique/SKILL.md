@@ -5,7 +5,11 @@ description: Challenge a result and list what is wrong with it.
 
 Read the result and the evidence behind it. List each weakness: an uncited claim, a missing case, a test that would pass even if the code were wrong. Rate each finding low, medium or high.
 
-The artifact's schema is `review-findings`, defined by module 5. A critique decides pass or fail, so it is the factory's own and an upstream skill never replaces it.
+## What to write
+
+The `review-findings` schema. Each finding is an object with `file`, `line`, `severity` (`low`, `medium` or `high`), `rule` and `message`, and no other key: a key such as `blocking` fails the gate. `rule` names the weakness, for example `test passes on wrong code`. `message` says what the evidence shows in one or two sentences. The top level holds `schema_version: 1` and a `findings` array. When there is nothing to report, write an empty `findings` array.
+
+A critique decides pass or fail, so it is the factory's own and an upstream skill never replaces it.
 
 ## Rules for every factory skill
 
