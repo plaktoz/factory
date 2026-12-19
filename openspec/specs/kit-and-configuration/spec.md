@@ -248,6 +248,7 @@ factory/                    the kit: replaced whole on update, never edited
                             spec; the owner accepted the wave 3 drafts as the phase 1 schemas, see
                             [module 5](../workflows-and-plugins/spec.md#report-schemas)). `merge` is checked by `factory/schemas/merge.schema.json`, written by hand because module 13 builds the file from a dict; its tests are in `tests/delivery/test_delivery.py`)
   engine/                   Python engine and the factory CLI (copied by init and upgrade without its tests/ folder, so each snapshot carries it)
+  launcher/                 the launcher (copied without its tests/ folder, which imports the engine's tests/tiers.py; #382)
   adapters/tracker/         file, github
   adapters/worker/          claude, command, fake
   dashboard/                the dashboard page (plain HTML in 1a, prebuilt React bundle in 1b), served by the launcher
