@@ -1,0 +1,149 @@
+{
+  "task": "review-agentmd-file",
+  "branch": "plaktoz/review-agentmd-file",
+  "base": "origin/main",
+  "sessions": [
+    "48d64644-20c5-4643-8720-a8acc76bb598"
+  ],
+  "commits": 6,
+  "lines": {
+    "product": 0,
+    "spec": 17,
+    "process": 25
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "session-48d64644"
+  ],
+  "time": {
+    "wall_s": 2516.6,
+    "buckets": {
+      "investigate": 955.4,
+      "think_reply": 460.4,
+      "delegate": 7.9,
+      "github": 49.1,
+      "wait_machine": 480.2,
+      "wait_reply": 344.9,
+      "records_checks": 80.7,
+      "commit_hooks": 18.6,
+      "mixed_shell": 119.3
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 118,
+      "output": 61542,
+      "cache_creation": 174237,
+      "cache_read": 5126607
+    },
+    "subagent": {
+      "input": 20,
+      "output": 5553,
+      "cache_creation": 50363,
+      "cache_read": 332158
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 155105,
+        "reread": 2147642
+      },
+      "delegate": {
+        "new": 2328,
+        "reread": 45275
+      },
+      "github": {
+        "new": 19026,
+        "reread": 640429
+      },
+      "think_reply": {
+        "new": 26015,
+        "reread": 521469
+      },
+      "records_checks": {
+        "new": 71941,
+        "reread": 1164375
+      },
+      "commit_hooks": {
+        "new": 5773,
+        "reread": 319339
+      },
+      "mixed_shell": {
+        "new": 11645,
+        "reread": 620236
+      }
+    }
+  },
+  "prompts": {
+    "harness": 3,
+    "approve": 3,
+    "instruction": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2026-12-20-agents-md-review",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "e41ffc243"
+    },
+    {
+      "id": "2026-12-20-agents-md-review",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "fda8b2697"
+    },
+    {
+      "id": "integration-off-until-363",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "932be5fdd"
+    },
+    {
+      "id": "2026-12-20-agents-md-review",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "f57b62587"
+    },
+    {
+      "id": "2026-12-20-agents-md-review",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "f57b62587"
+    },
+    {
+      "id": "2026-12-20-agents-md-review",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "f57b62587"
+    },
+    {
+      "id": "2026-12-20-agents-md-review",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "f57b62587"
+    }
+  ],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 5,
+    "slow": [
+      [
+        601,
+        "until [ -s /private/tmp/claude-501/-Users-tianhonglee-orca-w"
+      ],
+      [
+        256,
+        "timeout 590 python3 -I .claude/skills/adversarial-review/rev"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.9,
+    "PreToolUse": 13.6,
+    "PostToolUse": 14.5,
+    "PostToolBatch": 13.0,
+    "Stop": 7.0,
+    "PostToolUseFailure": 0.3
+  }
+}

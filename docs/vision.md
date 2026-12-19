@@ -14,7 +14,7 @@ Where the project ends up, and which way to lean when no rule settles a choice. 
 
 A fully autonomous agentic tool, **autonomous within the owner's policy**. The owner sets direction and policy once: which repos, what may merge, and what stays the owner's to decide. The factory takes the work, plans it, builds it, verifies it, merges it where the policy allows, and reports. The owner is asked only for what the policy marks as theirs.
 
-What stays the owner's is whatever the stop triggers in `AGENTS.md` name: a choice that reopens a recorded decision, changes scope, costs a lot to reverse (a public post under the owner's name, a shared data format, a new dependency), or has no clearly better option. Everything else the factory decides, logs and reports.
+What stays the owner's is whatever the stop triggers in `AGENTS.md` name: a choice that deletes data or rewrites published history; adds a dependency or a licence, spends money, or posts publicly under the owner's name (to file or comment on an issue in the factory's own source repo does not count); touches secrets, credentials or the sandbox; changes a data format or shared contract other work reads; or reopens a recorded decision, or changes scope or phase. Everything else the factory decides, logs and reports.
 
 The scarce resource is the owner's attention. Tokens, machine time and agent sessions are cheap next to it. A design that saves an hour of compute but adds a question for the owner is usually worse.
 
