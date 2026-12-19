@@ -1,0 +1,60 @@
+{
+  "task": "unattended-sessions",
+  "branch": "unattended-sessions",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 4,
+  "lines": {
+    "product": 0,
+    "spec": 6,
+    "process": 384
+  },
+  "adrs_added": 2,
+  "agent_runs": [
+    "session-20389553"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2026-12-19-unattended-sessions",
+      "importance": "medium",
+      "category": "process and records",
+      "commit": "f6b0d80cd"
+    },
+    {
+      "id": "2026-12-19-unattended-sessions",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "730d5da76"
+    },
+    {
+      "id": "2026-12-19-unattended-sessions",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "da4cf320c"
+    },
+    {
+      "id": "2026-12-19-unattended-sessions",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "9ce142562"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {}
+}
