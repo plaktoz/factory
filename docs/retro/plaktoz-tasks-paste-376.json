@@ -1,0 +1,248 @@
+{
+  "task": "tasks-paste-376",
+  "branch": "plaktoz/tasks-paste-376",
+  "base": "origin/main",
+  "sessions": [
+    "38247f8d-6e70-446f-bb6e-6ce21c2cfcdc"
+  ],
+  "commits": 5,
+  "lines": {
+    "product": 4,
+    "spec": 0,
+    "process": 6
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "38247f8d-6e70-446f-bb6e-6ce21c2cfcdc"
+  ],
+  "time": {
+    "wall_s": 30496.1,
+    "buckets": {
+      "agent_think": 56.9,
+      "think_reply": 4812.5,
+      "investigate": 1223.9,
+      "run_tests": 3333.5,
+      "build_product": 136.8,
+      "deliver_chain": 86.7,
+      "commit_hooks": 139.2,
+      "records_checks": 44.2,
+      "wait_machine": 1957.6,
+      "mixed_shell": 601.8,
+      "wait_permission": 37.9,
+      "github": 105.4,
+      "delegate": 12.4,
+      "push_hooks": 16.1,
+      "away": 17931.2
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 704,
+      "output": 396640,
+      "cache_creation": 1129752,
+      "cache_read": 65217509
+    },
+    "subagent": {
+      "input": 96,
+      "output": 156710,
+      "cache_creation": 100778,
+      "cache_read": 3811659
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 880829,
+        "reread": 37747163
+      },
+      "run_tests": {
+        "new": 554394,
+        "reread": 13811013
+      },
+      "build_product": {
+        "new": 34425,
+        "reread": 3762682
+      },
+      "deliver_chain": {
+        "new": 15877,
+        "reread": 580351
+      },
+      "commit_hooks": {
+        "new": 54501,
+        "reread": 3453280
+      },
+      "records_checks": {
+        "new": 19839,
+        "reread": 752135
+      },
+      "wait_machine": {
+        "new": 13805,
+        "reread": 2815859
+      },
+      "mixed_shell": {
+        "new": 34865,
+        "reread": 2535255
+      },
+      "github": {
+        "new": 151980,
+        "reread": 2385693
+      },
+      "think_reply": {
+        "new": 20819,
+        "reread": 937335
+      },
+      "delegate": {
+        "new": 1379,
+        "reread": 79290
+      },
+      "push_hooks": {
+        "new": 1967,
+        "reread": 169112
+      }
+    }
+  },
+  "prompts": {
+    "handoff": 3,
+    "harness": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "tests-outside-the-lists-are-unit",
+      "importance": "medium",
+      "category": "process and records",
+      "commit": "759458a82"
+    },
+    {
+      "id": "one-scanned-commit-per-template",
+      "importance": "medium",
+      "category": "process and records",
+      "commit": "759458a82"
+    },
+    {
+      "id": "sixty-second-target-is-the-unit-tier",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "e3e07acfd"
+    },
+    {
+      "id": "tests-outside-the-lists-are-unit",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "e3e07acfd"
+    },
+    {
+      "id": "one-scanned-commit-per-template",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "e3e07acfd"
+    },
+    {
+      "id": "unit-tier-is-the-fast-run",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "5d217176c"
+    },
+    {
+      "id": "tests-outside-the-lists-are-unit",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "5d217176c"
+    },
+    {
+      "id": "one-scanned-commit-per-template",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "5d217176c"
+    }
+  ],
+  "friction": {
+    "tool_errors": 2,
+    "interrupts": 0,
+    "secret_scans": 23,
+    "slow": [
+      [
+        203,
+        "sleep 200; tail -c 200 /tmp/tsprof/cpu-run.log"
+      ],
+      [
+        214,
+        "sleep 210; tail -c 200 /tmp/tsprof/cpu-run.log"
+      ],
+      [
+        200,
+        "s=$(date +%s); /usr/bin/time -p .venv/bin/python -m pytest -"
+      ],
+      [
+        196,
+        "cd /Users/tianhonglee/orca/workspaces/factory/feat-improve-t"
+      ],
+      [
+        152,
+        "grep -n \"git(\" tests/engine/conftest.py; python3 - <<'EOF'\ni"
+      ],
+      [
+        160,
+        ".venv/bin/python -m pytest -q -p no:cacheprovider tests/engi"
+      ],
+      [
+        167,
+        "cd /Users/tianhonglee/orca/workspaces/factory/feat-improve-t"
+      ],
+      [
+        159,
+        "cd /Users/tianhonglee/orca/workspaces/factory/feat-improve-t"
+      ],
+      [
+        181,
+        "s=$(date +%s); /usr/bin/time -p .venv/bin/python -m pytest -"
+      ],
+      [
+        236,
+        "cd /Users/tianhonglee/orca/workspaces/factory/feat-improve-t"
+      ],
+      [
+        150,
+        "sleep 150; grep -E \"passed|failed|exit\" /tmp/tsprof/engine-u"
+      ],
+      [
+        120,
+        "sleep 120; grep -E \"passed|failed|exit\" /tmp/tsprof/engine-u"
+      ],
+      [
+        180,
+        "sleep 240; cat /tmp/tsprof/review.out"
+      ],
+      [
+        499,
+        "echo \"tests/drivers/test_cli_end_to_end.py::test_a_chore_run"
+      ],
+      [
+        201,
+        "sleep 200; cat /tmp/tsprof/final-times.txt 2>/dev/null; tail"
+      ],
+      [
+        181,
+        "sleep 180; cat /tmp/tsprof/final-times.txt 2>/dev/null; grep"
+      ],
+      [
+        158,
+        "cd /Users/tianhonglee/orca/workspaces/factory/feat-improve-t"
+      ],
+      [
+        362,
+        "REVIEW_TIMEOUT=420 python3 -I .claude/skills/adversarial-rev"
+      ],
+      [
+        182,
+        "REVIEW_TIMEOUT=360 python3 -I .claude/skills/adversarial-rev"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.8,
+    "PreToolUse": 62.8,
+    "PostToolUse": 53.1,
+    "PostToolBatch": 51.2,
+    "PostToolUseFailure": 0.7,
+    "Stop": 5.6
+  }
+}
