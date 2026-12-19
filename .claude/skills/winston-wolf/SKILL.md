@@ -18,6 +18,7 @@ Two lists beside the engine's `tests/conftest.py` mark tests, so one file holds 
 - `tests/slow_tests.txt` (`slow`): 10 s or more. A pull request can run `pytest -m "not slow"`, about 1.5 minutes faster than the full suite; this daily run runs them all.
 - `tests/flaky_under_load.txt` (`flaky_under_load`): passes alone, fails under load or on a slow network. The daily run leaves it out of the main run and then runs it alone. It fails the run only if it fails alone, which is a real break.
 - A line in either list that names no test fails the whole-suite collection, so a rename cannot leave a stale entry.
+- Tiers, in both suites (`tests/tiers.py` in the engine, shared by the launcher's `tests/conftest.py`): `tests/e2e_tests.txt` (`e2e`, a whole run through the CLI) and `tests/integration_tests.txt` (`integration`, starts a process). Every other test is `unit`, and a unit test that starts a process fails with the list to add it to. `pytest -m unit` is the fast deterministic run: about 7 s for the engine's 768 and 4 s for the launcher's 205 (2026-12-20). This daily run runs every tier.
 - To add a test to the quarantine, show first that it passed alone and failed in a full run, then add its id. Take it out after 14 daily runs where it passed.
 
 ## Rules

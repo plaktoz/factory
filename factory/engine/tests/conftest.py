@@ -35,38 +35,6 @@ def seed_run_snapshots_with_the_checkout_config(monkeypatch):
     monkeypatch.setattr(Engine, "_load", load)
 
 
-# ---- markers: which tests a pull request skips and which the daily run reports apart ------------------------------------
-# `slow` and `flaky_under_load` come from the two lists beside this file, not from decorators, so one place holds each list.
-# `pytest -m "not slow"` is the fast run; `pytest` alone is the full run. A list line that names no test is an error.
+# ---- markers and tiers: tests/tiers.py, shared with the launcher's tests ----------------------------------------------
 
-from pathlib import Path as _Path
-
-_HERE = _Path(__file__).resolve().parent
-_LISTS = {"slow": "slow_tests.txt", "flaky_under_load": "flaky_under_load.txt"}
-
-
-def _listed(name: str) -> set[str]:
-    lines = (_HERE / name).read_text().splitlines()
-    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
-
-
-def pytest_configure(config):
-    config.addinivalue_line("markers", "slow: takes 10 s or more; listed in tests/slow_tests.txt")
-    config.addinivalue_line("markers", "flaky_under_load: passes alone, fails under load; listed in tests/flaky_under_load.txt")
-
-
-def pytest_collection_modifyitems(config, items):
-    listed = {mark: _listed(name) for mark, name in _LISTS.items()}
-    seen: dict[str, set[str]] = {mark: set() for mark in _LISTS}
-    for item in items:
-        node = item.nodeid.split("[")[0]  # ids are relative to the engine folder: tests/<folder>/<file>::<test>
-        for mark, ids in listed.items():
-            if node in ids:
-                item.add_marker(getattr(pytest.mark, mark))
-                seen[mark].add(node)
-    # Only a whole-suite collection can say a listed test is gone: a run of one file sees part of each list.
-    if {str(a).rstrip("/") for a in config.args} <= {"tests", str(_HERE)}:
-        for mark, name in _LISTS.items():
-            missing = sorted(listed[mark] - seen[mark])
-            if missing:
-                raise pytest.UsageError(f"tests/{name} names tests that do not exist: {missing[:3]}")
+from tiers import pytest_collection_modifyitems, pytest_configure, unit_tests_start_no_process  # noqa: E402,F401
