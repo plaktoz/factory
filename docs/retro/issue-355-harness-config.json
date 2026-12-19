@@ -1,0 +1,42 @@
+{
+  "task": "issue-355-harness-config",
+  "branch": "issue-355-harness-config",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 2,
+  "lines": {
+    "product": 126,
+    "spec": 2,
+    "process": 1
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "session-20389553"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "harness-config-per-attempt",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "9a4e4fb0b"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {}
+}

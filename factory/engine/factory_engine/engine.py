@@ -836,6 +836,8 @@ class Engine:
 
     def _start_task(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, spec: TaskSpec):
         """Write the attempt's usage record, then start the worker. The record comes first (write-ahead, module 14)."""
+        harness = self._harness_of(spec)
+        conf = self._harness_conf(harness, stage, spec)  # first: a ${VAR:?...} that is unset stops before any state is written
         ts = self._task_state(run_dir, lock, stage, spec)
         if wf.name == TRIAGE:
             worktree = state.task_dir(run_dir, spec.id) / "work"  # triage has no repo (module 4)
@@ -853,8 +855,7 @@ class Engine:
                 # so a link made only in the run worktree never reaches it (a live run, 2026-11-29: SKILL.md missing).
                 shims.generate_shims(worktree, ["claude"], [skills.resolve_skill(spec.skill, self.repo, self.cfg)])
         ts.worktree = worktree
-        harness = self._harness_of(spec)
-        attempt = usage_mod.start_attempt(run_dir, run, spec.id, stage=stage.id, harness=harness, model_requested=spec.model)
+        attempt = usage_mod.start_attempt(run_dir, run, spec.id, stage=stage.id, harness=harness, model_requested=conf.model)
         ts.attempt, ts.status = attempt, "running"
         state.write_task(run_dir, ts, lock=lock)
         stage_state = next(s for s in run.stages if s.id == stage.id)
@@ -865,7 +866,7 @@ class Engine:
         if self._request_copy_for(run_dir, spec):
             self._copy_request(run_dir, spec)
         ctx = self._context(run, run_dir, stage, spec, attempt, worktree)
-        handle = self._worker_for(spec).start(ctx, HarnessConfig(harness, None, [], {}), run_dir / "tasks" / spec.id / "worker.log")
+        handle = self._worker_for(spec).start(ctx, conf, run_dir / "tasks" / spec.id / "worker.log")
         # The worker runs in its own session (start_new_session), so its process group id is its pid. A fake has no proc.
         proc = handle.data.get("proc")
         ts.worker_pgid = proc.pid if proc is not None else None
@@ -888,6 +889,17 @@ class Engine:
         """A deterministic task (cmd, script or python) runs through CommandAdapter; a skill task goes to the worker
         registered for the configured harness (module 9, Deterministic tasks)."""
         return self.command if self._is_deterministic(spec) else self.workers[self._harness_of(spec)]
+
+    def _harness_conf(self, harness: str, stage: Stage, spec: TaskSpec) -> HarnessConfig:
+        """The machine file's `harnesses.<harness>` entry, resolved when the attempt starts (module 9, Connecting to the
+        LLMs; issue #355). The model is the task's, then the stage routing entry's when it names this harness, then the
+        harness default, then None, which sends no model flag. A harness the machine file does not name, such as the
+        command adapter, gets its name as the command and nothing else."""
+        route = (((self.cfg.repo or {}).get("routing") or {}).get("stages") or {}).get(stage.id) or {}
+        stage_model = route.get("model") if route.get("harness") == harness else None
+        if harness not in (self.cfg.machine.get("harnesses") or {}) or self._is_deterministic(spec):
+            return HarnessConfig(harness, spec.model or stage_model, [], {})
+        return loadcfg.resolve_harness(self.cfg, harness, stage_model=stage_model, task_model=spec.model)
 
     def _harness_of(self, spec: TaskSpec) -> str:
         return self.command.name if self._is_deterministic(spec) else next(iter(self.workers))

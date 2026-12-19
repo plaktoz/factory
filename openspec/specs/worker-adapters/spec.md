@@ -369,7 +369,7 @@ routing:
 
 - **Interpolation** supports `${VAR}`, `${VAR:-default}`, and `${VAR:?message}`, which stops with that message when VAR is unset. Values are resolved when an attempt starts, so a rotated key is picked up without a restart.
 - **No secrets in committed config.** A literal value under `env` in `.factory/config/` is refused at load, where a literal means anything that is not a `${...}` reference. In the per-machine file a literal is allowed, but the engine warns if the file can be read by other users.
-- **Model choice,** first match wins:
+- **Model choice,** first match wins. The engine resolves `harnesses.<h>` (its `command`, `model`, `args` and `env`) with `resolve_harness` when each skill attempt starts, before any state for the attempt is written, so an unset `${VAR:?...}` stops it with `config.invalid` (issue #355; tests: factory/engine/tests/engine/test_harness_config.py). A stage routing entry's `model` counts only when the entry names the same harness:
   1. the task's `model`
   2. the stage routing entry
   3. the harness default
