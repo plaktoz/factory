@@ -1,44 +1,122 @@
 # Factory
 
-A reusable factory for delegated work, software first: a deterministic Python engine that turns a request into reviewed work, with LLM workers doing bounded tasks. Read [`docs/vision.md`](docs/vision.md) next: it says where this is going and which way to lean when no rule settles a choice. The spec is one OpenSpec capability per folder under `openspec/specs/`: `roadmap-phase-1` is the overview, each module is its own capability, and `shared-contracts` and `dependencies` hold the shared contracts and the dependency map. Read a capability's `## Contract` and scenarios before you touch its module. What to work on next is in `docs/tasks.md`.
+This repo builds a reusable factory for delegated work. It starts with software. A deterministic Python engine turns a request into reviewed work. LLM workers do bounded tasks.
 
-`factory/` is the kit that gets copied into other repos, so nothing in it may reference this repo's `docs/`. The paths `docs/adr` and `docs/research` in `delivery.py` are not references: they name folders in the target repo where a run's deliverables go. `.factory/` is created by `factory init` and is not committed here.
+Read [`docs/vision.md`](docs/vision.md) next. It states where this project is going. When no rule settles a choice, use `docs/vision.md` to decide which way to lean.
+
+The spec has one OpenSpec capability per folder under `openspec/specs/`:
+
+- `roadmap-phase-1` is the overview.
+- Each module is its own capability.
+- `shared-contracts` holds the shared contracts.
+- `dependencies` holds the dependency map.
+
+Before you change a module, read the `## Contract` section and the scenarios of its capability. Find what to work on next in `docs/tasks.md`.
+
+`factory/` is the kit. Other repos get a copy of it. Do not reference this repo's `docs/` from any file in `factory/`. The paths `docs/adr` and `docs/research` in `delivery.py` are not references to this repo. They name folders in the target repo. A run puts its deliverables in those folders.
+
+`factory init` creates `.factory/`. Do not commit `.factory/` to this repo.
 
 ## Building a module
 
-- A module is done when every acceptance criterion in its spec has a passing test and its public functions match the contract signatures. Change the spec in the same commit as the code that changes its behavior.
-- Module dependencies follow [the dependency map](openspec/specs/dependencies/spec.md). No module imports `engine.py` or `api.py`; only drivers compose modules. Test against the fakes (`FakeWorkerAdapter`, `FakeTracker`, `FakePullRequests`, `FakeClock`).
-- Add a test for new logic. Never hard-code a secret.
-- Only the process holding a run's lock writes `run.json` and `task.json`.
-- Every state file has a JSON Schema in `factory/schemas/`, and the dataclasses mirror it.
-- Tick an acceptance criterion only with evidence on the same line, for example `- [x] AC-2 Export runs async (test: test_export_async, commit 3f9a1c)`. If you cannot tick it, leave it unticked and say why in one line.
+- When both of these are true, a module is done:
+  - Every acceptance criterion in its capability spec has a passing test.
+  - Its public functions match the contract signatures.
+- If you change a module's behavior, change its capability spec in the same commit.
+- Make module dependencies follow [the dependency map](openspec/specs/dependencies/spec.md).
+- Do not import `engine.py` or `api.py` from a module. Compose modules only in drivers.
+- Test against the fakes: `FakeWorkerAdapter`, `FakeTracker`, `FakePullRequests` and `FakeClock`.
+- Add a test for new logic.
+- Do not hard-code a secret.
+- Write `run.json` and `task.json` only from the process that holds the run's lock.
+- Give every state file a JSON Schema in `factory/schemas/`. Make the dataclasses mirror that schema.
+- Tick an acceptance criterion only with evidence on the same line. Example: `- [x] AC-2 Export runs async (test: test_export_async, commit 3f9a1c)`.
+- If you cannot tick an acceptance criterion, leave it unticked. Write the reason in one line.
 
 ## Deciding
 
-- **Decide by default, and keep working.** Stop for the owner only on a **stop trigger**: the choice
-  - deletes data or rewrites published history;
-  - adds a dependency or a licence, spends money, or posts anything public under the owner's name;
-  - touches secrets, credentials or the sandbox;
-  - changes a data format or shared contract that other work reads;
-  - reopens a `Decisions` row, or changes scope or phase.
+- **Decide by default. Keep working.** Stop for the owner only on a **stop trigger**. If a choice does one of these things, it is a stop trigger:
+  - It deletes data.
+  - It rewrites published history.
+  - It adds a dependency or a licence.
+  - It spends money.
+  - It posts anything public under the owner's name.
+  - It touches secrets, credentials or the sandbox.
+  - It changes a data format or shared contract that other work reads.
+  - It reopens a `Decisions` row.
+  - It changes scope or phase.
 
-  Everything else, decide ([why](openspec/specs/process/spec.md)). To choose between options, follow an existing `Decisions` row, then the spec, then the option that serves the higher principle in [vision section 5](docs/vision.md); if still tied, take the one cheaper to undo.
-- **Record a choice at its cost.** A bug fix, a test or record upkeep: the commit message only. A larger reversible choice: one line in [`docs/decisions.md`](docs/decisions.md) (this is what the review reads), and the same slugs under `## Decided without you` in the pull request body, so the owner can reopen it with "undo `<slug>`". A stop trigger: a `proposed` ADR and a card on the next decision page (the `decision-page` skill: at most one page a day, at most five cards).
-- **Never wait on an answer.** Ask the owner a question only about a reversible choice, with the recommended option first. If no answer comes, take the recommended option and log it as above. A stop trigger never waits in chat: write its ADR, park that piece of work, and go on with work it does not block.
-- **An ADR is a pending question.** `docs/adr/` holds only `proposed` ADRs, named `<date>-<slug>.md`, with YAML front matter `scope` (`global` or `repo`), `repo`, `topic`, `status` and `supersedes` (a list of ADR ids; an id is the file name without `.md`). When the owner accepts one, the same commit adds its rule as a row (Rule, Why, Not chosen, Id) to the `## Decisions` table of the capability spec it belongs to, or of `openspec/specs/process/spec.md` for how this repo is built, and deletes the ADR file. Take Why and Not chosen from the ADR's `Source`, from git history if that file was deleted; if the source gives no reason, write `None recorded: <what the source says>`.
-- Change a `Decisions` row only through a `proposed` ADR. Leave another author's `proposed` ADR as it is: write a new one with `supersedes` set to its id.
+  Decide every other choice yourself ([why](openspec/specs/process/spec.md)). Use this order to choose between options:
+
+  1. Follow an existing `Decisions` row.
+  2. Follow the spec in `openspec/specs/`.
+  3. Take the option that serves the higher principle in [vision section 5](docs/vision.md).
+  4. If the options are still tied, take the option that is cheaper to undo.
+- **Record a choice in proportion to its cost.**
+  - If the choice is a bug fix, a test or record upkeep, record it only in the commit message.
+  - If a reversible choice is larger than these, write one line in [`docs/decisions.md`](docs/decisions.md). The adversarial review reads this file. List the same slugs under `## Decided without you` in the pull request body. The owner can then reopen the choice with "undo `<slug>`".
+  - If the choice is a stop trigger, write a `proposed` ADR. Add a card for it to the next decision page. Use the `decision-page` skill for the page. Make at most one decision page a day. Put at most five cards on a decision page.
+- **Do not wait on an answer.**
+  - Ask the owner a question only about a reversible choice. Put the recommended option first.
+  - If no answer comes, take the recommended option. Record that choice by the rules above.
+  - If a choice is a stop trigger, do not wait in chat for an answer. Write its ADR. Park that piece of work. Continue the work that the stop trigger does not block.
+- **An ADR is a pending question.**
+  - Keep only `proposed` ADRs in `docs/adr/`.
+  - Name each ADR file `<date>-<slug>.md`.
+  - Give each ADR YAML front matter with these fields: `scope` (`global` or `repo`), `repo`, `topic`, `status` and `supersedes`.
+  - Set `supersedes` to a list of ADR ids. An ADR id is the file name without `.md`.
+  - When the owner accepts an ADR, add its rule as a row (Rule, Why, Not chosen, Id) to a `## Decisions` table:
+    - If the rule is about how this repo is built, use the table in `openspec/specs/process/spec.md`.
+    - Otherwise, use the table in the capability spec that the rule belongs to.
+  - Delete the ADR file in the same commit as its new row.
+  - Take Why and Not chosen from the ADR's `Source`. If the ADR file or the file that `Source` names was deleted, read it from git history.
+  - If the source gives no reason, write `None recorded: <what the source says>`.
+- Change a `Decisions` row only through a `proposed` ADR.
+- Leave another author's `proposed` ADR as it is. Write a new ADR instead, with `supersedes` set to the other ADR's id.
 
 ## Delivering
 
-1. Work in your own worktree, on the one task in your brief, and edit only the files in its scope. Never push to `main`: every change reaches it through a pull request.
-2. A ticket larger than a chore has its spec in its GitHub issue, written with `.github/ISSUE_TEMPLATE/spec.yml` (Goal, Not included, Contracts, Acceptance). Get the spec approved before you write code.
-3. Every commit ends with an `Agent-Run: <run id>` trailer, plus `Decision: <id>` when it writes or changes a decision.
-4. **Before you hand control back to the owner on changed work, run the `adversarial-review` skill** and put its verdict in your reply. The merge of `origin/main` and the cost file in step 5 do not need a new review. In Claude a Stop hook enforces this; in Codex it is this rule.
-5. Before the push, merge `origin/main` into the branch, then run `python3 -I scripts/task-record.py write` and commit the one file it writes, `docs/retro/<branch>.json`. Write nothing in that file by hand.
-6. Push the branch and open its pull request. Its body names each issue it finishes with `Closes #<n>` (an issue it only touches: `Refs #<n>`), and the title names an issue only when the pull request finishes it. A task is done when its issue is closed: if the merge did not close it, close it by hand and say so in the task record.
-7. **Merge it yourself unless it needs the owner.** Run `main`'s copy of the gate, so your branch cannot change what it checks: `git show origin/main:scripts/docs-check/owner_merge.py | python3 -I - --base origin/main`. Exit 0: turn on auto-merge (`gh pr merge <n> --auto --merge`), wait for it (`gh pr checks <n> --watch`), then do step 8. Any other exit (1 names each owner-only path and why; 2 means git could not list them): leave auto-merge off and list the pull request under what waits on the owner. This step is the gate; the check on the pull request only signals it. Put a stop-trigger ADR in a pull request of its own, so it does not hold back other work.
-8. **Do not edit `docs/tasks.md` on your branch**: branches that all edit it conflict. End the pull request body with `## Task record`: one dated Log line (the task, decision ids, evidence, anything left), the items it finishes or changes with their new text, and any issue closed by hand. Once the pull request is merged, its merger pastes the record into `docs/tasks.md` through a pull request of its own and moves the oldest Log entries to `docs/tasks-archive.md` to keep 12; when auto-merge merged it, the session that opened it is the merger.
+1. Work in your own worktree. Work only on the one task in your brief. Edit only the files in the task's scope. Do not push to `main`. Every change must reach `main` through a pull request.
+2. If a ticket is larger than a chore, put its issue spec in its GitHub issue. Write the issue spec with `.github/ISSUE_TEMPLATE/spec.yml` (Goal, Not included, Contracts, Acceptance). Get the issue spec approved before you write code.
+3. End every commit with an `Agent-Run: <run id>` trailer. If a commit writes or changes a decision, also add a `Decision: <id>` trailer.
+4. **Before you hand control back to the owner on changed work, run the `adversarial-review` skill.** Put its verdict in your reply. The merge of `origin/main` in step 5 does not need a new adversarial review. The cost file in step 5 does not need one either. In Claude, a Stop hook enforces this step. In Codex, only this rule enforces it.
+5. Before the push, merge `origin/main` into the branch. Run `python3 -I scripts/task-record.py write`. It writes one file, the cost file `docs/retro/<branch>.json`. Commit that file. Do not write anything in the cost file by hand.
+6. Push the branch. Open its pull request.
+   - Write `Closes #<n>` in the pull request body for each issue that the pull request finishes.
+   - Write `Refs #<n>` in the pull request body for each issue that the pull request touches but does not finish.
+   - If the pull request does not finish an issue, do not name that issue in the title.
+   - When a task's issue is closed, the task is done. If the merge did not close the issue, close it by hand. Say in the task record that you closed it by hand.
+7. **If the pull request does not need the owner, merge it yourself.** Run `main`'s copy of the merge gate: `git show origin/main:scripts/docs-check/owner_merge.py | python3 -I - --base origin/main`. With `main`'s copy, an edit on your branch does not change what the merge gate checks.
+   - If the merge gate exits 0, turn on auto-merge with `gh pr merge <n> --auto --merge`. Wait for auto-merge with `gh pr checks <n> --watch`. Do step 8 next.
+   - If the merge gate exits with any other code, leave auto-merge off. List the pull request under what waits on the owner.
+     - On exit 1, the merge gate names each owner-only path and the reason for it.
+     - On exit 2, git failed to list the paths.
+   - This step is the merge gate. The check on the pull request only signals its result.
+   - Put a stop-trigger ADR in a pull request of its own. This way, it does not hold back other work.
+8. **Do not edit `docs/tasks.md` on your branch.** Branches that all edit this file conflict. End the pull request body with a `## Task record` section. Put these items in it:
+   - One dated Log entry. Give the task, the decision ids, the evidence and any work left.
+   - Each item in `docs/tasks.md` that the pull request finishes or changes, with its new text.
+   - Each issue that you closed by hand.
 
-End a turn only for the owner: to ask a question, to list what waits on them, or to deliver a pull request. A progress update goes in the next message, and you keep working. A session left to run for hours starts in auto mode (`docs/setup/unattended-sessions.md`).
+   If auto-merge merged the pull request, the session that opened it is its merger. When the pull request is merged and you are its merger, do these steps:
+   - Paste the task record into `docs/tasks.md` through a separate pull request.
+   - Move the oldest Log entries to `docs/tasks-archive.md`. Keep only the 12 newest Log entries in `docs/tasks.md`.
 
-A stage is complete when its decision commits are merged to `main` and its gate passes. Before you finish one, report each decision id you wrote, and each criterion with its evidence or its reason for being unticked.
+End a turn only for the owner, for one of these reasons:
+
+- To ask a question.
+- To list what waits on the owner.
+- To deliver a pull request.
+
+Put a progress update in the next message. Keep working after it. When you leave a session to run for hours, start it in auto mode (`docs/setup/unattended-sessions.md`).
+
+When both of these are true, a stage is complete:
+
+- Its decision commits are merged to `main`.
+- Its gate passes.
+
+Before you finish a stage, report these items:
+
+- Each decision id that you wrote.
+- Each ticked acceptance criterion, with its evidence.
+- Each unticked acceptance criterion, with the reason it is unticked.
