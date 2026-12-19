@@ -148,8 +148,10 @@ def test_a_queued_note_restarts_the_worker_and_is_marked_delivered(new_run, repo
     inner = FakeWorkerAdapter(script, writes=writes)
     worker = BlockingWorker(inner)
     eng = Engine(repo, cfg, workers={"fake": worker}, command=worker, tracker=tracker, prs=prs, clock=clock)
-    # triage and the first worker start and block; the test queues a note while `change` is running, then releases it
+    # triage and the first worker start and block; the test queues a note while `change` is running, then releases it.
+    # `check` runs after `change` and is not what this test holds; left held, its wait timed out at 20 s every run.
     worker.release("rules")
+    worker.release("check")
     t = threading.Thread(target=lambda: eng.run(["bump-q1w2e"]), daemon=True)
     t.start()
     for _ in range(400):

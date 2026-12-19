@@ -9,6 +9,7 @@ from factory_engine import gitops, state
 from factory_engine.config import Config
 from factory_engine.lock import acquire_lock, release
 from factory_engine.types import Request, Source, StageState
+from repo_template import seeded_repo
 
 GIT_ID = ["-c", "user.name=test", "-c", "user.email=test@example.invalid"]
 
@@ -36,19 +37,14 @@ def git(cwd: Path, *args: str) -> str:
     return r.stdout.strip()
 
 
-def make_repo(tmp_path: Path) -> Path:
-    src = tmp_path / "repo"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(src)], check=True)
+def _seed(src: Path) -> None:
     (src / "app").mkdir()
     (src / "app" / "main.py").write_text("x = 1\n")
-    git(src, "add", "-A")
-    git(src, "commit", "-q", "-m", "init")
-    # A bare clone and a fetch give origin/main without a push: the managed pre-push scan costs ~20 s per push.
-    bare = tmp_path / "remote.git"
-    subprocess.run(["git", "clone", "-q", "--bare", str(src), str(bare)], check=True)
-    git(src, "remote", "add", "origin", str(bare))
-    git(src, "fetch", "-q", "origin")
-    return src
+
+
+def make_repo(tmp_path: Path) -> Path:
+    """app/main.py committed on main, with origin/main from a bare clone."""
+    return seeded_repo(tmp_path, "delivery", _seed)
 
 
 def make_cfg(tmp_path: Path) -> Config:
