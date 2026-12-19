@@ -5,7 +5,7 @@
   "sessions": [
     "4c53a549-cda0-459f-bc64-1e4b50d8f2ca"
   ],
-  "commits": 2,
+  "commits": 4,
   "lines": {
     "product": 0,
     "spec": 13,
@@ -16,14 +16,14 @@
     "4c53a549-cda0-459f-bc64-1e4b50d8f2ca"
   ],
   "time": {
-    "wall_s": 849.4,
+    "wall_s": 883.7,
     "buckets": {
       "agent_think": 1.0,
-      "think_reply": 456.0,
+      "think_reply": 463.4,
       "decision_pages": 0.4,
       "investigate": 43.5,
-      "github": 28.1,
-      "mixed_shell": 26.0,
+      "github": 41.5,
+      "mixed_shell": 39.5,
       "records_checks": 34.0,
       "commit_hooks": 7.0,
       "wait_machine": 253.5
@@ -31,10 +31,10 @@
   },
   "tokens": {
     "main": {
-      "input": 66,
-      "output": 48075,
-      "cache_creation": 90077,
-      "cache_read": 2682710
+      "input": 70,
+      "output": 50456,
+      "cache_creation": 92269,
+      "cache_read": 2910802
     },
     "subagent": {
       "input": 0,
@@ -52,12 +52,12 @@
         "reread": 853691
       },
       "github": {
-        "new": 29579,
-        "reread": 517129
+        "new": 31789,
+        "reread": 630765
       },
       "mixed_shell": {
-        "new": 16124,
-        "reread": 459061
+        "new": 18491,
+        "reread": 573517
       },
       "records_checks": {
         "new": 26691,
@@ -180,14 +180,14 @@
   "friction": {
     "tool_errors": 1,
     "interrupts": 0,
-    "secret_scans": 1,
+    "secret_scans": 2,
     "slow": []
   },
   "hooks": {
     "SessionStart": 0.2,
-    "PreToolUse": 3.5,
-    "PostToolUse": 2.9,
-    "PostToolBatch": 2.7,
+    "PreToolUse": 3.8,
+    "PostToolUse": 3.0,
+    "PostToolBatch": 2.9,
     "PostToolUseFailure": 0.1,
     "Stop": 0.8
   }
