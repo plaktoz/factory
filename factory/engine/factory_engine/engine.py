@@ -10,6 +10,7 @@ or waiting on a person, then releases the locks and returns.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import threading
@@ -33,7 +34,7 @@ from .clock import SystemClock
 from .config import Config
 from .errors import FactoryError
 from .lock import Lock
-from .types import (AttentionItem, Clock, GateContext, GateResult, HelperPolicy, Request, Run, RunStatus, Stage,
+from .types import (AttentionItem, Clock, GateContext, GateResult, GateSpec, HelperPolicy, Request, Run, RunSpec, RunStatus, Stage,
                     StageState, TaskBranch, TaskSpec, TaskState, UsageRecord, Workflow)
 from .workflow import expand_helpers
 
@@ -87,24 +88,32 @@ class _Running:
 
 
 def _spec_to_doc(spec: TaskSpec) -> dict:
-    """A TaskSpec as JSON, every field, so the frozen languages list rebuilds the same spec (module 17A)."""
-    return {"id": spec.id, "cmd": spec.cmd, "scope": spec.scope, "deny": spec.deny, "needs": spec.needs,
-            "helpers": {"mode": spec.helpers.mode, "max": spec.helpers.max, "split_hints": spec.helpers.split_hints,
-                        "timeout_minutes": spec.helpers.timeout_minutes},
-            "out": spec.out, "timeout_minutes": spec.timeout_minutes, "retries": spec.retries,
-            "max_interruptions": spec.max_interruptions, "network_domains": list(spec.network_domains),
-            "network_mach": list(spec.network_mach), "network_local_binding": spec.network_local_binding}
+    """A TaskSpec as JSON, every field, so a frozen task list (languages.json, tracks.json) rebuilds the same spec
+    (issue #350: a track lost its skill, model, when and gate in the round trip)."""
+    return dataclasses.asdict(spec)
+
+
+def _frozen_by_an_older_engine(doc: dict) -> bool:
+    """A doc frozen before every field was kept has no `skill` key (#350). For a `cmd` test task that lost nothing; for a
+    track it lost the skill, model, when and gate its runbook gave it."""
+    return "skill" not in doc
 
 
 def _spec_from_doc(doc: dict) -> TaskSpec:
-    h = doc["helpers"]
-    return TaskSpec(id=doc["id"], skill=None, cmd=doc["cmd"], run=None, scope=doc["scope"], deny=doc["deny"],
-                    needs=doc["needs"], helpers=HelperPolicy(h["mode"], h["max"], h["split_hints"], h["timeout_minutes"]),
-                    out=doc["out"], timeout_minutes=doc["timeout_minutes"], retries=doc["retries"], model=None,
-                    when=None, max_interruptions=doc["max_interruptions"],
+    """The TaskSpec `_spec_to_doc` wrote. A key an older engine did not write reads as its default."""
+    h, r = doc["helpers"], doc.get("run")
+    return TaskSpec(id=doc["id"], skill=doc.get("skill"), cmd=doc["cmd"], run=RunSpec(**r) if r else None, scope=doc["scope"],
+                    deny=doc["deny"], needs=doc["needs"],
+                    helpers=HelperPolicy(h["mode"], h["max"], h["split_hints"], h["timeout_minutes"]),
+                    out=doc["out"], timeout_minutes=doc["timeout_minutes"], retries=doc["retries"], model=doc.get("model"),
+                    when=doc.get("when"), max_interruptions=doc["max_interruptions"],
                     network_domains=list(doc.get("network_domains") or []),
                     network_mach=list(doc.get("network_mach") or []),
-                    network_local_binding=bool(doc.get("network_local_binding", False)))
+                    network_local_binding=bool(doc.get("network_local_binding", False)),
+                    gate=[GateSpec(**g) for g in doc.get("gate") or []])
+
+
+FROZEN_LISTS = {TRACKS: TRACKS_FILE, LANGUAGES: LANGUAGES_FILE}  # the task lists a stage freezes, by its tasks_from
 
 
 class Engine:
@@ -644,7 +653,12 @@ class Engine:
                 return []
             specs = wf_mod.expand_tracks(self.repo, self.cfg, plan.read_text(encoding="utf-8"))
             write_json_atomic(path, [_spec_to_doc(s) for s in specs])
-        return [_spec_from_doc(doc) for doc in json.loads(path.read_text())]
+            return specs
+        docs = json.loads(path.read_text())
+        if any(_frozen_by_an_older_engine(d) for d in docs):
+            path.unlink()   # frozen by an older engine, which dropped each track's skill (#350): read the plan again
+            return self._track_specs(run, run_dir, stage)
+        return [_spec_from_doc(doc) for doc in docs]
 
     def _language_specs(self, run: Run, run_dir: Path, stage: Stage) -> list[TaskSpec]:
         """Module 17A, verify wiring: one test task per language the run changed. The list is decided once, when the
@@ -1489,17 +1503,35 @@ class Engine:
             # The owners' old worktrees and branches go, as in a whole-stage reset, so a rerun starts from the run branch.
             gitops.delete_chained_branches(self.repo, self.run_id_of(run_dir), needs)
 
+    def _frozen_specs(self, stage: Stage, run_dir: Path, run: Run) -> list[TaskSpec]:
+        """The tasks a stage has now, without freezing a list it has not frozen yet: a reset reads which tasks to clear,
+        and must not decide a `languages` or `tracks` list from the branch as it was before the rework (#352)."""
+        name = FROZEN_LISTS.get(stage.tasks_from or "")
+        if name is None:
+            return self._specs(stage, run_dir, run)
+        path = run_dir / name
+        if not path.is_file():
+            return []
+        return [_spec_from_doc(doc) for doc in json.loads(path.read_text())]
+
+    def _drop_frozen_list(self, stage: Stage, run_dir: Path) -> None:
+        """A reset stage decides its `languages` or `tracks` list again (#351, #352): from the reworked branch, or from
+        the plan approved after the rework."""
+        name = FROZEN_LISTS.get(stage.tasks_from or "")
+        if name is not None:
+            (run_dir / name).unlink(missing_ok=True)
+
     def _reset_tasks(self, run: Run, run_dir: Path, wf: Workflow, stage_ids: list[str]) -> None:
-        """Tasks of the stages sent back start again: their task.json goes, so each gets a fresh state. A `languages` stage
-        also drops its frozen list, so it is decided again from the new changes (module 17A, verify wiring)."""
+        """Tasks of the stages sent back start again: their task.json goes, so each gets a fresh state. A `languages` or
+        `tracks` stage also drops its frozen list, and the list is decided again when the stage next starts, from the
+        new changes or the newly approved plan (module 17A, verify wiring; E8)."""
         needs: dict[str, list[str]] = {}
         for sid in stage_ids:
             stage = next(s for s in wf.stages if s.id == sid)
-            if stage.tasks_from == LANGUAGES:
-                (run_dir / LANGUAGES_FILE).unlink(missing_ok=True)
-            for spec in self._specs(stage, run_dir, run):
+            for spec in self._frozen_specs(stage, run_dir, run):
                 needs[spec.id] = list(spec.needs)
                 (run_dir / "tasks" / spec.id / "task.json").unlink(missing_ok=True)
+            self._drop_frozen_list(stage, run_dir)
         if stage_ids and wf.name != TRIAGE:
             # The old task worktrees and branches go, dependents first, so the next attempt starts from the run branch.
             gitops.delete_chained_branches(self.repo, self.run_id_of(run_dir), {t: n for t, n in needs.items()})
