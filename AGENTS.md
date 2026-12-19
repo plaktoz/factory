@@ -102,7 +102,7 @@ Before you change a module, read the `## Contract` section and the scenarios of 
    - Exit 1 means high risk. The merge gate names each owner-only path and the reason for it. Leave auto-merge off. List the pull request under what waits on the owner.
    - Exit 2 means the merge gate did not run: git failed to list the paths, or the arguments were wrong. Fix the cause and run the merge gate again. If it exits 2 again, do as for exit 1.
    - Any other result (exit 0 without that line, for example when `git show` failed, or any other exit code): the merge gate did not run. Do not turn on auto-merge. Do as for exit 2.
-   - Later, a high-risk pull request will go to the one open `integration-<date>` branch, and the owner will merge that branch's batch pull request into `main` (process spec, "Integration branch"). Do not open an integration branch until issue #363 is settled.
+   - Later, a high-risk pull request will go to the one open `integration-<date>` branch, and the owner will merge that branch's batch pull request into `main` (process spec, "Integration branch"). Do not open an integration branch until issue #364 is done.
    - This step is the merge gate. The check on the pull request only signals its result.
    - Put a stop-trigger ADR in a pull request of its own to `main`, never in a batch. This way, it does not hold back other work.
 8. **Do not edit `docs/tasks.md` on your branch.** Branches that all edit this file conflict. End the pull request body with a `## Task record` section. Put these items in it:
