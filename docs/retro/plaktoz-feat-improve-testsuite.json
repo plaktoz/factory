@@ -1,0 +1,187 @@
+{
+  "task": "feat-improve-testsuite",
+  "branch": "plaktoz/feat-improve-testsuite",
+  "base": "origin/main",
+  "sessions": [
+    "38247f8d-6e70-446f-bb6e-6ce21c2cfcdc"
+  ],
+  "commits": 11,
+  "lines": {
+    "product": 1557,
+    "spec": 0,
+    "process": 91
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "38247f8d-6e70-446f-bb6e-6ce21c2cfcdc"
+  ],
+  "time": {
+    "wall_s": 9539.5,
+    "buckets": {
+      "agent_think": 56.9,
+      "think_reply": 3506.9,
+      "investigate": 609.8,
+      "run_tests": 3075.3,
+      "build_product": 136.8,
+      "deliver_chain": 36.4,
+      "commit_hooks": 131.9,
+      "records_checks": 24.1,
+      "wait_machine": 1513.3,
+      "mixed_shell": 340.4,
+      "wait_permission": 37.9,
+      "github": 57.5,
+      "delegate": 12.4
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 586,
+      "output": 364177,
+      "cache_creation": 694303,
+      "cache_read": 59804661
+    },
+    "subagent": {
+      "input": 2,
+      "output": 198,
+      "cache_creation": 33179,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 554651,
+        "reread": 33837145
+      },
+      "run_tests": {
+        "new": 388885,
+        "reread": 11846262
+      },
+      "build_product": {
+        "new": 34425,
+        "reread": 3762682
+      },
+      "deliver_chain": {
+        "new": 9503,
+        "reread": 248045
+      },
+      "commit_hooks": {
+        "new": 53966,
+        "reread": 3372188
+      },
+      "records_checks": {
+        "new": 13965,
+        "reread": 563253
+      },
+      "wait_machine": {
+        "new": 10210,
+        "reread": 2554583
+      },
+      "mixed_shell": {
+        "new": 16475,
+        "reread": 1524906
+      },
+      "github": {
+        "new": 4867,
+        "reread": 1719815
+      },
+      "think_reply": {
+        "new": 4119,
+        "reread": 296492
+      },
+      "delegate": {
+        "new": 1379,
+        "reread": 79290
+      }
+    }
+  },
+  "prompts": {
+    "handoff": 2
+  },
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "launcher-dev-has-xdist",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "8ef0b7e0b"
+    }
+  ],
+  "friction": {
+    "tool_errors": 2,
+    "interrupts": 0,
+    "secret_scans": 16,
+    "slow": [
+      [
+        203,
+        "sleep 200; tail -c 200 /tmp/tsprof/cpu-run.log"
+      ],
+      [
+        214,
+        "sleep 210; tail -c 200 /tmp/tsprof/cpu-run.log"
+      ],
+      [
+        200,
+        "s=$(date +%s); /usr/bin/time -p .venv/bin/python -m pytest -"
+      ],
+      [
+        196,
+        "cd /Users/tianhonglee/orca/workspaces/factory/feat-improve-t"
+      ],
+      [
+        152,
+        "grep -n \"git(\" tests/engine/conftest.py; python3 - <<'EOF'\ni"
+      ],
+      [
+        160,
+        ".venv/bin/python -m pytest -q -p no:cacheprovider tests/engi"
+      ],
+      [
+        167,
+        "cd /Users/tianhonglee/orca/workspaces/factory/feat-improve-t"
+      ],
+      [
+        159,
+        "cd /Users/tianhonglee/orca/workspaces/factory/feat-improve-t"
+      ],
+      [
+        181,
+        "s=$(date +%s); /usr/bin/time -p .venv/bin/python -m pytest -"
+      ],
+      [
+        236,
+        "cd /Users/tianhonglee/orca/workspaces/factory/feat-improve-t"
+      ],
+      [
+        150,
+        "sleep 150; grep -E \"passed|failed|exit\" /tmp/tsprof/engine-u"
+      ],
+      [
+        120,
+        "sleep 120; grep -E \"passed|failed|exit\" /tmp/tsprof/engine-u"
+      ],
+      [
+        180,
+        "sleep 240; cat /tmp/tsprof/review.out"
+      ],
+      [
+        499,
+        "echo \"tests/drivers/test_cli_end_to_end.py::test_a_chore_run"
+      ],
+      [
+        201,
+        "sleep 200; cat /tmp/tsprof/final-times.txt 2>/dev/null; tail"
+      ],
+      [
+        181,
+        "sleep 180; cat /tmp/tsprof/final-times.txt 2>/dev/null; grep"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.8,
+    "PreToolUse": 54.2,
+    "PostToolUse": 45.7,
+    "PostToolBatch": 44.7,
+    "PostToolUseFailure": 0.7,
+    "Stop": 0.1
+  }
+}

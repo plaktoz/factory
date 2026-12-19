@@ -705,12 +705,14 @@ class Engine:
         checkpoints, and restarts a worker when a note is queued (module 12). The threads only call `wait`."""
         specs = self._specs(stage, run_dir, run)
         running: dict[str, _Running] = {}
+        ended = threading.Event()
         try:
             while True:
+                ended.clear()
                 statuses = {s.id: self._status_of(run_dir, s.id) for s in specs}
                 waiting = False
                 if not any(st == "failed" for st in statuses.values()):
-                    waiting = self._start_ready(run, run_dir, lock, wf, stage, specs, statuses, running)
+                    waiting = self._start_ready(run, run_dir, lock, wf, stage, specs, statuses, running, ended)
                 if not running and not waiting:
                     return
                 for task_id in list(running):
@@ -722,10 +724,15 @@ class Engine:
                     del running[task_id]
                     self._record_result(run_dir, lock, job, result)
                     if job.restart_for_note and job.outcome is not None:
-                        running[task_id] = self._launch(run, run_dir, lock, wf, stage, job.spec, slots=job.slots)
+                        running[task_id] = self._launch(run, run_dir, lock, wf, stage, job.spec, slots=job.slots,
+                                                        ended=ended)
                     else:
                         self._give_back(job)
-                self.clock.sleep(POLL_SECONDS) if hasattr(self.clock, "advance") else threading.Event().wait(POLL_SECONDS)
+                # Wall time even under a FakeClock: the workers are real threads, and a fake sleep returns at once, which
+                # spun this loop on a core and starved them. A worker that ends wakes it before the interval is up.
+                ended.wait(POLL_SECONDS)
+                if hasattr(self.clock, "advance"):
+                    self.clock.sleep(POLL_SECONDS)
         finally:
             # The loop can end with workers still in `running` (a failed state write). No restart follows, so their
             # machine slots go back once each worker has ended, on a thread that only waits for it.
@@ -738,7 +745,7 @@ class Engine:
         Engine._give_back(job)
 
     def _start_ready(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, specs: list[TaskSpec],
-                     statuses: dict[str, str], running: dict[str, "_Running"]) -> bool:
+                     statuses: dict[str, str], running: dict[str, "_Running"], ended: threading.Event) -> bool:
         """Launch every task whose needs are done while slots remain. A task that does not hold (`when`) is skipped,
         which can make its dependents ready, so this repeats until nothing more can start. A task takes its machine
         slots (module 3, `max_workers`) all at once or waits. True when a ready task waits for machine slots."""
@@ -756,7 +763,7 @@ class Engine:
                 held = self._take_slots(self._slots(spec))
                 if held is None:
                     return True  # the repo or the machine has no free slot: wait for one to end
-                running[spec.id] = self._launch(run, run_dir, lock, wf, stage, spec, slots=held)
+                running[spec.id] = self._launch(run, run_dir, lock, wf, stage, spec, slots=held, ended=ended)
             return False
 
     def _take_slots(self, count: int) -> list[int] | None:
@@ -954,7 +961,7 @@ class Engine:
         return found[0]
 
     def _launch(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, spec: TaskSpec, *,
-                slots: list[int]) -> "_Running":
+                slots: list[int], ended: threading.Event) -> "_Running":
         """Start the task's worker and its waiting thread. `slots` are the machine slots the task holds; they are given
         back if the start fails, and otherwise by `_give_back` once the worker has ended."""
         try:
@@ -965,7 +972,10 @@ class Engine:
         job = _Running(spec=spec_, harness=harness, handle=handle, ts=ts, slots=slots)
 
         def wait() -> None:
-            job.outcome = self._adapter_named(harness).wait(handle, spec_.timeout_minutes * 60)
+            try:
+                job.outcome = self._adapter_named(harness).wait(handle, spec_.timeout_minutes * 60)
+            finally:
+                ended.set()
 
         job.thread = threading.Thread(target=wait, name=f"worker-{spec_.id}", daemon=True)
         job.thread.start()
@@ -1501,12 +1511,15 @@ class Engine:
         decisions.request(run_dir, run.stage, visit, kind="blocked")
 
     def _reset_owners(self, run: Run, run_dir: Path, wf: Workflow, stage_id: str, owners: list[str]) -> None:
-        """E15 (feature-openspec.md 4B.4): reset only the owning tasks of the target stage, and leave every other task's work
-        as it is. Their task.json goes, so each owner starts again from its branch."""
+        """E15 (feature-openspec.md 4B.4): reset the owning tasks of the target stage and every task that needs one of
+        them, through the chain of `needs` (`rework.tracks_to_rerun`, issue #353): each starts from its dependency's branch,
+        so keeping it would join work built on the owner's old branch. Every other task keeps its work."""
         stage = next(s for s in wf.stages if s.id == stage_id)
+        specs = self._frozen_specs(stage, run_dir, run)
+        rerun = set(rework.tracks_to_rerun(owners, {s.id: list(s.needs) for s in specs}))
         needs: dict[str, list[str]] = {}
-        for spec in self._frozen_specs(stage, run_dir, run):
-            if spec.id in owners:
+        for spec in specs:
+            if spec.id in rerun:
                 needs[spec.id] = list(spec.needs)
                 (run_dir / "tasks" / spec.id / "task.json").unlink(missing_ok=True)
         if needs and wf.name != TRIAGE:
