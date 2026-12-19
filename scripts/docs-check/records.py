@@ -132,8 +132,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue_close  # noqa: E402
 
 github = issue_close.fetch(str(root))
-if github is None:
-    print("records: skipped the issue-close check (9): gh could not list pull requests and issues")
+if isinstance(github, str):
+    print(f"records: skipped the issue-close check (9): {github}")
 else:
     problems += issue_close.open_issue_problems(*github)
 

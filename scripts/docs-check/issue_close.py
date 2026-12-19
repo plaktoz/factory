@@ -5,10 +5,11 @@ may name an issue it only touches, so the body is not read. A pull request that 
 `Refs #n` in its body and leaves the number out of the title.
 
 `open_issue_problems` is pure. `fetch` asks GitHub through `gh` and returns None when `gh` cannot answer, so the check
-is skipped on a machine with no network or no login and never fails for that reason. It lists open issues first and
-only the pull requests merged since the oldest of them was opened (none when no issue is open): a title can only name
-an issue that existed when it was written, and the whole history is too long for one list (`main` had 328 merged pull
-requests on 2026-12-19, and a cap of 200 skipped the check on every run).
+is skipped on a machine with no network or no login and never fails for that reason. It lists open issues first; with
+none open it lists no pull request, since no title can name one. Otherwise it reads the merged pull requests from the
+live list, not the search index (which lags a fresh merge and stops at 1000), and keeps those merged since the oldest
+open issue was opened: a title can only name an issue that existed when it was written. A full list is a skip that
+names the cap, not a pass (a cap of 200 skipped the check on every run once `main` had 328 merged pull requests).
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import json
 import re
 import subprocess
 
-LIMIT = 1000  # how many pull requests and issues to ask GitHub for (a search returns at most 1000); a full list is reported, not hidden
+LIMIT = 2000  # how many pull requests and issues to ask GitHub for (2000 took 13s on 2026-12-20; `_gh` stops at 20s)
 CLOSE_FROM = "2026-11-22"  # the day the rule was written; earlier pull requests are exempt
 
 
@@ -41,16 +42,20 @@ def _gh(args: list[str], cwd: str) -> list | None:
         return None
 
 
-def fetch(root: str) -> tuple[list[dict], set[int]] | None:
-    """(merged pull requests on main that could name an open issue, numbers of open issues), or None when gh cannot answer."""
+def fetch(root: str) -> tuple[list[dict], set[int]] | str:
+    """(merged pull requests on main that could name an open issue, numbers of open issues), or why the check is skipped."""
     issues = _gh(["issue", "list", "--state", "open", "--limit", str(LIMIT), "--json", "number,createdAt"], root)
-    if issues is None or len(issues) >= LIMIT:
-        return None  # a full list may have been cut short, so the check says it was skipped, not that it passed
+    if issues is None:
+        return "gh could not list the open issues"
+    if len(issues) >= LIMIT:
+        return f"{LIMIT} or more open issues, so the list may be cut short: raise LIMIT in issue_close.py"
     if not issues:
         return [], set()
     since = max(CLOSE_FROM, min((i.get("createdAt") or "")[:10] for i in issues))
-    prs = _gh(["pr", "list", "--state", "merged", "--base", "main", "--search", f"merged:>={since}",
-               "--limit", str(LIMIT), "--json", "number,title,mergedAt"], root)
-    if prs is None or len(prs) >= LIMIT:
-        return None
-    return prs, {i["number"] for i in issues}
+    prs = _gh(["pr", "list", "--state", "merged", "--base", "main", "--limit", str(LIMIT),
+               "--json", "number,title,mergedAt"], root)
+    if prs is None:
+        return "gh could not list the merged pull requests"
+    if len(prs) >= LIMIT:
+        return f"{LIMIT} or more merged pull requests, so the list may be cut short: raise LIMIT in issue_close.py"
+    return [p for p in prs if (p.get("mergedAt") or "")[:10] >= since], {i["number"] for i in issues}
