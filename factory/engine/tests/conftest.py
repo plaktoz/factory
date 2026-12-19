@@ -8,8 +8,12 @@ a workflow for a run, so such an override is what the run sees. A test that edit
 from __future__ import annotations
 
 import shutil
+import sys
+from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/repo_template.py, shared by every folder
 
 from factory_engine import state
 from factory_engine.engine import Engine

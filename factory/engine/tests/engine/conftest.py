@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -20,6 +19,7 @@ from factory_engine.types import Request, Source
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gitops"))
 from gitutil import run as git  # noqa: E402
+from repo_template import seeded_repo  # noqa: E402
 
 KIT = Path(__file__).resolve().parents[3]  # factory/
 
@@ -32,21 +32,16 @@ def isolated(tmp_path, monkeypatch):
     skills.use_kit(Path(skills.__file__).resolve().parents[2])
 
 
-@pytest.fixture
-def repo(tmp_path) -> Path:
-    src = tmp_path / "repo"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(src)], check=True)
+def _seed(src: Path) -> None:
     (src / "services").mkdir()
     (src / "services" / "api.py").write_text("x = 1\n")
     shutil.copytree(KIT, src / "factory", ignore=shutil.ignore_patterns(".venv", "__pycache__", "tests", "engine", "dashboard"))
-    git(src, "add", "-A")
-    git(src, "commit", "-q", "-m", "init")
-    # A bare clone and a fetch give origin/main without a push: the managed pre-push scan costs ~20 s per push.
-    bare = tmp_path / "remote.git"
-    subprocess.run(["git", "clone", "-q", "--bare", str(src), str(bare)], check=True)
-    git(src, "remote", "add", "origin", str(bare))
-    git(src, "fetch", "-q", "origin")
-    return src
+
+
+@pytest.fixture
+def repo(tmp_path) -> Path:
+    """A repo with services/api.py and a copy of the kit, committed on main, with origin/main from a bare clone."""
+    return seeded_repo(tmp_path, "engine-kit", _seed)
 
 
 @pytest.fixture
