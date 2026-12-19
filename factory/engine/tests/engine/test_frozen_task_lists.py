@@ -205,7 +205,6 @@ def test_a_reset_of_a_languages_stage_leaves_no_frozen_list(new_run, engine, stu
     run_dir, worker = _run(new_run, engine, {"pyproject.toml": "[project]\nname = 'p'\n", "services/api.py": "x = 2\n"},
                            test_tasks=("test-python",))
     assert (run_dir / LANGUAGES_FILE).is_file()
-    from factory_engine.engine import Engine  # noqa: F401
     eng, _ = engine({}, {})
     run = state.read_run(run_dir)
     eng._reset_tasks(run, run_dir, eng._load(run.workflow, run), ["implement", "verify"])
@@ -226,3 +225,21 @@ def test_a_tracks_json_frozen_by_an_older_engine_is_decided_again_from_the_appro
     seen = {c.task_id: (c.skill and c.skill.name, c.model) for c in worker.started if c.task_id in ("contract", "backend")}
     assert seen["contract"] == ("implement", "opus-probe")
     assert all("skill" in d for d in json.loads((run_dir / TRACKS_FILE).read_text()))
+
+
+def test_a_rework_that_keeps_the_plan_rebuilds_the_same_tracks_from_the_ticked_plan(new_run, engine, repo):
+    """Review finding: a reset that covers build but not plan re-expands from the run's tasks.md, which the engine has
+    ticked for each passed track (E13). The ticked plan names the same tracks, with the same needs and scope."""
+    from factory_engine.tracks import tick_track_on_pass
+    run_dir, eng, worker = _tracks_run(new_run, engine, repo, 'description: "C."\nskill: implement\nscope: [api/**]\n')
+    _approve_plan(eng, run_dir, PLAN)
+    eng.run(["bump-q1w2e"])
+    run = state.read_run(run_dir)
+    stage = next(s for s in eng._load(run.workflow, run).stages if s.id == "build")
+    before = eng._specs(stage, run_dir, run)
+    plan = run.worktree / "openspec" / "changes" / "add-csv-export" / "tasks.md"
+    for track in ("contract", "backend"):
+        tick_track_on_pass(plan, track)
+    assert "- [x]" in plan.read_text()
+    eng._reset_tasks(run, run_dir, eng._load(run.workflow, run), ["build"])
+    assert eng._specs(stage, run_dir, run) == before
