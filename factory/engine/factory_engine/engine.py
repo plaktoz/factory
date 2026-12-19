@@ -650,10 +650,12 @@ class Engine:
             return specs
         docs = json.loads(path.read_text())
         if any("skill" not in d for d in docs):
-            # Frozen by an older engine, which dropped each track's skill, model, when and gate (#350): read the plan again.
-            path.unlink()
-            state.append_event(run_dir, "tracks_refrozen", stage=stage.id, reason="frozen without skill, model, when and gate")
-            return self._track_specs(run, run_dir, stage)
+            # Frozen by an older engine, which dropped each track's skill, model, when and gate (#350). Running it would
+            # start tracks with no brief; re-reading the plan here would change the list under a running stage.
+            raise FactoryError("config.invalid", f"stage {stage.id}: {path} was frozen by an older engine without each "
+                               "track's skill, model, when and gate",
+                               hint=f"send the run back to its plan stage (factory goto {run_dir.name} <plan stage>), "
+                                    f"which drops {TRACKS_FILE} and builds the tracks again from the approved plan")
         return [_spec_from_doc(doc) for doc in docs]
 
     def _language_specs(self, run: Run, run_dir: Path, stage: Stage) -> list[TaskSpec]:
