@@ -152,6 +152,29 @@ class ReviewTest(unittest.TestCase):
         p = self.review("gate", stdin=json.dumps({"cwd": str(self.repo)}), FACTORY_TASK_DIR="/tmp/t")
         self.assertEqual(p.stdout, "")
 
+    def test_merging_an_unrelated_main_change_keeps_the_review_and_an_overlapping_one_reopens_it(self):
+        c = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+        (self.repo / "shared.py").write_text("a = 1\n")
+        sh(self.repo, "git", "add", "shared.py"); sh(self.repo, *c, "commit", "-q", "-m", "shared")
+        sh(self.repo, "git", "update-ref", "refs/remotes/origin/main", "HEAD")
+        sh(self.repo, "git", "checkout", "-q", "-b", "work")
+        (self.repo / "new.py").write_text("x = 1\n")
+        sh(self.repo, "git", "add", "new.py"); sh(self.repo, *c, "commit", "-q", "-m", "work")
+        self.review("run", "add x")
+        sh(self.repo, "git", "checkout", "-q", "main")
+        (self.repo / "other.py").write_text("o = 1\n")
+        sh(self.repo, "git", "add", "other.py"); sh(self.repo, *c, "commit", "-q", "-m", "main moves")
+        sh(self.repo, "git", "update-ref", "refs/remotes/origin/main", "HEAD")
+        sh(self.repo, "git", "checkout", "-q", "work"); sh(self.repo, *c, "merge", "-q", "--no-edit", "origin/main")
+        self.assertIsNone(self.gate())
+        sh(self.repo, "git", "checkout", "-q", "main")
+        (self.repo / "new.py").write_text("x = 0\n")
+        sh(self.repo, "git", "add", "new.py"); sh(self.repo, *c, "commit", "-q", "-m", "main touches new.py")
+        sh(self.repo, "git", "update-ref", "refs/remotes/origin/main", "HEAD")
+        sh(self.repo, "git", "checkout", "-q", "work")
+        subprocess.run([*c, "merge", "-q", "--no-edit", "-X", "ours", "origin/main"], cwd=self.repo, capture_output=True)
+        self.assertEqual(self.gate()["decision"], "block")
+
 
 if __name__ == "__main__":
     unittest.main()
