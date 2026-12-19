@@ -5,29 +5,29 @@
   "sessions": [
     "38247f8d-6e70-446f-bb6e-6ce21c2cfcdc"
   ],
-  "commits": 3,
+  "commits": 5,
   "lines": {
-    "product": 1,
+    "product": 4,
     "spec": 0,
-    "process": 5
+    "process": 6
   },
   "adrs_added": 0,
   "agent_runs": [
     "38247f8d-6e70-446f-bb6e-6ce21c2cfcdc"
   ],
   "time": {
-    "wall_s": 30229.1,
+    "wall_s": 30496.1,
     "buckets": {
       "agent_think": 56.9,
-      "think_reply": 4797.9,
-      "investigate": 1031.5,
+      "think_reply": 4812.5,
+      "investigate": 1223.9,
       "run_tests": 3333.5,
       "build_product": 136.8,
-      "deliver_chain": 74.5,
+      "deliver_chain": 86.7,
       "commit_hooks": 139.2,
       "records_checks": 44.2,
       "wait_machine": 1957.6,
-      "mixed_shell": 554.0,
+      "mixed_shell": 601.8,
       "wait_permission": 37.9,
       "github": 105.4,
       "delegate": 12.4,
@@ -37,10 +37,10 @@
   },
   "tokens": {
     "main": {
-      "input": 690,
-      "output": 391874,
-      "cache_creation": 1120762,
-      "cache_read": 64327321
+      "input": 704,
+      "output": 396640,
+      "cache_creation": 1129752,
+      "cache_read": 65217509
     },
     "subagent": {
       "input": 96,
@@ -50,8 +50,8 @@
     },
     "by_activity": {
       "investigate": {
-        "new": 878046,
-        "reread": 37371388
+        "new": 880829,
+        "reread": 37747163
       },
       "run_tests": {
         "new": 554394,
@@ -62,8 +62,8 @@
         "reread": 3762682
       },
       "deliver_chain": {
-        "new": 13523,
-        "reread": 447997
+        "new": 15877,
+        "reread": 580351
       },
       "commit_hooks": {
         "new": 54501,
@@ -78,8 +78,8 @@
         "reread": 2815859
       },
       "mixed_shell": {
-        "new": 26232,
-        "reread": 2153196
+        "new": 34865,
+        "reread": 2535255
       },
       "github": {
         "new": 151980,
@@ -105,6 +105,18 @@
   },
   "owner_decisions": [],
   "agent_decisions": [
+    {
+      "id": "tests-outside-the-lists-are-unit",
+      "importance": "medium",
+      "category": "process and records",
+      "commit": "759458a82"
+    },
+    {
+      "id": "one-scanned-commit-per-template",
+      "importance": "medium",
+      "category": "process and records",
+      "commit": "759458a82"
+    },
     {
       "id": "sixty-second-target-is-the-unit-tier",
       "importance": "medium",
@@ -145,7 +157,7 @@
   "friction": {
     "tool_errors": 2,
     "interrupts": 0,
-    "secret_scans": 20,
+    "secret_scans": 23,
     "slow": [
       [
         203,
@@ -218,14 +230,18 @@
       [
         362,
         "REVIEW_TIMEOUT=420 python3 -I .claude/skills/adversarial-rev"
+      ],
+      [
+        182,
+        "REVIEW_TIMEOUT=360 python3 -I .claude/skills/adversarial-rev"
       ]
     ]
   },
   "hooks": {
     "SessionStart": 0.8,
-    "PreToolUse": 62.0,
-    "PostToolUse": 52.5,
-    "PostToolBatch": 50.6,
+    "PreToolUse": 62.8,
+    "PostToolUse": 53.1,
+    "PostToolBatch": 51.2,
     "PostToolUseFailure": 0.7,
     "Stop": 5.6
   }
