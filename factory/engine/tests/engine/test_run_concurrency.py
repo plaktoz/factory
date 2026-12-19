@@ -142,6 +142,30 @@ def test_concurrency_caps_one_repo_across_its_runs_together(new_run, repo, cfg, 
     assert worker.peak == 2 and not t.is_alive()
 
 
+def test_an_engine_waiting_on_a_held_worker_does_not_spin(new_run, repo, cfg, tracker, prs, clock):
+    """While a worker runs and nothing changes, the main thread waits between looks; it does not re-read the run's
+    task files in a tight loop. A loop that spun took a core per engine and starved the workers it waited on."""
+    write_fan_workflow(repo, ["t1"])
+    run_dir = new_run(run_id="run-a")
+    worker = PerRunWorker({"run-a": fan_script(run_dir, ["t1"])}, hold={("run-a", "t1")})
+    eng = _engine(repo, cfg, tracker, prs, clock, worker)
+    t, box = _start_together(eng, ["run-a"])
+    try:
+        assert wait_until(lambda: len(worker.running) == 1, seconds=10)
+        before = time.process_time()
+        polls_before = len(clock.sleeps)
+        time.sleep(1.0)
+        busy = time.process_time() - before
+        polls = len(clock.sleeps) - polls_before
+    finally:
+        worker.release_all()
+        t.join(60)
+    assert not t.is_alive() and box["result"].exit_code == 3
+    # One look each POLL_SECONDS is about 20 a second; a spinning loop made thousands and used the core.
+    assert polls <= 40, f"{polls} looks in one second"
+    assert busy < 0.5, f"the waiting engine used {busy:.2f} s of CPU in one second"
+
+
 def test_resume_has_no_force_parameter(new_run, engine):
     assert "force" not in inspect.signature(Engine.resume).parameters
     new_run()
