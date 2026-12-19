@@ -13,5 +13,18 @@
       "Bash(gh pr checks:*)",
       "Bash(python3 -I scripts/docs-check/*)"
     ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/skills/adversarial-review/review.py\" gate",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
   }
 }
