@@ -18,7 +18,6 @@ from factory_engine.fake_prs import FakePullRequests
 from factory_engine.types import Request, Source
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gitops"))
-from gitutil import run as git  # noqa: E402
 from repo_template import seeded_repo  # noqa: E402
 
 KIT = Path(__file__).resolve().parents[3]  # factory/

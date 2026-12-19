@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gitops"))
 from repo_template import seeded_repo  # noqa: E402
 
 from factory_engine.clock import FakeClock  # noqa: E402

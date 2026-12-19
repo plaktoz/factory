@@ -12,7 +12,7 @@ FETCH_HEAD, so those are rewritten to the copy's own paths; nothing else in a re
 
 from __future__ import annotations
 
-import os
+import atexit
 import shutil
 import subprocess
 import tempfile
@@ -26,7 +26,8 @@ _ROOT: Path | None = None
 def _root() -> Path:
     global _ROOT
     if _ROOT is None:
-        _ROOT = Path(tempfile.mkdtemp(prefix=f"repo-templates-{os.getpid()}-"))
+        _ROOT = Path(tempfile.mkdtemp(prefix="repo-templates-"))
+        atexit.register(shutil.rmtree, _ROOT, True)
     return _ROOT
 
 
@@ -34,18 +35,23 @@ def _git(*args: str) -> None:
     subprocess.run(["git", *args], check=True, capture_output=True)
 
 
-def seeded_repo(tmp_path: Path, key: str, build: Callable[[Path], None], *, remote: bool = True,
-                name: str = "repo") -> Path:
-    """`tmp_path/<name>`: a git repo on `main` whose one commit `init` holds what `build(src)` wrote. With `remote`, it
+def seeded_repo(tmp_path: Path, key: str, build: Callable[[Path], None], *, remote: bool = True) -> Path:
+    """`tmp_path/repo`: a git repo on `main` whose one commit `init` holds what `build(src)` wrote. With `remote`, it
     has a bare clone at `tmp_path/remote.git` as `origin`, fetched, so `origin/main` exists without a push.
 
     `key` names the content: two fixtures that build different trees must pass different keys."""
-    template = _TEMPLATES.get(key)
+    slot = f"{key}-remote" if remote else key
+    template = _TEMPLATES.get(slot)
     if template is None:
-        template = _root() / key
-        _build(template, build, remote=remote)
-        _TEMPLATES[key] = template
-    src = tmp_path / name
+        # Built in a fresh folder and kept only when every step passed, so a failed build fails one test, not the rest.
+        template = Path(tempfile.mkdtemp(prefix=f"{slot}-", dir=_root()))
+        try:
+            _build(template, build, remote=remote)
+        except BaseException:
+            shutil.rmtree(template, ignore_errors=True)
+            raise
+        _TEMPLATES[slot] = template
+    src = tmp_path / "repo"
     shutil.copytree(template / "repo", src, symlinks=True)
     if remote:
         bare = tmp_path / "remote.git"
