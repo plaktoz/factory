@@ -1,13 +1,12 @@
 """Temp repos, factory homes and run folders for module 17 tests. Git runs for real, on temp repos with no remote."""
 
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gitops"))
-from gitutil import run as git_run  # noqa: E402
+from repo_template import seeded_repo  # noqa: E402
 
 from factory_engine.clock import FakeClock  # noqa: E402
 from factory_engine.config import Config  # noqa: E402
@@ -34,12 +33,8 @@ def wt_root(tmp_path):
 
 @pytest.fixture
 def repo(tmp_path):
-    src = tmp_path / "repo"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(src)], check=True)
-    (src / "app.py").write_text("x = 1\n")
-    git_run(src, "add", "-A")
-    git_run(src, "commit", "-q", "-m", "init")
-    return src
+    """app.py committed on main; no remote."""
+    return seeded_repo(tmp_path, "housekeeping", lambda src: (src / "app.py").write_text("x = 1\n"), remote=False)
 
 
 @pytest.fixture
