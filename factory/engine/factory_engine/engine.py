@@ -1530,10 +1530,12 @@ class Engine:
             for spec in self._frozen_specs(stage, run_dir, run):
                 needs[spec.id] = list(spec.needs)
                 (run_dir / "tasks" / spec.id / "task.json").unlink(missing_ok=True)
-            self._drop_frozen_list(stage, run_dir)
         if stage_ids and wf.name != TRIAGE:
             # The old task worktrees and branches go, dependents first, so the next attempt starts from the run branch.
             gitops.delete_chained_branches(self.repo, self.run_id_of(run_dir), {t: n for t, n in needs.items()})
+        for sid in stage_ids:
+            # Last, so a reset that fails at the branches still finds which task branches to delete when it runs again.
+            self._drop_frozen_list(next(s for s in wf.stages if s.id == sid), run_dir)
 
     @staticmethod
     def run_id_of(run_dir: Path) -> str:
