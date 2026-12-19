@@ -698,10 +698,9 @@ def test_run_step_keeps_lc_ctype_like_every_other_sandboxed_command(tmp_path, mo
     assert seen["env"].get("LC_CTYPE") == "UTF-8"
 
 
-def test_run_step_points_the_tool_caches_into_its_own_writable_folder(tmp_path, monkeypatch):
-    """#354: the comment said the adapter set the cache variables for this step; none were set, so a tool wrote its cache
-    under the home folder, which srt does not let it write. They now point into the step's own srt folder."""
-    seen = _run_step_settings(tmp_path, monkeypatch, GRADLE, "format", "java")
-    writable = seen["settings"]["filesystem"]["allowWrite"]
-    for key in ("npm_config_cache", "PIP_CACHE_DIR", "GOCACHE"):
-        assert any(seen["env"][key].startswith(w) for w in writable), (key, seen["env"][key], writable)
+def test_run_steps_base_environment_matches_the_worker_adapters(monkeypatch):
+    """#354: run_step left out LC_CTYPE, which the adapters pass; the two lists are kept equal."""
+    from factory_engine.adapters.worker.runtime import BASE_ENV
+    for k in BASE_ENV:
+        monkeypatch.setenv(k, f"v-{k}")
+    assert toolchains._base_env() == {k: f"v-{k}" for k in BASE_ENV}

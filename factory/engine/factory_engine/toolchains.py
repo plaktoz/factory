@@ -217,13 +217,12 @@ def run_step(tc: Toolchain, step: Literal["format", "format_check", "lint", "tes
     args = cmd + (rel if step in ("format", "format_check", "lint") and files else [])
     # Under srt, like every cmd task and gate command (module 9; owner answer 2026-11-22), with this step's own network
     # allowance: its hosts, Mach services and local-port grant (#255; #354, the grant was dropped here). The environment
-    # is the minimal base the adapters use (runtime.BASE_ENV) plus their cache variables, pointed into the step's own
-    # srt folder, which is writable and removed with it (#354: none were set, though this comment said the adapter set them).
+    # is the minimal base the adapters use. No cache variables are set, so a tool uses its usual
+    # cache, which srt lets it read; a tool that must write its cache (Gradle's lock) needs its own set-up (#373).
     net = tc.network.get(step, StepNetwork())
     wrapped, folder = _sandboxed(worktree, args, net.allow, net.mach, net.local_binding)
-    from .adapters.worker.runtime import cache_env
     try:
-        r = subprocess.run(wrapped, cwd=run_in, capture_output=True, text=True, env={**_base_env(), **cache_env(folder)})
+        r = subprocess.run(wrapped, cwd=run_in, capture_output=True, text=True, env=_base_env())
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -298,9 +297,10 @@ def _sandboxed(worktree: Path, args: list[str], domains: list[str] | None = None
 
 
 def _base_env() -> dict[str, str]:
+    """The same minimal base as the worker adapters (runtime.BASE_ENV, which includes LC_CTYPE since #354)."""
     import os
-    from .adapters.worker.runtime import BASE_ENV
-    return {k: os.environ[k] for k in BASE_ENV if k in os.environ}
+    keep = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR")
+    return {k: os.environ[k] for k in keep if k in os.environ}
 
 
 _RUFF = re.compile(r"^(?P<file>[^:\s]+):(?P<line>\d+):\d+:\s*(?P<rule>[A-Z]+\d+)\s+(?P<msg>.*)$")
