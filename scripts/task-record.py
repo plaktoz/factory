@@ -126,7 +126,7 @@ def file_activity(path):
     rel = repo_relative(path)
     if rel is None:
         return "investigate"
-    if rel.startswith("docs/retro/") or rel in EDIT_RECORDS:
+    if rel.startswith(("docs/retro/", "docs/plans/")) or rel in EDIT_RECORDS:  # a plan is a task record (#366)
         return "edit_records"
     if rel.startswith("docs/adr/"):
         return "write_adr"

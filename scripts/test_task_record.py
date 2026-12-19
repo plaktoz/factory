@@ -193,6 +193,8 @@ def test_edits_are_sorted_by_where_the_file_lives():
     assert edit(f"{ROOT}/docs/decisions.md") == "edit_records"
     assert edit(f"{ROOT}/AGENTS.md") == "edit_records"
     assert edit("docs/retro/x.json") == "edit_records"
+    assert edit(f"{ROOT}/docs/plans/issue-366-plan-files.md") == "edit_records"  # #366: a plan is a task record
+    assert edit(f"{ROOT}/docs/planning.md") == "write_spec"
     assert edit("/Users/x/.claude/projects/memory/m.md") == "investigate"
     assert edit("/Users/x/Developer/factory/factory/engine/a.py") == "build_product"
 
