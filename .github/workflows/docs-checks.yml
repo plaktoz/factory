@@ -12,7 +12,7 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read # gh pr list (records.py check 9)
+  pull-requests: read # gh api .../pulls (records.py check 9)
   issues: read # gh issue list (records.py check 9)
 
 jobs:
@@ -30,7 +30,7 @@ jobs:
           python-version: "3.10"
 
       - name: records
-        # gh reads pull requests and issues for check 9; without a token it cannot answer and the check is skipped.
+        # gh reads pull requests and issues for check 9; here gh is always logged in, so a skip fails the job (rerun a GitHub flake).
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I scripts/docs-check/records.py .
