@@ -146,6 +146,12 @@ for spec in sorted((root / "openspec/specs").rglob("*.md")):
     if spec.is_file():
         problems += decision_rows.placeholder_problems(spec.relative_to(root).as_posix(), spec.read_text(encoding="utf-8"))
 
+import plan_files  # noqa: E402
+
+# Check 11 (#367): a plan file's ticked box has its evidence, and a finished plan does not stay (AGENTS.md step 2).
+for plan in sorted((root / "docs/plans").glob("*.md")):
+    problems += plan_files.plan_problems(plan.relative_to(root).as_posix(), plan.read_text(encoding="utf-8"))
+
 RETIRED = "docs/reviews"
 if (root / RETIRED).exists():
     problems.append(f"{RETIRED}/ exists; the folder is retired, decisions are ADRs in docs/adr/")
