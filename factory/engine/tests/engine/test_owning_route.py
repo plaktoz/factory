@@ -2,6 +2,8 @@
 the failure to the task that owns it. Shaped exactly like the proven failed-gate test in test_engine.py: one run, the
 violation planted in the task worktree, and assertions on the loop counter and the run branch."""
 
+import json
+
 from factory_engine import gitops, state
 from factory_engine.adapters.worker.fake import ok
 
@@ -42,7 +44,7 @@ def test_a_failed_gate_on_an_owning_tracks_edge_routes_to_the_owner_and_counts_i
 
 def test_a_failed_test_in_verify_reruns_every_track_of_the_stage_it_goes_back_to(new_run, engine, repo):
     """#357, the edge case: G1 is not wired, so a failed test whose JUnit report names a classname goes back to the whole
-    stage, as the shipped feature.yaml's plain `goto` from verify does. Both tracks rerun; neither keeps its work."""
+    stage, as a plain `goto` from verify does (the shipped feature.yaml's edge). Both tracks rerun; neither keeps its work."""
     from factory_engine import gates
     run_dir = new_run()
     work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
@@ -81,7 +83,9 @@ def test_a_failed_test_in_verify_reruns_every_track_of_the_stage_it_goes_back_to
     starts = [c.task_id for c in worker.started]
     assert starts.count("backend") == 2 and starts.count("frontend") == 2, starts
     assert state.read_run(run_dir).loops.get("verify->build", 0) == 1
-    # Both tracks got the feedback record, which names the failed test the classname could have placed.
+    # Both tracks got the feedback record. Its failed test comes from the JUnit report (the command printed only
+    # "1 failed"), the report whose classname maps into backend's scope: the route still went to the whole stage.
     for track in ("backend", "frontend"):
         records = list((run_dir / "tasks" / track / "feedback").glob("*-verify-to-build.json"))
-        assert len(records) == 1 and "test_total" in records[0].read_text(), (track, records)
+        assert len(records) == 1, (track, records)
+        assert json.loads(records[0].read_text())["failed_tests"] == ["test_total"], track
