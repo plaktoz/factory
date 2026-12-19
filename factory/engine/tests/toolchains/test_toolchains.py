@@ -312,7 +312,7 @@ def test_a_renamed_file_lists_its_new_path_and_not_its_old_path_or_a_cut_one(tmp
     (w / "src").mkdir()
     (w / "src" / "old.py").write_text("x=1\n")
     subprocess.run(["git", "-C", str(w), "add", "-A"], check=True)
-    subprocess.run(["git", "-C", str(w), "commit", "-q", "--no-verify", "-m", "base"], check=True)
+    subprocess.run(["git", "-C", str(w), "commit", "-q", "-m", "base"], check=True)
     subprocess.run(["git", "-C", str(w), "mv", "src/old.py", "src/new_name.py"], check=True)
     (w / "fresh.py").write_text("y=2\n")
     assert gitops.task_changed_files(w, None) == ["fresh.py", "src/new_name.py"]
@@ -437,13 +437,13 @@ def _committed_repo(tmp_path, base_files, change_files):
         (w / rel).parent.mkdir(parents=True, exist_ok=True)
         (w / rel).write_text(text)
     git("add", "-A")
-    git("commit", "-q", "--no-verify", "-m", "base")
+    git("commit", "-q", "-m", "base")
     git("branch", "base")
     for rel, text in change_files.items():
         (w / rel).parent.mkdir(parents=True, exist_ok=True)
         (w / rel).write_text(text)
     git("add", "-A")
-    git("commit", "-q", "--no-verify", "-m", "change")
+    git("commit", "-q", "-m", "change")
     return w, "base"
 
 
