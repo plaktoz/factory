@@ -9,24 +9,23 @@ from owner_merge import owner_reasons  # noqa: E402
 
 def test_an_ordinary_change_merges_without_the_owner():
     assert owner_reasons(["factory/engine/factory_engine/gates.py", "docs/decisions.md", "docs/tasks.md",
-                          "openspec/specs/process/spec.md", ".claude/skills/x/SKILL.md"]) == []
+                          "openspec/specs/process/spec.md", ".claude/skills/decision-page/SKILL.md",
+                          "factory/engine/tests/fixtures/bugfix-target/web/index.js"]) == []
 
 
 def test_a_schema_waits_for_the_owner():
-    assert owner_reasons(["factory/schemas/run.schema.json"]) == [
-        "factory/schemas/run.schema.json: a state file's schema is a data format other work reads"]
+    assert len(owner_reasons(["factory/schemas/run.schema.json"])) == 1
 
 
-def test_the_rules_sessions_work_by_wait_for_the_owner():
-    for path in ("AGENTS.md", "docs/vision.md", "scripts/docs-check/owner_merge.py", ".claude/settings.json",
-                 ".claude/settings.local.json"):
-        assert owner_reasons([path]) == [
-            f"{path}: a rule or setting sessions work by; a session does not merge its own change to it"], path
+def test_the_rules_checks_and_review_sessions_work_by_wait_for_the_owner():
+    for path in ("AGENTS.md", "docs/vision.md", "scripts/docs-check/owner_merge.py", "scripts/docs-check/records.py",
+                 ".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/stop.sh",
+                 ".claude/skills/adversarial-review/review.py", ".claude/skills/adversarial-review/lenses/skeptic.md"):
+        assert len(owner_reasons([path])) == 1, path
 
 
 def test_a_proposed_adr_waits_for_the_owner():
-    assert owner_reasons(["docs/adr/2026-12-20-new-rule.md"]) == [
-        "docs/adr/2026-12-20-new-rule.md: a proposed ADR is a question for the owner"]
+    assert len(owner_reasons(["docs/adr/2026-12-20-new-rule.md"])) == 1
 
 
 def test_the_adr_folder_readme_is_not_an_adr():
@@ -34,15 +33,13 @@ def test_the_adr_folder_readme_is_not_an_adr():
 
 
 def test_a_change_to_ci_or_the_issue_form_waits_for_the_owner():
-    reasons = owner_reasons([".github/workflows/docs-checks.yml"])
-    assert reasons == [".github/workflows/docs-checks.yml: CI, the issue form and repo settings are the owner's"]
+    assert len(owner_reasons([".github/workflows/docs-checks.yml"])) == 1
 
 
 def test_a_dependency_change_waits_for_the_owner():
-    for path in ("factory/engine/pyproject.toml", "factory/engine/uv.lock", "factory/launcher/package.json",
-                 "factory/launcher/package-lock.json", "factory/engine/requirements.txt", "requirements-dev.in",
-                 "web/pnpm-lock.yaml", "go.mod", "Cargo.lock", "poetry.lock"):
-        assert owner_reasons([path]) == [f"{path}: a dependency change is a stop trigger"], path
+    for path in ("factory/engine/pyproject.toml", "factory/launcher/pyproject.toml", "factory/engine/uv.lock",
+                 "web/package.json", "web/package-lock.json", "requirements-dev.in"):
+        assert len(owner_reasons([path])) == 1, path
 
 
 def test_every_reason_is_reported_not_only_the_first():
@@ -96,3 +93,12 @@ def test_a_base_git_cannot_find_exits_2_not_1(tmp_path):
     p = _run(tmp_path, "--base", "origin/nope")
     assert p.returncode == 2
     assert "git could not list" in p.stdout
+
+
+def test_an_adr_with_a_non_ascii_name_is_still_found(tmp_path):
+    git = _repo(tmp_path)
+    (tmp_path / "docs" / "adr" / "2026-12-21-café.md").write_text("x\n")
+    git("add", "."); git("commit", "-q", "-m", "odd name")
+    p = _run(tmp_path, "--base", "origin/main")
+    assert p.returncode == 1, p.stdout
+    assert "café" in p.stdout

@@ -5,8 +5,8 @@ name: docs-checks
 
 on:
   pull_request:
-    # The default three, plus the two auto-merge events, so the owner-merge step re-runs when auto-merge is turned on.
-    types: [opened, synchronize, reopened, auto_merge_enabled, auto_merge_disabled]
+    # The default three, plus auto_merge_enabled, so the owner-merge step re-runs when auto-merge is turned on.
+    types: [opened, synchronize, reopened, auto_merge_enabled]
   push:
     branches: [main]
 
@@ -44,9 +44,12 @@ jobs:
       - name: contracts
         run: python3 -I scripts/docs-check/contracts.py .
 
-      # Part of the required job, so GitHub's auto-merge cannot merge a pull request that only the owner may merge.
-      # It runs only while auto-merge is on: the owner's own merge by hand turns auto-merge off and is never blocked.
-      # The auto-merge state is read from the API, not the event, so a push made after it was turned on is checked too.
+      # A signal, not a guarantee: the session's own run of the script before it turns on auto-merge is the gate
+      # (AGENTS.md, "Delivering"). This step fails while auto-merge is on for a pull request only the owner may merge.
+      # It runs the base branch's copy of the script, so the pull request cannot change what it checks. GitHub can
+      # still merge on an earlier green run, and a pull request can edit this file: see the proposed ADR
+      # 2026-12-19-github-enforces-owner-only-merges. While auto-merge is off the step passes, so the owner's own
+      # merge is not blocked.
       - name: owner-merge
         if: github.event_name == 'pull_request'
         env:
@@ -56,7 +59,10 @@ jobs:
         run: |
           auto=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '.auto_merge != null')
           if [ "$auto" = "true" ]; then
-            python3 -I scripts/docs-check/owner_merge.py --base "origin/${BASE}"
+            if ! git show "origin/${BASE}:scripts/docs-check/owner_merge.py" > "${RUNNER_TEMP}/owner_merge.py"; then
+              echo "owner-merge: origin/${BASE} has no owner_merge.py, so this pull request waits for the owner"; exit 1
+            fi
+            python3 -I "${RUNNER_TEMP}/owner_merge.py" --base "origin/${BASE}"
           else
             echo "owner-merge: auto-merge is off, so the owner merges this pull request by hand; nothing to check"
           fi

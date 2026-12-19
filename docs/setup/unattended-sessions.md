@@ -40,11 +40,11 @@ Checked 2026-12-19 on Claude Code 2.1.353 through the IBM gateway: the first wro
 
 ## Merging
 
-Main requires the `docs-checks` check and has "Allow auto-merge" on (checked 2026-12-19). A session turns on auto-merge for its own pull request unless `scripts/docs-check/owner_merge.py` names a path only you merge (`AGENTS.md` "Delivering", step 7, lists them). The required `docs-checks` job runs the same script while auto-merge is on, so GitHub cannot merge such a pull request on its own. To merge one yourself, turn auto-merge off first (`gh pr merge <n> --disable-auto`), then merge. To undo a merge, say "revert #<n>".
+Main requires the `docs-checks` check and has "Allow auto-merge" on (checked 2026-12-19). A session turns on auto-merge for its own pull request unless `scripts/docs-check/owner_merge.py` names a path only you merge (`AGENTS.md` "Delivering", step 7, lists them). The session running the script is the gate. The `docs-checks` job reruns the base branch's copy while auto-merge is on, so a pull request that broke the rule shows a failed check; to merge one yourself, turn auto-merge off (`gh pr merge <n> --disable-auto`), push or re-run the check, then merge. To undo a merge, say "revert #<n>".
 
 ## Known limits
 
 - The required check runs the four docs checks, not the engine suite. A code break can reach `main` and is reported by the daily `winston-wolf` run the next morning.
-- The CI half of the gate is unproven until a pull request with auto-merge on and an owner-only path shows `docs-checks` failing. GitHub documents that auto-merge waits for required checks and that `auto_merge_enabled` triggers a workflow; the run itself has not been seen.
+- GitHub does not enforce the owner-only rule. It can merge on a green `docs-checks` run from before auto-merge was turned on, and a pull request can edit its own workflow. The session is the gate, and the adversarial review is the second line. Making GitHub enforce it is the proposed ADR `2026-12-19-github-enforces-owner-only-merges`.
 - Each session pastes its own task record after auto-merge, through its own pull request. Two pastes at once cannot both merge: `docs-checks` requires the branch to be up to date, so the second merges `main` and pastes again.
 - Codex returns 401 through the gateway until its key is renewed, so the adversarial review runs on Claude.

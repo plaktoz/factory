@@ -1,19 +1,16 @@
 """A pull request that changes what only the owner decides waits for the owner to merge it (AGENTS.md, "Delivering").
 
-Sessions turn on auto-merge for their own pull requests (process row 2026-12-19-unattended-sessions D4). A change to
-any of these still waits for a person, because it is a stop trigger or one of the rules sessions themselves follow:
-
-- a `proposed` ADR in `docs/adr/` (a question for the owner);
-- a dependency manifest or lock file (a new dependency);
-- `factory/schemas/` (a data format other work reads);
-- `.github/`, `.claude/settings*.json`, `AGENTS.md`, `docs/vision.md` and this script (CI, the sandbox and harness
-  settings, and the rules a session works by: a session must not merge its own change to them).
+Sessions turn on auto-merge for their own pull requests (process row 2026-12-19-unattended-sessions D4) unless this
+script names a path only the owner merges. `owner_reasons` holds the list; every other document points here.
 
 A stop trigger that no path shows, such as a changed `Decisions` row, is the adversarial review's to catch.
 
-`owner_reasons` is pure. The command prints one reason per path and exits 1 when any path matches, and 2 when git
-cannot list the paths. It runs twice: a session runs it before it turns on auto-merge, and the required `docs-checks`
-job runs it on every push while auto-merge is on, so GitHub cannot merge such a pull request on its own.
+The gate is the session: it runs this before it turns on auto-merge, and on exit 1 it leaves auto-merge off. The
+`docs-checks` job also runs it (the base branch's copy) while auto-merge is on, as a signal on the pull request. That
+run is not a guarantee: GitHub can merge on an earlier green run, and a pull request can edit its own workflow. Making
+GitHub enforce it is the proposed ADR `2026-12-19-github-enforces-owner-only-merges`.
+
+Exits 1 when a path matches, 2 when git cannot list the paths.
 
     python3 -I scripts/docs-check/owner_merge.py --base origin/main   # the paths this branch changes
     python3 -I scripts/docs-check/owner_merge.py --paths <path>...    # named paths, for tests
@@ -24,10 +21,10 @@ import subprocess
 import sys
 from pathlib import PurePosixPath
 
-DEPENDENCY_FILES = {"pyproject.toml", "uv.lock", "poetry.lock", "Pipfile", "Pipfile.lock", "setup.py", "setup.cfg",
-                    "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "go.mod", "go.sum",
-                    "Cargo.toml", "Cargo.lock"}
-RULE_FILES = {"AGENTS.md", "docs/vision.md", "scripts/docs-check/owner_merge.py"}
+DEPENDENCY_FILES = {"pyproject.toml", "uv.lock", "package.json", "package-lock.json"}  # the ecosystems this repo uses
+# The rules a session works by, and the checks and review that hold it to them: a session never merges its own change.
+RULE_PATHS = ("AGENTS.md", "docs/vision.md", "scripts/docs-check/", ".claude/settings", ".claude/hooks/",
+              ".claude/skills/adversarial-review/")
 
 
 def owner_reasons(paths: list[str]) -> list[str]:
@@ -43,19 +40,20 @@ def owner_reasons(paths: list[str]) -> list[str]:
             reasons.append(f"{path}: a dependency change is a stop trigger")
         elif p.parts[:2] == ("factory", "schemas"):
             reasons.append(f"{path}: a state file's schema is a data format other work reads")
-        elif path in RULE_FILES or (p.parts[:1] == (".claude",) and p.name.startswith("settings") and p.suffix == ".json"):
-            reasons.append(f"{path}: a rule or setting sessions work by; a session does not merge its own change to it")
+        elif path.startswith(RULE_PATHS):
+            reasons.append(f"{path}: a rule, check or setting sessions work by; a session does not merge its own change")
     return reasons
 
 
 def changed_paths(base: str) -> list[str] | None:
     """Every path this branch touches since its merge base with `base`: added, changed, deleted, and both ends of a
     rename (`--no-renames`), so moving an ADR out of `docs/adr/` still names it. None when git cannot answer."""
-    p = subprocess.run(["git", "diff", "--name-only", "--no-renames", f"{base}...HEAD"], capture_output=True, text=True)
+    p = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD"],
+                       capture_output=True, text=True)
     if p.returncode:
         print(f"owner-merge: git could not list the changed paths: {p.stderr.strip()}")
         return None
-    return [line for line in p.stdout.splitlines() if line]
+    return [name for name in p.stdout.split("\0") if name]  # -z: no quoting, so an odd file name cannot slip past
 
 
 def main(argv: list[str]) -> int:
