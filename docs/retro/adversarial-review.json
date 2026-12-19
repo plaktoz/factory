@@ -1,0 +1,48 @@
+{
+  "task": "adversarial-review",
+  "branch": "adversarial-review",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 4,
+  "lines": {
+    "product": 0,
+    "spec": 6,
+    "process": 485
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "session-20389553"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2026-12-19-trim-agents-md",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "524568486"
+    },
+    {
+      "id": "2026-12-19-trim-agents-md",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "5e8ee6f7e"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {}
+}

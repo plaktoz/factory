@@ -1,6 +1,6 @@
 # Decisions made at the recommendation
 
-Reversible choices a session made without asking, one line each, newest first. To reverse one, tell a session "undo `<slug>`". A choice that meets a stop trigger is an ADR in `adr/`, not a line here. The rule is in `AGENTS.md`, under Working rules.
+Reversible choices a session made without asking, one line each, newest first. To reverse one, tell a session "undo `<slug>`". A choice that meets a stop trigger is an ADR in `adr/`, not a line here. The rule is in `AGENTS.md`, under Deciding.
 
 Line format, checked by `scripts/docs-check/records.py`:
 

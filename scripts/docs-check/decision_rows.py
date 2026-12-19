@@ -1,4 +1,4 @@
-"""A `Decisions` row must give its Why and its Not chosen, never a placeholder (AGENTS.md, Working rules).
+"""A `Decisions` row must give its Why and its Not chosen, never a placeholder (AGENTS.md, Deciding).
 
 The fold of 2026-11-22 turned the reasons it did not carry over into the text "Not recorded in the ADR". The reasons
 were still in git, so a later reader was told that nothing was written when it had only not been looked up. A row now
