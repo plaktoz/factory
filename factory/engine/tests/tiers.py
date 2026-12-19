@@ -13,6 +13,8 @@ import pytest
 
 from pathlib import Path as _Path
 
+FAST_RUN = "not slow and not flaky_under_load"  # the -m filter a pull request runs; the docs name this string (#381)
+
 _LISTS = {"slow": "slow_tests.txt", "flaky_under_load": "flaky_under_load.txt",
           "integration": "integration_tests.txt", "e2e": "e2e_tests.txt"}
 
