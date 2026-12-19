@@ -218,9 +218,9 @@ def test_a_tracks_json_frozen_by_an_older_engine_is_decided_again_from_the_appro
     run_dir, eng, worker = _tracks_run(new_run, engine, repo,
                                        'description: "Contract."\nskill: implement\nmodel: opus-probe\nscope: [api/**]\n')
     _approve_plan(eng, run_dir, PLAN)
-    old = [{k: v for k, v in d.items() if k not in ("skill", "model", "when", "gate", "run")}
-           for d in (_spec_to_doc(s) for s in __import__("factory_engine.workflow", fromlist=["x"]).expand_tracks(
-               repo, eng.cfg, PLAN))]
+    from factory_engine.workflow import expand_tracks
+    old = [{k: v for k, v in _spec_to_doc(s).items() if k not in ("skill", "model", "when", "gate", "run")}
+           for s in expand_tracks(repo, eng.cfg, PLAN)]
     (run_dir / TRACKS_FILE).write_text(json.dumps(old))
     eng.run(["bump-q1w2e"])
     seen = {c.task_id: (c.skill and c.skill.name, c.model) for c in worker.started if c.task_id in ("contract", "backend")}

@@ -93,12 +93,6 @@ def _spec_to_doc(spec: TaskSpec) -> dict:
     return dataclasses.asdict(spec)
 
 
-def _frozen_by_an_older_engine(doc: dict) -> bool:
-    """A doc frozen before every field was kept has no `skill` key (#350). For a `cmd` test task that lost nothing; for a
-    track it lost the skill, model, when and gate its runbook gave it."""
-    return "skill" not in doc
-
-
 def _spec_from_doc(doc: dict) -> TaskSpec:
     """The TaskSpec `_spec_to_doc` wrote. A key an older engine did not write reads as its default."""
     h, r = doc["helpers"], doc.get("run")
@@ -655,8 +649,9 @@ class Engine:
             write_json_atomic(path, [_spec_to_doc(s) for s in specs])
             return specs
         docs = json.loads(path.read_text())
-        if any(_frozen_by_an_older_engine(d) for d in docs):
-            path.unlink()   # frozen by an older engine, which dropped each track's skill (#350): read the plan again
+        if any("skill" not in d for d in docs):
+            # Frozen by an older engine, which dropped each track's skill, model, when and gate (#350): read the plan again.
+            path.unlink()
             return self._track_specs(run, run_dir, stage)
         return [_spec_from_doc(doc) for doc in docs]
 
