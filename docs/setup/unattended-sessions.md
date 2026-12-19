@@ -45,6 +45,6 @@ Main requires the `docs-checks` check and has "Allow auto-merge" on (checked 202
 ## Known limits
 
 - The required check runs the four docs checks, not the engine suite. A code break can reach `main` and is reported by the daily `winston-wolf` run the next morning.
-- GitHub does not enforce the owner-only rule. It can merge on a green `docs-checks` run from before auto-merge was turned on, and a pull request can edit its own workflow. The session is the gate, and the adversarial review is the second line. Making GitHub enforce it is the proposed ADR `2026-12-19-github-enforces-owner-only-merges`.
+- GitHub does not enforce the owner-only rule. It can merge on a green `docs-checks` run from before auto-merge was turned on, and a pull request can edit its own workflow. The session is the gate, and the adversarial review is the second line; you chose this on 2026-12-19 over an admin-override or ruleset gate, since sessions work as your account and could use either (process row `2026-12-19-pr348-adrs` D2). Revisit it if sessions get their own account.
 - A session that ends before its pull request merges leaves the task record unpasted; nothing yet finds unpasted records. Each session pastes its own task record after auto-merge, through its own pull request. Two pastes at once cannot both merge: `docs-checks` requires the branch to be up to date, so the second merges `main` and pastes again.
 - Codex returns 401 through the gateway until its key is renewed, so the adversarial review runs on Claude.
