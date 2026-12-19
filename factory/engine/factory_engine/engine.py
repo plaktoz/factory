@@ -654,8 +654,7 @@ class Engine:
             # start tracks with no brief; re-reading the plan here would change the list under a running stage.
             raise FactoryError("config.invalid", f"stage {stage.id}: {path} was frozen by an older engine without each "
                                "track's skill, model, when and gate",
-                               hint=f"send the run back to its plan stage (factory goto {run_dir.name} <plan stage>), "
-                                    f"which drops {TRACKS_FILE} and builds the tracks again from the approved plan")
+                               hint=f"delete {path}; the next tick builds the tracks again from the approved plan")
         return [_spec_from_doc(doc) for doc in docs]
 
     def _language_specs(self, run: Run, run_dir: Path, stage: Stage) -> list[TaskSpec]:
@@ -1493,7 +1492,7 @@ class Engine:
         as it is. Their task.json goes, so each owner starts again from its branch."""
         stage = next(s for s in wf.stages if s.id == stage_id)
         needs: dict[str, list[str]] = {}
-        for spec in self._specs(stage, run_dir, run):
+        for spec in self._frozen_specs(stage, run_dir, run):
             if spec.id in owners:
                 needs[spec.id] = list(spec.needs)
                 (run_dir / "tasks" / spec.id / "task.json").unlink(missing_ok=True)

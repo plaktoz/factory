@@ -225,9 +225,14 @@ def test_a_tracks_json_frozen_by_an_older_engine_is_an_error_that_names_the_fix(
     stage = next(s for s in eng._load(run.workflow, run).stages if s.id == "build")
     with pytest.raises(FactoryError) as e:
         eng._specs(stage, run_dir, run)
-    assert "older engine" in str(e.value) and "goto" in (e.value.hint or "")
+    assert "older engine" in str(e.value) and str(run_dir / TRACKS_FILE) in (e.value.hint or "")
     assert json.loads((run_dir / TRACKS_FILE).read_text()) == old   # nothing was rewritten on the read
     assert not [c for c in worker.started if c.task_id in ("contract", "backend")]
+    # The hint works on a running run: delete the file, and the next tick builds full tracks from the approved plan.
+    (run_dir / TRACKS_FILE).unlink()
+    eng.run(["bump-q1w2e"])
+    assert {c.task_id: c.skill and c.skill.name for c in worker.started if c.task_id in ("contract", "backend")} == {
+        "contract": "implement", "backend": "implement"}
 
 
 def test_a_rework_that_keeps_the_plan_rebuilds_the_same_tracks_from_the_ticked_plan(new_run, engine, repo):
