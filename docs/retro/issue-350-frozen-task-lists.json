@@ -3,9 +3,9 @@
   "branch": "issue-350-frozen-task-lists",
   "base": "origin/main",
   "sessions": [],
-  "commits": 5,
+  "commits": 10,
   "lines": {
-    "product": 299,
+    "product": 313,
     "spec": 2,
     "process": 1
   },
@@ -25,6 +25,12 @@
   "prompts": {},
   "owner_decisions": [],
   "agent_decisions": [
+    {
+      "id": "frozen-task-lists-keep-every-field",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "8dee9c9af"
+    },
     {
       "id": "frozen-task-lists-keep-every-field",
       "importance": "medium",
