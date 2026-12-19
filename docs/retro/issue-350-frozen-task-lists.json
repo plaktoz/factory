@@ -1,0 +1,48 @@
+{
+  "task": "issue-350-frozen-task-lists",
+  "branch": "issue-350-frozen-task-lists",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 10,
+  "lines": {
+    "product": 313,
+    "spec": 2,
+    "process": 1
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "session-20389553"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "frozen-task-lists-keep-every-field",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "8dee9c9af"
+    },
+    {
+      "id": "frozen-task-lists-keep-every-field",
+      "importance": "medium",
+      "category": "reversible choice",
+      "commit": "1436c4e88"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {}
+}
