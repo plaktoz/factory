@@ -27,18 +27,33 @@ def git(cwd, *args, check=True):
     return p.stdout
 
 
+UNSENT = (".env", ".pem", ".key", ".p12", "id_rsa", "id_ed25519", "credentials")  # untracked names never sent
+MAX_UNTRACKED = 200_000  # bytes; a larger untracked file is reviewed by name only
+SKIP = ":(exclude)docs/retro/"  # the cost file is written after the review, so it never counts as a change
+
+
 def snapshot(cwd):
-    """The branch's diff as one text (tracked changes, then each untracked file), and its line and file counts."""
+    """The branch's diff as one text (tracked changes, then each untracked file), and its line and file counts.
+
+    Always taken from the repository root, so a Stop event from a subfolder sees the same diff as `run`."""
+    cwd = git(cwd, "rev-parse", "--show-toplevel").strip()
     base = git(cwd, "merge-base", "HEAD", "origin/main").strip()  # no origin/main: raise, never review only edits
-    tracked = git(cwd, "diff", "--binary", base)
-    stat = git(cwd, "diff", "--numstat", base)
+    tracked = git(cwd, "diff", "--binary", base, "--", ".", SKIP)
+    stat = git(cwd, "diff", "--numstat", base, "--", ".", SKIP)
     lines = sum(int(a) + int(d) for a, d, *_ in (r.split("\t") for r in stat.splitlines()) if a != "-")
     files = len(stat.splitlines())
     parts = [tracked]
-    for name in git(cwd, "ls-files", "-o", "--exclude-standard", "-z").split("\0"):
+    for name in git(cwd, "ls-files", "-o", "--exclude-standard", "-z", "--", ".", SKIP).split("\0"):
         if not name:
             continue
-        body = git(cwd, "diff", "--no-index", "--binary", "/dev/null", name, check=False)
+        path = Path(cwd, name)
+        if any(t in path.name for t in UNSENT) or not path.is_file() or path.stat().st_size > MAX_UNTRACKED:
+            size = path.stat().st_size if path.is_file() else 0
+            body = f"untracked {name}: not sent ({size} bytes; a secret-like name, not a file, or too large)\n"
+        else:
+            p = subprocess.run(["git", "diff", "--no-index", "--binary", "/dev/null", name],
+                               cwd=cwd, capture_output=True, text=True)
+            body = p.stdout if p.returncode in (0, 1) else f"untracked {name}: unreadable ({p.stderr.strip()})\n"
         parts.append(body)
         lines += body.count("\n")
         files += 1
@@ -46,7 +61,7 @@ def snapshot(cwd):
 
 
 def stamp_path(cwd):
-    return Path(cwd, git(cwd, "rev-parse", "--git-path", "adversarial-review-stamp").strip())
+    return Path(git(cwd, "rev-parse", "--absolute-git-dir").strip(), "adversarial-review-stamp")
 
 
 def fingerprint(diff):
@@ -139,7 +154,9 @@ def run(intent):
             "reviewers": {lens: {"cli": used[lens], "ok": ok[lens]} for lens in lenses}}
     (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     if all(ok.values()):
-        stamp_path(cwd).write_text(fingerprint(diff) + "\n")
+        stamp, tmp = stamp_path(cwd), stamp_path(cwd).with_suffix(".tmp")
+        tmp.write_text(fingerprint(diff) + "\n")
+        tmp.replace(stamp)
     print(folder)
     for lens in lenses:
         print(f"  {lens}: {used[lens]} {'ok' if ok[lens] else 'FAILED (no output)'}")
@@ -152,8 +169,8 @@ def gate():
         event = json.load(sys.stdin)
     except ValueError:
         event = {}
-    if os.environ.get(GUARD):
-        return 0
+    if os.environ.get(GUARD) or os.environ.get("FACTORY_TASK_DIR"):
+        return 0  # a reviewer, or a factory worker inside a run: the engine's own gates review its work
     cwd = event.get("cwd") or os.getcwd()
     if subprocess.run(["git", "rev-parse", "--git-dir"], cwd=cwd, capture_output=True).returncode:
         return 0  # not a git repo: nothing to gate

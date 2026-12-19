@@ -126,6 +126,32 @@ class ReviewTest(unittest.TestCase):
         self.assertIn("git fetch origin", p.stderr)
         self.assertIn("no origin/main", self.gate()["systemMessage"])
 
+    def test_a_stop_from_a_subfolder_sees_the_same_diff_the_review_saw(self):
+        (self.repo / "sub").mkdir()
+        (self.repo / "new.py").write_text("x = 1\n")
+        (self.repo / "sub" / "b.py").write_text("y = 1\n")
+        self.review("run", "add x")
+        self.assertIsNone(self.gate(cwd=str(self.repo / "sub")))
+
+    def test_committing_the_cost_file_after_the_review_does_not_reopen_the_gate(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.review("run", "add x")
+        (self.repo / "docs" / "retro").mkdir(parents=True)
+        (self.repo / "docs" / "retro" / "branch.json").write_text("{}\n")
+        self.assertIsNone(self.gate())
+
+    def test_a_secret_like_untracked_file_is_named_but_its_content_is_not_sent(self):
+        (self.repo / ".env").write_text("TOKEN=hunter2\n")
+        folder = Path(self.review("run", "add env").stdout.splitlines()[0])
+        patch = (folder / "diff.patch").read_text()
+        self.assertIn(".env: not sent", patch)
+        self.assertNotIn("hunter2", patch)
+
+    def test_a_factory_worker_session_is_never_gated(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        p = self.review("gate", stdin=json.dumps({"cwd": str(self.repo)}), FACTORY_TASK_DIR="/tmp/t")
+        self.assertEqual(p.stdout, "")
+
 
 if __name__ == "__main__":
     unittest.main()

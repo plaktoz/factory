@@ -8,6 +8,7 @@ A reusable factory for delegated work, software first: a deterministic Python en
 
 - A module is done when every acceptance criterion in its spec has a passing test and its public functions match the contract signatures. Change the spec in the same commit as the code that changes its behavior.
 - Module dependencies follow [the dependency map](openspec/specs/dependencies/spec.md). No module imports `engine.py` or `api.py`; only drivers compose modules. Test against the fakes (`FakeWorkerAdapter`, `FakeTracker`, `FakePullRequests`, `FakeClock`).
+- Add a test for new logic. Never hard-code a secret.
 - Only the process holding a run's lock writes `run.json` and `task.json`.
 - Every state file has a JSON Schema in `factory/schemas/`, and the dataclasses mirror it.
 - Tick an acceptance criterion only with evidence on the same line, for example `- [x] AC-2 Export runs async (test: test_export_async, commit 3f9a1c)`. If you cannot tick it, leave it unticked and say why in one line.
@@ -24,9 +25,9 @@ A reusable factory for delegated work, software first: a deterministic Python en
 1. Work in your own worktree, on the one task in your brief, and edit only the files in its scope. Leave `main` alone; whoever integrates merges ([approval](docs/approvals.md)).
 2. A ticket larger than a chore has its spec in its GitHub issue, written with `.github/ISSUE_TEMPLATE/spec.yml` (Goal, Not included, Contracts, Acceptance). Get the spec approved before you write code.
 3. Every commit ends with an `Agent-Run: <run id>` trailer, plus `Decision: <id>` when it writes or changes a decision.
-4. **Before you hand control back to the owner on changed work, run the `adversarial-review` skill** and put its verdict in your reply. In Claude a Stop hook enforces this; in Codex it is this rule.
+4. **Before you hand control back to the owner on changed work, run the `adversarial-review` skill** and put its verdict in your reply. The merge of `origin/main` and the cost file in step 5 do not need a new review. In Claude a Stop hook enforces this; in Codex it is this rule.
 5. Before the push, merge `origin/main` into the branch, then run `python3 -I scripts/task-record.py write` and commit the one file it writes, `docs/retro/<branch>.json`. Write nothing in that file by hand.
-6. Open the pull request. Its body names each issue it finishes with `Closes #<n>` (an issue it only touches: `Refs #<n>`), and the title names an issue only when the pull request finishes it. A task is done when its issue is closed: if the merge did not close it, close it by hand and say so in the task record.
+6. Push the branch and open its pull request. Its body names each issue it finishes with `Closes #<n>` (an issue it only touches: `Refs #<n>`), and the title names an issue only when the pull request finishes it. A task is done when its issue is closed: if the merge did not close it, close it by hand and say so in the task record.
 7. **Do not edit `docs/tasks.md`**: branches that all edit it conflict. End the pull request body with `## Task record`: one dated Log line (the task, decision ids, evidence, anything left), the items it finishes or changes with their new text, and any issue closed by hand. The merger pastes it into `docs/tasks.md` and moves the oldest Log entries to `docs/tasks-archive.md` to keep 12.
 
 End a turn only for the owner: to ask a question, to list what waits on them, or to deliver a pull request. A progress update goes in the next message, and you keep working.
