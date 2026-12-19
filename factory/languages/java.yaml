@@ -177,6 +177,8 @@ variants:
     # The format, lint and build steps need the same hosts and the same grant, plus plugins.gradle.org, which serves the
     # spotless and checkstyle plugins (2026-11-29, JDK 21, Spotless 6.25.0, checkstyle 10.18.2): without it Gradle cannot
     # resolve `com.diffplug.spotless`; without local_binding each fails `SocketException: Operation not permitted`.
+    # Re-measured 2026-12-20 (Gradle 8.10.2) through run_step, which now passes local_binding (#354): spotlessApply then
+    # also needs plugins-artifacts.gradle.org, and the step gets no JAVA_HOME or GRADLE_USER_HOME. Both are issue #373.
     network:
       test:
         allow: [services.gradle.org, github.com, release-assets.githubusercontent.com, repo.maven.apache.org]

@@ -93,12 +93,6 @@ def _spec_to_doc(spec: TaskSpec) -> dict:
     return dataclasses.asdict(spec)
 
 
-def _frozen_by_an_older_engine(doc: dict) -> bool:
-    """A doc frozen before every field was kept has no `skill` key (#350). For a `cmd` test task that lost nothing; for a
-    track it lost the skill, model, when and gate its runbook gave it."""
-    return "skill" not in doc
-
-
 def _spec_from_doc(doc: dict) -> TaskSpec:
     """The TaskSpec `_spec_to_doc` wrote. A key an older engine did not write reads as its default."""
     h, r = doc["helpers"], doc.get("run")
@@ -655,9 +649,12 @@ class Engine:
             write_json_atomic(path, [_spec_to_doc(s) for s in specs])
             return specs
         docs = json.loads(path.read_text())
-        if any(_frozen_by_an_older_engine(d) for d in docs):
-            path.unlink()   # frozen by an older engine, which dropped each track's skill (#350): read the plan again
-            return self._track_specs(run, run_dir, stage)
+        if any("skill" not in d for d in docs):
+            # Frozen by an older engine, which dropped each track's skill, model, when and gate (#350). Running it would
+            # start tracks with no brief; re-reading the plan here would change the list under a running stage.
+            raise FactoryError("config.invalid", f"stage {stage.id}: {path} was frozen by an older engine without each "
+                               "track's skill, model, when and gate",
+                               hint=f"delete {path}; the next tick builds the tracks again from the approved plan")
         return [_spec_from_doc(doc) for doc in docs]
 
     def _language_specs(self, run: Run, run_dir: Path, stage: Stage) -> list[TaskSpec]:
@@ -1197,7 +1194,6 @@ class Engine:
             routing = rework.route(run, wf, stage, rework.classify(failed), track=one_owner)
             if routing.action == "retry_task":
                 return self._retry_after_gate(run, run_dir, lock, wf, stage, task_id, failed, result)
-            print("GATE_FAIL", stage.id, task_id, failed.gate, "route=", stage.on_fail.route if stage.on_fail else None, file=__import__("sys").stderr)
             return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
                 from_stage=stage.id, to_stage=routing.goto, result=failed, loop=routing.loop, max_loops=routing.max),
                 owners=owners)
@@ -1341,8 +1337,10 @@ class Engine:
         return to_file
 
     def _tasks_of(self, wf: Workflow, stage_id: str, run_dir: Path, run: Run) -> list[str]:
+        """The task ids of a stage a route goes back to, read without freezing a list it has not frozen yet: the route
+        resets that stage next, so a list decided here would come from the branch before the rework (#352)."""
         stage = next(s for s in wf.stages if s.id == stage_id)
-        return [s.id for s in self._specs(stage, run_dir, run)]
+        return [s.id for s in self._frozen_specs(stage, run_dir, run)]
 
     def _other_runs(self, run: Run) -> list[Run]:
         return [state.read_run(r.run_dir) for r in state.list_runs(self.home, key=run.repo_key) if r.run_id != run.run_id]
@@ -1495,7 +1493,7 @@ class Engine:
         them, through the chain of `needs` (`rework.tracks_to_rerun`, issue #353): each starts from its dependency's branch,
         so keeping it would join work built on the owner's old branch. Every other task keeps its work."""
         stage = next(s for s in wf.stages if s.id == stage_id)
-        specs = self._specs(stage, run_dir, run)
+        specs = self._frozen_specs(stage, run_dir, run)
         rerun = set(rework.tracks_to_rerun(owners, {s.id: list(s.needs) for s in specs}))
         needs: dict[str, list[str]] = {}
         for spec in specs:
@@ -1534,10 +1532,12 @@ class Engine:
             for spec in self._frozen_specs(stage, run_dir, run):
                 needs[spec.id] = list(spec.needs)
                 (run_dir / "tasks" / spec.id / "task.json").unlink(missing_ok=True)
-            self._drop_frozen_list(stage, run_dir)
         if stage_ids and wf.name != TRIAGE:
             # The old task worktrees and branches go, dependents first, so the next attempt starts from the run branch.
             gitops.delete_chained_branches(self.repo, self.run_id_of(run_dir), {t: n for t, n in needs.items()})
+        for sid in stage_ids:
+            # Last, so a reset that fails at the branches still finds which task branches to delete when it runs again.
+            self._drop_frozen_list(next(s for s in wf.stages if s.id == sid), run_dir)
 
     @staticmethod
     def run_id_of(run_dir: Path) -> str:

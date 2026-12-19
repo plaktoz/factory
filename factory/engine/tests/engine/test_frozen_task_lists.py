@@ -205,24 +205,49 @@ def test_a_reset_of_a_languages_stage_leaves_no_frozen_list(new_run, engine, stu
     run_dir, worker = _run(new_run, engine, {"pyproject.toml": "[project]\nname = 'p'\n", "services/api.py": "x = 2\n"},
                            test_tasks=("test-python",))
     assert (run_dir / LANGUAGES_FILE).is_file()
-    from factory_engine.engine import Engine  # noqa: F401
     eng, _ = engine({}, {})
     run = state.read_run(run_dir)
     eng._reset_tasks(run, run_dir, eng._load(run.workflow, run), ["implement", "verify"])
     assert not (run_dir / LANGUAGES_FILE).exists()
 
 
-def test_a_tracks_json_frozen_by_an_older_engine_is_decided_again_from_the_approved_plan(new_run, engine, repo):
-    """#350 edge case: an old tracks.json has no skill key. It is not run as tracks with no skill: the stage reads the
-    approved plan again and freezes a full list."""
-    run_dir, eng, worker = _tracks_run(new_run, engine, repo,
-                                       'description: "Contract."\nskill: implement\nmodel: opus-probe\nscope: [api/**]\n')
+def test_a_tracks_json_frozen_by_an_older_engine_is_an_error_that_names_the_fix(new_run, engine, repo):
+    """#350 edge case: an old tracks.json has no skill key. It is not run as tracks with no skill, and the list is not
+    changed under the stage: reading it is an error that names the way back (a goto to plan drops it)."""
+    from factory_engine.errors import FactoryError
+    from factory_engine.workflow import expand_tracks
+    run_dir, eng, worker = _tracks_run(new_run, engine, repo, 'description: "C."\nskill: implement\nscope: [api/**]\n')
     _approve_plan(eng, run_dir, PLAN)
-    old = [{k: v for k, v in d.items() if k not in ("skill", "model", "when", "gate", "run")}
-           for d in (_spec_to_doc(s) for s in __import__("factory_engine.workflow", fromlist=["x"]).expand_tracks(
-               repo, eng.cfg, PLAN))]
+    old = [{k: v for k, v in _spec_to_doc(s).items() if k not in ("skill", "model", "when", "gate", "run")}
+           for s in expand_tracks(repo, eng.cfg, PLAN)]
     (run_dir / TRACKS_FILE).write_text(json.dumps(old))
+    run = state.read_run(run_dir)
+    stage = next(s for s in eng._load(run.workflow, run).stages if s.id == "build")
+    with pytest.raises(FactoryError) as e:
+        eng._specs(stage, run_dir, run)
+    assert "older engine" in str(e.value) and str(run_dir / TRACKS_FILE) in (e.value.hint or "")
+    assert json.loads((run_dir / TRACKS_FILE).read_text()) == old   # nothing was rewritten on the read
+    assert not [c for c in worker.started if c.task_id in ("contract", "backend")]
+    # The hint works on a running run: delete the file, and the next tick builds full tracks from the approved plan.
+    (run_dir / TRACKS_FILE).unlink()
     eng.run(["bump-q1w2e"])
-    seen = {c.task_id: (c.skill and c.skill.name, c.model) for c in worker.started if c.task_id in ("contract", "backend")}
-    assert seen["contract"] == ("implement", "opus-probe")
-    assert all("skill" in d for d in json.loads((run_dir / TRACKS_FILE).read_text()))
+    assert {c.task_id: c.skill and c.skill.name for c in worker.started if c.task_id in ("contract", "backend")} == {
+        "contract": "implement", "backend": "implement"}
+
+
+def test_a_rework_that_keeps_the_plan_rebuilds_the_same_tracks_from_the_ticked_plan(new_run, engine, repo):
+    """Review finding: a reset that covers build but not plan re-expands from the run's tasks.md, which the engine has
+    ticked for each passed track (E13). The ticked plan names the same tracks, with the same needs and scope."""
+    from factory_engine.tracks import tick_track_on_pass
+    run_dir, eng, worker = _tracks_run(new_run, engine, repo, 'description: "C."\nskill: implement\nscope: [api/**]\n')
+    _approve_plan(eng, run_dir, PLAN)
+    eng.run(["bump-q1w2e"])
+    run = state.read_run(run_dir)
+    stage = next(s for s in eng._load(run.workflow, run).stages if s.id == "build")
+    before = eng._specs(stage, run_dir, run)
+    plan = run.worktree / "openspec" / "changes" / "add-csv-export" / "tasks.md"
+    for track in ("contract", "backend"):
+        tick_track_on_pass(plan, track)
+    assert "- [x]" in plan.read_text()
+    eng._reset_tasks(run, run_dir, eng._load(run.workflow, run), ["build"])
+    assert eng._specs(stage, run_dir, run) == before
