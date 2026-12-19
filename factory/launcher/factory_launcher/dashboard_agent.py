@@ -1,7 +1,7 @@
 """The LaunchAgent that keeps the dashboard running on macOS (issue #250, step 3; module 15, module 16).
 
 `install` writes ~/Library/LaunchAgents/com.factory.dashboard.plist and loads it with launchctl. The agent runs the
-foreground server with RunAtLoad and KeepAlive, so launchd starts it at login and again when it exits. `remove`
+foreground server, through a small launch script that loads ~/.config/env.sh first, with RunAtLoad and KeepAlive, so launchd starts it at login and again when it exits. `remove`
 unloads it and deletes the file. Linux (a systemd user unit) is not in scope in phase 1, and this module says so.
 
 `runner` is the launchctl call, so tests can record calls instead of loading anything. It takes an argument list and
@@ -22,6 +22,20 @@ from factory_engine.errors import FactoryError
 
 LABEL = "com.factory.dashboard"
 Runner = Callable[[list[str]], object]
+
+# launchd never reads ~/.zshrc, so the agent has no ANTHROPIC_* login unless it loads the owner's env file itself
+# (decision 2026-12-15-dashboard-agent-login). `set -a` exports every name the file sets, with or without `export`.
+LAUNCH_SCRIPT = """#!/bin/sh
+env_file="$HOME/.config/env.sh"
+if [ -f "$env_file" ]; then
+  set -a
+  . "$env_file"
+  set +a
+else
+  echo "dashboard-launch: $env_file not found; starting without a login" >&2
+fi
+exec "$@"
+"""
 
 
 def _system() -> str:
@@ -46,13 +60,21 @@ def _factory_command() -> list[str]:
     return [found] if found else [sys.executable, "-m", "factory_launcher"]
 
 
+def _write_launch_script(home: Path) -> Path:
+    script = home / "bin" / "dashboard-launch"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text(LAUNCH_SCRIPT)
+    script.chmod(0o755)
+    return script
+
+
 def plist_doc(port: int, *, home: Path, command: list[str], log_dir: Path) -> dict:
     """The LaunchAgent document. The server runs in the foreground (no --detach): launchd must see it exit, so that
     KeepAlive restarts it, and so that a taken port (dashboard.port_in_use) is seen as a failure."""
     log = log_dir / "dashboard.launchd.log"
     return {
         "Label": LABEL,
-        "ProgramArguments": [*command, "dashboard", "--port", str(port)],
+        "ProgramArguments": [str(home / "bin" / "dashboard-launch"), *command, "dashboard", "--port", str(port)],
         "RunAtLoad": True,
         "KeepAlive": True,
         "StandardOutPath": str(log),
@@ -88,6 +110,7 @@ def install(*, home: Path, port: int, target_dir: Path | None = None, system: st
     log_dir = home / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     path = _plist_path(folder)
+    _write_launch_script(home)
     if path.exists():
         _launchctl(run, ["bootout", f"gui/{os.getuid()}", str(path)])
     path.write_bytes(plistlib.dumps(plist_doc(port, home=home, command=_factory_command(), log_dir=log_dir)))

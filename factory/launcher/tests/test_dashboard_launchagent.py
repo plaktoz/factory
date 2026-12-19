@@ -5,6 +5,7 @@ loaded and nothing on this machine changes. Linux is not in scope in phase 1 and
 """
 
 import plistlib
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -138,3 +139,35 @@ def test_the_plist_carries_the_installers_path_so_the_engine_finds_claude(home, 
     agents = tmp_path / "LaunchAgents"
     dashboard_agent.install(home=home, port=8799, target_dir=agents, system="Darwin", runner=Recorder())
     assert _plist(agents)["EnvironmentVariables"]["PATH"] == "/opt/homebrew/bin:/usr/bin:/bin"
+
+
+def test_the_agent_starts_through_a_launch_script_that_loads_the_env_file(home, tmp_path):
+    """Decision 2026-12-15-dashboard-agent-login (D1): launchd never reads ~/.zshrc, so the agent's workers saw no
+    ANTHROPIC_* login. The plist runs a small script that loads ~/.config/env.sh and then starts the server."""
+    agents = tmp_path / "LaunchAgents"
+    dashboard_agent.install(home=home, port=8799, target_dir=agents, system="Darwin", runner=Recorder())
+    args = _plist(agents)["ProgramArguments"]
+    script = Path(args[0])
+    assert script == home / "bin" / "dashboard-launch" and script.stat().st_mode & 0o100
+    assert args[-3:] == ["dashboard", "--port", "8799"]
+
+
+def test_the_launch_script_exports_the_env_file_to_the_command_it_starts(tmp_path):
+    fake_home = tmp_path / "me"
+    (fake_home / ".config").mkdir(parents=True)
+    (fake_home / ".config" / "env.sh").write_text("ANTHROPIC_MODEL=m1\nexport ANTHROPIC_BASE_URL=http://gw\n")
+    script = tmp_path / "launch"
+    script.write_text(dashboard_agent.LAUNCH_SCRIPT)
+    script.chmod(0o755)
+    out = subprocess.run([str(script), "sh", "-c", 'echo "$ANTHROPIC_MODEL $ANTHROPIC_BASE_URL"'],
+                         env={"HOME": str(fake_home), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+    assert out.stdout.strip() == "m1 http://gw"
+
+
+def test_the_launch_script_still_starts_the_command_and_says_so_when_the_env_file_is_missing(tmp_path):
+    script = tmp_path / "launch"
+    script.write_text(dashboard_agent.LAUNCH_SCRIPT)
+    script.chmod(0o755)
+    out = subprocess.run([str(script), "echo", "started"], env={"HOME": str(tmp_path / "none"), "PATH": "/usr/bin:/bin"},
+                         capture_output=True, text=True)
+    assert out.stdout.strip() == "started" and "env.sh" in out.stderr
