@@ -1,0 +1,42 @@
+{
+  "task": "issue-357-g1-classname",
+  "branch": "issue-357-g1-classname",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 2,
+  "lines": {
+    "product": 52,
+    "spec": 1,
+    "process": 5
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "session-20389553"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "g1-recorded-not-wired",
+      "importance": "medium",
+      "category": "process and records",
+      "commit": "e931310f3"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {}
+}
