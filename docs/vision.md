@@ -72,7 +72,7 @@ When two principles pull apart, the higher one wins. Most choices touch only one
 *Not:* knowledge that lives only in a session, a chat or one machine; the same fact in two files.
 
 **P5. Product before process.** A working factory comes before better rules for building it. Process earns its place with a measured problem. This is a standing principle, not a phase: when a process change competes with an open product criterion, the product wins.
-*So:* a new skill, check or process ADR waits until the owner asks, or a retro shows the cost it removes. `AGENTS.md` (Build order) names the current gate.
+*So:* a new skill, check or process ADR waits until the owner asks, or a retro shows the cost it removes.
 *Not:* scoring rounds while acceptance criteria are open.
 
 **P6. Light and portable.** The kit is small, replaceable in one step and free of references to this repo. Nothing ties it to one OS, LLM or harness beyond what the work built so far allows.

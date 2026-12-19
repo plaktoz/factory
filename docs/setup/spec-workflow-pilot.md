@@ -1,5 +1,7 @@
 # Spec workflow pilot: setup
 
+**Ended 2026-12-19.** The fresh-session check is replaced by the `adversarial-review` skill (row `2026-12-19-trim-agents-md` D2 in `openspec/specs/process/spec.md`). This file is the record of the pilot.
+
 The pilot tests the spec steps from [issue #56](https://github.com/plaktoz/factory/issues/56) by hand on two medium tickets. The factory's workflows do not change. The decisions behind it are three ADRs:
 
 - `2026-11-21-spec-workflow-applies-by-hand-first` (row in `openspec/specs/process/spec.md`): run it by hand first.
