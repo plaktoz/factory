@@ -1,6 +1,6 @@
 # Unattended sessions: setup
 
-How to let a Claude or Codex session build this repo for hours without stopping for a permission prompt or an unanswered question. The rules a session follows are in `AGENTS.md` ("Deciding", "Delivering"); the decisions behind this file are the rows `2026-12-19-unattended-sessions` D2, D3 and D4 in [`openspec/specs/process/spec.md`](../../openspec/specs/process/spec.md).
+How to let a Claude or Codex session build this repo for hours without stopping for a permission prompt or an unanswered question. The rules a session follows are in `AGENTS.md` ("Deciding", "Delivering", "Ending a turn"); the decisions behind this file are the rows `2026-12-19-unattended-sessions` D2, D3 and D4 in [`openspec/specs/process/spec.md`](../../openspec/specs/process/spec.md).
 
 Two of these settings cannot be committed to the repo: Claude Code reads `permissions.defaultMode: auto` and `askUserQuestionTimeout` only from user or managed settings, or from a flag. So each machine sets them once.
 
