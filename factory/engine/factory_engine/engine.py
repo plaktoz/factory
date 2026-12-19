@@ -10,6 +10,7 @@ or waiting on a person, then releases the locks and returns.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import threading
@@ -33,7 +34,7 @@ from .clock import SystemClock
 from .config import Config
 from .errors import FactoryError
 from .lock import Lock
-from .types import (AttentionItem, Clock, GateContext, GateResult, HelperPolicy, Request, Run, RunStatus, Stage,
+from .types import (AttentionItem, Clock, GateContext, GateResult, GateSpec, HelperPolicy, Request, Run, RunSpec, RunStatus, Stage,
                     StageState, TaskBranch, TaskSpec, TaskState, UsageRecord, Workflow)
 from .workflow import expand_helpers
 
@@ -87,24 +88,26 @@ class _Running:
 
 
 def _spec_to_doc(spec: TaskSpec) -> dict:
-    """A TaskSpec as JSON, every field, so the frozen languages list rebuilds the same spec (module 17A)."""
-    return {"id": spec.id, "cmd": spec.cmd, "scope": spec.scope, "deny": spec.deny, "needs": spec.needs,
-            "helpers": {"mode": spec.helpers.mode, "max": spec.helpers.max, "split_hints": spec.helpers.split_hints,
-                        "timeout_minutes": spec.helpers.timeout_minutes},
-            "out": spec.out, "timeout_minutes": spec.timeout_minutes, "retries": spec.retries,
-            "max_interruptions": spec.max_interruptions, "network_domains": list(spec.network_domains),
-            "network_mach": list(spec.network_mach), "network_local_binding": spec.network_local_binding}
+    """A TaskSpec as JSON, every field, so a frozen task list (languages.json, tracks.json) rebuilds the same spec
+    (issue #350: a track lost its skill, model, when and gate in the round trip)."""
+    return dataclasses.asdict(spec)
 
 
 def _spec_from_doc(doc: dict) -> TaskSpec:
-    h = doc["helpers"]
-    return TaskSpec(id=doc["id"], skill=None, cmd=doc["cmd"], run=None, scope=doc["scope"], deny=doc["deny"],
-                    needs=doc["needs"], helpers=HelperPolicy(h["mode"], h["max"], h["split_hints"], h["timeout_minutes"]),
-                    out=doc["out"], timeout_minutes=doc["timeout_minutes"], retries=doc["retries"], model=None,
-                    when=None, max_interruptions=doc["max_interruptions"],
+    """The TaskSpec `_spec_to_doc` wrote. A key an older engine did not write reads as its default."""
+    h, r = doc["helpers"], doc.get("run")
+    return TaskSpec(id=doc["id"], skill=doc.get("skill"), cmd=doc["cmd"], run=RunSpec(**r) if r else None, scope=doc["scope"],
+                    deny=doc["deny"], needs=doc["needs"],
+                    helpers=HelperPolicy(h["mode"], h["max"], h["split_hints"], h["timeout_minutes"]),
+                    out=doc["out"], timeout_minutes=doc["timeout_minutes"], retries=doc["retries"], model=doc.get("model"),
+                    when=doc.get("when"), max_interruptions=doc["max_interruptions"],
                     network_domains=list(doc.get("network_domains") or []),
                     network_mach=list(doc.get("network_mach") or []),
-                    network_local_binding=bool(doc.get("network_local_binding", False)))
+                    network_local_binding=bool(doc.get("network_local_binding", False)),
+                    gate=[GateSpec(**g) for g in doc.get("gate") or []])
+
+
+FROZEN_LISTS = {TRACKS: TRACKS_FILE, LANGUAGES: LANGUAGES_FILE}  # the task lists a stage freezes, by its tasks_from
 
 
 class Engine:
@@ -644,7 +647,15 @@ class Engine:
                 return []
             specs = wf_mod.expand_tracks(self.repo, self.cfg, plan.read_text(encoding="utf-8"))
             write_json_atomic(path, [_spec_to_doc(s) for s in specs])
-        return [_spec_from_doc(doc) for doc in json.loads(path.read_text())]
+            return specs
+        docs = json.loads(path.read_text())
+        if any("skill" not in d for d in docs):
+            # Frozen by an older engine, which dropped each track's skill, model, when and gate (#350). Running it would
+            # start tracks with no brief; re-reading the plan here would change the list under a running stage.
+            raise FactoryError("config.invalid", f"stage {stage.id}: {path} was frozen by an older engine without each "
+                               "track's skill, model, when and gate",
+                               hint=f"delete {path}; the next tick builds the tracks again from the approved plan")
+        return [_spec_from_doc(doc) for doc in docs]
 
     def _language_specs(self, run: Run, run_dir: Path, stage: Stage) -> list[TaskSpec]:
         """Module 17A, verify wiring: one test task per language the run changed. The list is decided once, when the
@@ -1193,7 +1204,6 @@ class Engine:
             routing = rework.route(run, wf, stage, rework.classify(failed), track=one_owner)
             if routing.action == "retry_task":
                 return self._retry_after_gate(run, run_dir, lock, wf, stage, task_id, failed, result)
-            print("GATE_FAIL", stage.id, task_id, failed.gate, "route=", stage.on_fail.route if stage.on_fail else None, file=__import__("sys").stderr)
             return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
                 from_stage=stage.id, to_stage=routing.goto, result=failed, loop=routing.loop, max_loops=routing.max),
                 owners=owners)
@@ -1337,8 +1347,10 @@ class Engine:
         return to_file
 
     def _tasks_of(self, wf: Workflow, stage_id: str, run_dir: Path, run: Run) -> list[str]:
+        """The task ids of a stage a route goes back to, read without freezing a list it has not frozen yet: the route
+        resets that stage next, so a list decided here would come from the branch before the rework (#352)."""
         stage = next(s for s in wf.stages if s.id == stage_id)
-        return [s.id for s in self._specs(stage, run_dir, run)]
+        return [s.id for s in self._frozen_specs(stage, run_dir, run)]
 
     def _other_runs(self, run: Run) -> list[Run]:
         return [state.read_run(r.run_dir) for r in state.list_runs(self.home, key=run.repo_key) if r.run_id != run.run_id]
@@ -1487,32 +1499,55 @@ class Engine:
         decisions.request(run_dir, run.stage, visit, kind="blocked")
 
     def _reset_owners(self, run: Run, run_dir: Path, wf: Workflow, stage_id: str, owners: list[str]) -> None:
-        """E15 (feature-openspec.md 4B.4): reset only the owning tasks of the target stage, and leave every other task's work
-        as it is. Their task.json goes, so each owner starts again from its branch."""
+        """E15 (feature-openspec.md 4B.4): reset the owning tasks of the target stage and every task that needs one of
+        them, through the chain of `needs` (`rework.tracks_to_rerun`, issue #353): each starts from its dependency's branch,
+        so keeping it would join work built on the owner's old branch. Every other task keeps its work."""
         stage = next(s for s in wf.stages if s.id == stage_id)
+        specs = self._frozen_specs(stage, run_dir, run)
+        rerun = set(rework.tracks_to_rerun(owners, {s.id: list(s.needs) for s in specs}))
         needs: dict[str, list[str]] = {}
-        for spec in self._specs(stage, run_dir, run):
-            if spec.id in owners:
+        for spec in specs:
+            if spec.id in rerun:
                 needs[spec.id] = list(spec.needs)
                 (run_dir / "tasks" / spec.id / "task.json").unlink(missing_ok=True)
         if needs and wf.name != TRIAGE:
             # The owners' old worktrees and branches go, as in a whole-stage reset, so a rerun starts from the run branch.
             gitops.delete_chained_branches(self.repo, self.run_id_of(run_dir), needs)
 
+    def _frozen_specs(self, stage: Stage, run_dir: Path, run: Run) -> list[TaskSpec]:
+        """The tasks a stage has now, without freezing a list it has not frozen yet: a reset reads which tasks to clear,
+        and must not decide a `languages` or `tracks` list from the branch as it was before the rework (#352)."""
+        name = FROZEN_LISTS.get(stage.tasks_from or "")
+        if name is None:
+            return self._specs(stage, run_dir, run)
+        path = run_dir / name
+        if not path.is_file():
+            return []
+        return [_spec_from_doc(doc) for doc in json.loads(path.read_text())]
+
+    def _drop_frozen_list(self, stage: Stage, run_dir: Path) -> None:
+        """A reset stage decides its `languages` or `tracks` list again (#351, #352): from the reworked branch, or from
+        the plan approved after the rework."""
+        name = FROZEN_LISTS.get(stage.tasks_from or "")
+        if name is not None:
+            (run_dir / name).unlink(missing_ok=True)
+
     def _reset_tasks(self, run: Run, run_dir: Path, wf: Workflow, stage_ids: list[str]) -> None:
-        """Tasks of the stages sent back start again: their task.json goes, so each gets a fresh state. A `languages` stage
-        also drops its frozen list, so it is decided again from the new changes (module 17A, verify wiring)."""
+        """Tasks of the stages sent back start again: their task.json goes, so each gets a fresh state. A `languages` or
+        `tracks` stage also drops its frozen list, and the list is decided again when the stage next starts, from the
+        new changes or the newly approved plan (module 17A, verify wiring; E8)."""
         needs: dict[str, list[str]] = {}
         for sid in stage_ids:
             stage = next(s for s in wf.stages if s.id == sid)
-            if stage.tasks_from == LANGUAGES:
-                (run_dir / LANGUAGES_FILE).unlink(missing_ok=True)
-            for spec in self._specs(stage, run_dir, run):
+            for spec in self._frozen_specs(stage, run_dir, run):
                 needs[spec.id] = list(spec.needs)
                 (run_dir / "tasks" / spec.id / "task.json").unlink(missing_ok=True)
         if stage_ids and wf.name != TRIAGE:
             # The old task worktrees and branches go, dependents first, so the next attempt starts from the run branch.
             gitops.delete_chained_branches(self.repo, self.run_id_of(run_dir), {t: n for t, n in needs.items()})
+        for sid in stage_ids:
+            # Last, so a reset that fails at the branches still finds which task branches to delete when it runs again.
+            self._drop_frozen_list(next(s for s in wf.stages if s.id == sid), run_dir)
 
     @staticmethod
     def run_id_of(run_dir: Path) -> str:

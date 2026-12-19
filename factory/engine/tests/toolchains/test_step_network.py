@@ -651,3 +651,59 @@ def test_local_binding_on_a_skill_task_is_refused(tmp_path):
     with pytest.raises(FactoryError) as e:
         load_workflow(repo, CFG, "t")
     assert e.value.code == "config.invalid"
+
+
+def _run_step_settings(tmp_path, monkeypatch, files, step, profile):
+    from factory_engine.config import Config
+    monkeypatch.setenv("FACTORY_HOME", str(tmp_path / "home"))
+    wt = tmp_path / "wt"
+    for rel, text in files.items():
+        (wt / rel).parent.mkdir(parents=True, exist_ok=True)
+        (wt / rel).write_text(text)
+    tc = next(t for t in toolchains.detect(wt, Config(machine={}, repo={})) if t.name == profile)
+    seen = {}
+    monkeypatch.setattr(sandbox, "require_srt", lambda: "/usr/bin/true")
+    monkeypatch.setattr(toolchains, "find_tool", lambda worktree, name: f"/bin/{name}")
+
+    def fake_run(argv, **kw):
+        seen["settings"] = json.loads(Path(argv[argv.index("-s") + 1]).read_text())
+        seen["env"] = kw.get("env") or {}
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(toolchains.subprocess, "run", fake_run)
+    toolchains.run_step(tc, step, wt, files=["src/main/java/A.java"], log=tmp_path / "step.log")
+    return seen
+
+
+GRADLE = {"build.gradle": "plugins { id 'java' }\n", "gradlew": "#!/bin/sh\n", "src/main/java/A.java": "class A {}\n"}
+
+
+@pytest.mark.parametrize("step", ["format", "format_check", "lint"])
+def test_a_gradle_step_with_local_binding_gets_allow_local_binding_through_run_step(tmp_path, monkeypatch, step):
+    """#354: run_step dropped a profile step's local_binding, so Gradle's format and lint steps under srt failed with
+    `SocketException: Operation not permitted`."""
+    seen = _run_step_settings(tmp_path, monkeypatch, GRADLE, step, "java")
+    assert seen["settings"]["network"].get("allowLocalBinding") is True
+
+
+def test_a_step_without_local_binding_gets_no_allow_local_binding_through_run_step(tmp_path, monkeypatch):
+    seen = _run_step_settings(tmp_path, monkeypatch, {"pyproject.toml": "[project]\nname = 'p'\n",
+                                                     "src/main/java/A.java": "x = 1\n"}, "format", "python")
+    assert "allowLocalBinding" not in seen["settings"]["network"]
+
+
+def test_run_step_keeps_lc_ctype_like_every_other_sandboxed_command(tmp_path, monkeypatch):
+    monkeypatch.setenv("LC_CTYPE", "UTF-8")
+    seen = _run_step_settings(tmp_path, monkeypatch, GRADLE, "format", "java")
+    assert seen["env"].get("LC_CTYPE") == "UTF-8"
+
+
+def test_run_steps_base_environment_matches_the_worker_adapters(monkeypatch):
+    """#354: run_step left out LC_CTYPE, which the adapters pass; the two lists are kept equal."""
+    from factory_engine.adapters.worker.runtime import BASE_ENV
+    from factory_engine.adapters.worker.runtime import base_env
+    for k in BASE_ENV:
+        monkeypatch.setenv(k, f"v-{k}")
+    monkeypatch.setenv("LC_ALL", "")
+    assert toolchains._base_env() == base_env(__import__("os").environ)
+    assert "LC_ALL" not in toolchains._base_env() and toolchains._base_env()["LC_CTYPE"] == "v-LC_CTYPE"
