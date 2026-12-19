@@ -9,7 +9,7 @@ The gate is the session: it runs this before it turns on auto-merge, and on exit
 `docs-checks` job also runs it (the base branch's copy) while auto-merge is on, as a signal on the pull request. That
 run is not a guarantee: GitHub can merge on an earlier green run, and a pull request can edit its own workflow. The
 owner chose to keep the session as the gate while sessions work under the owner's account (process row
-`2026-12-19-pr348-adrs` D2).
+`2026-12-19-github-enforces-owner-only-merges`).
 
 Exits 1 when a path matches, 2 when git cannot list the paths.
 
