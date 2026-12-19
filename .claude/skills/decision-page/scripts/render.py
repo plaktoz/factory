@@ -16,7 +16,7 @@ from pathlib import Path
 # Words that name how the factory is built rather than what the user sees. Matched as whole words, case-insensitive.
 MECHANISM = ("script", "function", "module", "adapter", "schema", "json", "yaml", "api", "endpoint", "flag", "class",
              "dataclass", "runner", "hook", "regex", "parser", "argparse", "refactor")
-# The stop triggers in AGENTS.md (Working rules). A card that meets none of them is decided by the session, not asked.
+# The stop triggers in AGENTS.md (Deciding). A card that meets none of them is decided by the session, not asked.
 TRIGGERS = ("reopens-decision", "changes-scope", "costly-to-reverse", "no-clear-winner")
 # Guidance: a page holds at most this many cards (openspec/specs/process/spec.md, 2026-11-23-cap-a-decision-page-at-five-cards).
 MAX_CARDS = 5

@@ -1,5 +1,7 @@
 # Spec workflow pilot: setup
 
+**Ended 2026-12-19.** The fresh-session check is replaced by the `adversarial-review` skill (row `2026-12-19-trim-agents-md` D2 in `openspec/specs/process/spec.md`). This file is the record of the pilot.
+
 The pilot tests the spec steps from [issue #56](https://github.com/plaktoz/factory/issues/56) by hand on two medium tickets. The factory's workflows do not change. The decisions behind it are three ADRs:
 
 - `2026-11-21-spec-workflow-applies-by-hand-first` (row in `openspec/specs/process/spec.md`): run it by hand first.
@@ -10,7 +12,7 @@ The ADRs leave steps 2 to 5 below undecided. Each of those steps has a default. 
 
 ## Setup
 
-1. **Merge the form and the rules.** The issue form is `.github/ISSUE_TEMPLATE/spec.yml`, and the rules are the "Specs and checks" section of `AGENTS.md`. GitHub shows an issue form only when it is on `main`, so merge the pull request that adds them first.
+1. **Merge the form and the rules.** The issue form is `.github/ISSUE_TEMPLATE/spec.yml`, and the rules are the "Specs and checks" section of `AGENTS.md` (since 2026-12-19, step 2 of "Delivering"). GitHub shows an issue form only when it is on `main`, so merge the pull request that adds them first.
 2. **Name one owner for the first draft of the rules.** Default: the repo owner. Write the name in task 18.
 3. **Pick two medium tickets.** A medium ticket is larger than a chore, which is the line `AGENTS.md` draws. Choose tickets nobody has started, and write their issue numbers in task 18. Drive both by hand, not through a factory run: a GitHub issue gives a factory run an empty acceptance list.
 4. **Pick the baseline.** Choose two merged tickets of similar size from before the pilot. For each one, record the time the pull request opened, the time of its first approval, the time it merged, and its defects.

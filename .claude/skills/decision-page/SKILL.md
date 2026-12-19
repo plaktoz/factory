@@ -17,7 +17,7 @@ The page (`<name>.json` and the `<name>.html` rendered from it) is created in **
    1. **A check can settle it:** run the check and show its output. A bug fix or record upkeep is a commit, not a card.
    2. **The spec already answers it:** it is a build task.
    3. **It needs a machine or a login you do not have:** make it a task.
-   4. **It meets no stop trigger** in `AGENTS.md` (Working rules): take the recommended option, keep working, and add one line to `docs/decisions.md`.
+   4. **It meets no stop trigger** in `AGENTS.md` (Deciding): take the recommended option, keep working, and add one line to `docs/decisions.md`.
    5. **It meets a stop trigger:** it becomes a card, named with its `trigger`.
 
    Aim for one page a day and at most five cards. `render.py` only warns on a sixth card and still writes the page, so the limit is yours to keep. Decide the rest at the recommendation and log them. Triage is done when every finding has exactly one outcome: fixed with evidence, logged, made a task, or a card. If no card is left, do not build a page.
