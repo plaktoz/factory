@@ -1183,7 +1183,6 @@ class Engine:
             routing = rework.route(run, wf, stage, rework.classify(failed), track=one_owner)
             if routing.action == "retry_task":
                 return self._retry_after_gate(run, run_dir, lock, wf, stage, task_id, failed, result)
-            print("GATE_FAIL", stage.id, task_id, failed.gate, "route=", stage.on_fail.route if stage.on_fail else None, file=__import__("sys").stderr)
             return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
                 from_stage=stage.id, to_stage=routing.goto, result=failed, loop=routing.loop, max_loops=routing.max),
                 owners=owners)

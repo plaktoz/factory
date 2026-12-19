@@ -54,6 +54,7 @@ def test_the_command_exits_1_and_names_the_paths_when_the_owner_must_merge():
     assert "docs/adr/2026-12-20-a.md" in p.stdout
     p = subprocess.run([sys.executable, "-I", str(script), "--paths", "src/x.py"], capture_output=True, text=True)
     assert p.returncode == 0, p.stdout
+    assert "owner-merge: 0 paths need the owner" in p.stdout  # AGENTS.md step 7 reads this line
 
 
 def _repo(tmp_path):
