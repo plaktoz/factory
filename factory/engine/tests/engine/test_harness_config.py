@@ -101,6 +101,6 @@ def test_an_unset_required_variable_stops_the_attempt_before_any_worker_starts(r
     with pytest.raises(FactoryError) as e:
         _start_change(repo, c, new_run, tracker, prs, clock)
     assert e.value.code == "config.invalid" and "MISSING" in str(e.value)
-    run_dir = state.factory_home().glob("**/bump-q1w2e")
-    for d in run_dir:
-        assert not (d / "tasks" / "change" / "task.json").exists()
+    run_dirs = list(state.factory_home().glob("runs/*/*/bump-q1w2e"))
+    assert len(run_dirs) == 1 and (run_dirs[0] / "tasks" / "rules" / "task.json").is_file()
+    assert not (run_dirs[0] / "tasks" / "change" / "task.json").exists()
