@@ -652,6 +652,7 @@ class Engine:
         if any("skill" not in d for d in docs):
             # Frozen by an older engine, which dropped each track's skill, model, when and gate (#350): read the plan again.
             path.unlink()
+            state.append_event(run_dir, "tracks_refrozen", stage=stage.id, reason="frozen without skill, model, when and gate")
             return self._track_specs(run, run_dir, stage)
         return [_spec_from_doc(doc) for doc in docs]
 

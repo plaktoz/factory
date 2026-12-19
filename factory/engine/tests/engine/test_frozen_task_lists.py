@@ -225,6 +225,7 @@ def test_a_tracks_json_frozen_by_an_older_engine_is_decided_again_from_the_appro
     seen = {c.task_id: (c.skill and c.skill.name, c.model) for c in worker.started if c.task_id in ("contract", "backend")}
     assert seen["contract"] == ("implement", "opus-probe")
     assert all("skill" in d for d in json.loads((run_dir / TRACKS_FILE).read_text()))
+    assert [e.data["stage"] for e in state.read_events(run_dir) if e.type == "tracks_refrozen"] == ["build"]
 
 
 def test_a_rework_that_keeps_the_plan_rebuilds_the_same_tracks_from_the_ticked_plan(new_run, engine, repo):
