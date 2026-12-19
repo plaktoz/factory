@@ -18,6 +18,10 @@ def fake_kit(tmp_path, monkeypatch):
     (src / "engine" / "factory_engine" / "x.py").write_text("# the engine: copied\n")
     (src / "engine" / "tests").mkdir()
     (src / "engine" / "tests" / "test_x.py").write_text("# engine tests: not copied\n")
+    (src / "launcher" / "factory_launcher").mkdir(parents=True)
+    (src / "launcher" / "factory_launcher" / "y.py").write_text("# the launcher: copied\n")
+    (src / "launcher" / "tests").mkdir()
+    (src / "launcher" / "tests" / "conftest.py").write_text("from tiers import x  # needs the engine's tests: not copied\n")
     (src / "__pycache__").mkdir()
     (src / "__pycache__" / "z.pyc").write_text("x")
     (src / "AGENTS.md").write_text("rules\n")
@@ -60,6 +64,8 @@ def test_init_copies_the_engine_but_not_its_tests_or_caches(repo, fake_kit):
     kit.init_repo(repo)
     assert (repo / "factory" / "engine" / "factory_engine" / "x.py").is_file()
     assert not (repo / "factory" / "engine" / "tests").exists()
+    assert (repo / "factory" / "launcher" / "factory_launcher" / "y.py").is_file()
+    assert not (repo / "factory" / "launcher" / "tests").exists()  # #382: they import the engine's tests/tiers.py
     assert not (repo / "factory" / "__pycache__").exists()
 
 
@@ -381,6 +387,9 @@ def test_doctor_ignores_engine_tests_and_caches_when_it_compares_kits(repo, fake
     kit.init_repo(repo)
     (fake_kit / "engine" / "tests" / "test_new.py").write_text("# a new engine test: never copied\n")
     (fake_kit / "__pycache__" / "other.pyc").write_text("x")
+    # #382: a repo initialised before the change still holds launcher/tests; both sides leave it out, so no difference.
+    (repo / "factory" / "launcher" / "tests").mkdir(parents=True, exist_ok=True)
+    (repo / "factory" / "launcher" / "tests" / "conftest.py").write_text("# an older kit's copy\n")
     assert _kit_check(repo).ok
 
 
