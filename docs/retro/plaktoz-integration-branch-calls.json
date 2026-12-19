@@ -1,0 +1,194 @@
+{
+  "task": "integration-branch-calls",
+  "branch": "plaktoz/integration-branch-calls",
+  "base": "origin/main",
+  "sessions": [
+    "4c53a549-cda0-459f-bc64-1e4b50d8f2ca"
+  ],
+  "commits": 2,
+  "lines": {
+    "product": 0,
+    "spec": 13,
+    "process": 2
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "4c53a549-cda0-459f-bc64-1e4b50d8f2ca"
+  ],
+  "time": {
+    "wall_s": 849.4,
+    "buckets": {
+      "agent_think": 1.0,
+      "think_reply": 456.0,
+      "decision_pages": 0.4,
+      "investigate": 43.5,
+      "github": 28.1,
+      "mixed_shell": 26.0,
+      "records_checks": 34.0,
+      "commit_hooks": 7.0,
+      "wait_machine": 253.5
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 66,
+      "output": 48075,
+      "cache_creation": 90077,
+      "cache_read": 2682710
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "decision_pages": {
+        "new": 22602,
+        "reread": 23517
+      },
+      "investigate": {
+        "new": 40215,
+        "reread": 853691
+      },
+      "github": {
+        "new": 29579,
+        "reread": 517129
+      },
+      "mixed_shell": {
+        "new": 16124,
+        "reread": 459061
+      },
+      "records_checks": {
+        "new": 26691,
+        "reread": 510901
+      },
+      "commit_hooks": {
+        "new": 1255,
+        "reread": 104091
+      },
+      "think_reply": {
+        "new": 1752,
+        "reread": 214320
+      }
+    }
+  },
+  "prompts": {
+    "harness": 2,
+    "handoff": 1
+  },
+  "owner_decisions": [
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "Who merges a change into the batch branch",
+      "answer": "Protect the batch branch, GitHub merges",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "Two sessions starting the batch at once",
+      "answer": "Look for an open batch, join it",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D3",
+      "header": "How the batch lists its changes",
+      "answer": "One comment per change, issues closed after merge",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D4",
+      "header": "How time spent on plans shows in the cost report",
+      "answer": "Keep planning inside spec writing",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "spec wording",
+      "category": "spec and design",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D5",
+      "header": "A check for the plan-file rules",
+      "answer": "Add the check now",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "merged-batch-closed-out-by-next-session",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "d1ef043fa"
+    },
+    {
+      "id": "2026-12-20-integration-branch-calls",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "93087ec9d"
+    },
+    {
+      "id": "2026-12-20-integration-branch-calls",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "93087ec9d"
+    },
+    {
+      "id": "2026-12-20-integration-branch-calls",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "93087ec9d"
+    },
+    {
+      "id": "2026-12-20-integration-branch-calls",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "93087ec9d"
+    },
+    {
+      "id": "2026-12-20-integration-branch-calls",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "93087ec9d"
+    }
+  ],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 1,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 3.5,
+    "PostToolUse": 2.9,
+    "PostToolBatch": 2.7,
+    "PostToolUseFailure": 0.1,
+    "Stop": 0.8
+  }
+}
