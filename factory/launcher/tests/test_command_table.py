@@ -174,7 +174,11 @@ def test_inbox_prints_the_shared_shape_and_its_items(home, capsys):
     assert code == EXIT_OK and doc["data"] == {"items": []}
 
 
-def test_doctor_no_repo_prints_the_shared_shape_per_check(home, capsys):
+def test_doctor_no_repo_prints_the_shared_shape_per_check(home, capsys, monkeypatch):
+    # The real doctor, minus the Claude credentials: with a token in the shell it also ran the Claude canary and the
+    # isolation probe, two paid model calls (about 18 s), and the test asserts only the shape, which a failed check has.
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
     code = cli.main(["doctor", "--no-repo", "--json"])
     doc = _doc(capsys)
     _assert_shape(doc, code, ok=doc["ok"])

@@ -6,6 +6,7 @@ Line format, checked by `scripts/docs-check/records.py`:
 
 `- YYYY-MM-DD \`slug\`: what was chosen, over what. Undo: how to reverse it.`
 
+- 2026-12-20 `launcher-dev-has-xdist`: the launcher's dev group adds `pytest-xdist>=3.8,<4`, the pin the engine already has, so `-n auto` can run the launcher suite (280 passed in 38 s against 83 s serially, 2026-12-20), over keeping it serial-only; the default stays serial and winston-wolf's one-core rule is unchanged. Undo: remove it from `factory/launcher/pyproject.toml`.
 - 2026-12-15 `finished-proposals-go-to-docs-archive`: a finished proposal moves to `docs/archive/<name>.md`, so the rows that cite it keep a working path, over deleting it (git keeps it but the citations break) or leaving it in `docs/proposals/` (read as live). Undo: `git mv` it back and revert the path in the cited files.
 - 2026-12-02 `feature-oneshot-is-a-second-workflow-file`: a feature request that names no runbook runs `feature-oneshot.yaml`, which intake picks when `runbooks:` is absent, over a condition field on a stage (a workflow schema change). Undo: delete the file and add the field instead. (Proposal `docs/archive/feature-openspec.md`, section 10A, item 11.)
 - 2026-12-02 `doubt-agent-runs-in-review-only`: the doubt agent is a `review` task and not also a `plan` task, over a second one before the owner's approval that would doubt the plan and not the code. Undo: add a `doubt` task to the `plan` stage. (Section 10A, item 10.)
