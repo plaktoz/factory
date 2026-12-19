@@ -297,10 +297,10 @@ def _sandboxed(worktree: Path, args: list[str], domains: list[str] | None = None
 
 
 def _base_env() -> dict[str, str]:
-    """The same minimal base as the worker adapters (runtime.BASE_ENV, which includes LC_CTYPE since #354)."""
+    """The same minimal base as the worker adapters' runtime.base_env: the same names, and an empty value is left out."""
     import os
     keep = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR")
-    return {k: os.environ[k] for k in keep if k in os.environ}
+    return {k: os.environ[k] for k in keep if os.environ.get(k)}
 
 
 _RUFF = re.compile(r"^(?P<file>[^:\s]+):(?P<line>\d+):\d+:\s*(?P<rule>[A-Z]+\d+)\s+(?P<msg>.*)$")

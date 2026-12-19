@@ -701,6 +701,9 @@ def test_run_step_keeps_lc_ctype_like_every_other_sandboxed_command(tmp_path, mo
 def test_run_steps_base_environment_matches_the_worker_adapters(monkeypatch):
     """#354: run_step left out LC_CTYPE, which the adapters pass; the two lists are kept equal."""
     from factory_engine.adapters.worker.runtime import BASE_ENV
+    from factory_engine.adapters.worker.runtime import base_env
     for k in BASE_ENV:
         monkeypatch.setenv(k, f"v-{k}")
-    assert toolchains._base_env() == {k: f"v-{k}" for k in BASE_ENV}
+    monkeypatch.setenv("LC_ALL", "")
+    assert toolchains._base_env() == base_env(__import__("os").environ)
+    assert "LC_ALL" not in toolchains._base_env() and toolchains._base_env()["LC_CTYPE"] == "v-LC_CTYPE"
