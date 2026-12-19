@@ -28,6 +28,21 @@ def test_a_word_in_brackets_or_a_short_sha_is_not_evidence():
     assert len(plan_problems("p.md", "- [x] done (commit abc)\n- [ ] b\n")) == 1
 
 
+def test_the_agents_md_example_with_a_six_character_sha_passes():
+    assert plan_problems("p.md", "- [x] AC-2 Export runs async (test: test_export_async, commit 3f9a1c)\n- [ ] b\n") == []
+
+
+def test_a_parked_box_names_its_issue_and_keeps_the_plan_open():
+    assert plan_problems("p.md", "- [x] a (test: t1)\n- [-] b blocked by #123\n") == []
+    problems = plan_problems("p.md", "- [x] a (test: t1)\n- [-] b blocked\n")
+    assert len(problems) == 1 and "p.md:2" in problems[0] and "issue" in problems[0]
+
+
+def test_a_box_inside_a_fenced_example_is_not_counted():
+    text = "Format:\n```\n- [x] Export runs async\n```\n- [ ] real work\n"
+    assert plan_problems("p.md", text) == []
+
+
 def test_a_plan_with_every_box_ticked_is_finished_and_must_be_deleted():
     problems = plan_problems("p.md", "- [x] a (test: t1)\n- [x] b (commit 1234567)\n")
     assert len(problems) == 1 and "delete the plan" in problems[0]
