@@ -1489,12 +1489,15 @@ class Engine:
         decisions.request(run_dir, run.stage, visit, kind="blocked")
 
     def _reset_owners(self, run: Run, run_dir: Path, wf: Workflow, stage_id: str, owners: list[str]) -> None:
-        """E15 (feature-openspec.md 4B.4): reset only the owning tasks of the target stage, and leave every other task's work
-        as it is. Their task.json goes, so each owner starts again from its branch."""
+        """E15 (feature-openspec.md 4B.4): reset the owning tasks of the target stage and every task that needs one of
+        them, through the chain of `needs` (`rework.tracks_to_rerun`, issue #353): each starts from its dependency's branch,
+        so keeping it would join work built on the owner's old branch. Every other task keeps its work."""
         stage = next(s for s in wf.stages if s.id == stage_id)
+        specs = self._frozen_specs(stage, run_dir, run)
+        rerun = set(rework.tracks_to_rerun(owners, {s.id: list(s.needs) for s in specs}))
         needs: dict[str, list[str]] = {}
-        for spec in self._frozen_specs(stage, run_dir, run):
-            if spec.id in owners:
+        for spec in specs:
+            if spec.id in rerun:
                 needs[spec.id] = list(spec.needs)
                 (run_dir / "tasks" / spec.id / "task.json").unlink(missing_ok=True)
         if needs and wf.name != TRIAGE:
