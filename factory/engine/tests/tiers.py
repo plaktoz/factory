@@ -9,7 +9,7 @@ import pytest
 
 # ---- markers: which tests a pull request skips and which the daily run reports apart ------------------------------------
 # `slow` and `flaky_under_load` come from list files in each suite's tests/ folder, not from decorators, so one place holds each list.
-# `pytest -m "not slow"` is the fast run; `pytest` alone is the full run. A list line that names no test is an error.
+# `pytest -m "not slow and not flaky_under_load"` is the fast run (#381: `not slow` alone selects the quarantined tests); `pytest` alone is the full run. A list line that names no test is an error.
 
 from pathlib import Path as _Path
 

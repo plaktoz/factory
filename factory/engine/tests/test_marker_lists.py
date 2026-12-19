@@ -24,6 +24,13 @@ def test_a_listed_slow_test_is_selected_by_the_slow_marker_and_left_out_of_the_f
     assert "test_the_shipped_feature_verify_stage_builds_one_test_task_per_changed_language" not in fast
 
 
+def test_the_fast_run_leaves_out_every_quarantined_test():
+    """#381: the documented fast run must not select a test that times out under load."""
+    fast = _collect("-m", "not slow and not flaky_under_load").stdout
+    listed = _ids(ENGINE / "tests" / "flaky_under_load.txt")
+    assert listed and not [n for n in listed if n.split("::")[1] in fast]
+
+
 def test_the_go_download_test_is_quarantined_and_so_not_in_the_slow_list():
     flaky = _collect("-m", "flaky_under_load").stdout
     assert "test_the_shipped_go_test_step_under_srt_downloads_a_module_with_its_grant_and_host" in flaky
