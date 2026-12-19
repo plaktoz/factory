@@ -1338,8 +1338,10 @@ class Engine:
         return to_file
 
     def _tasks_of(self, wf: Workflow, stage_id: str, run_dir: Path, run: Run) -> list[str]:
+        """The task ids of a stage a route goes back to, read without freezing a list it has not frozen yet: the route
+        resets that stage next, so a list decided here would come from the branch before the rework (#352)."""
         stage = next(s for s in wf.stages if s.id == stage_id)
-        return [s.id for s in self._specs(stage, run_dir, run)]
+        return [s.id for s in self._frozen_specs(stage, run_dir, run)]
 
     def _other_runs(self, run: Run) -> list[Run]:
         return [state.read_run(r.run_dir) for r in state.list_runs(self.home, key=run.repo_key) if r.run_id != run.run_id]
