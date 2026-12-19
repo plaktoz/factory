@@ -20,9 +20,10 @@ _LISTS = {"slow": "slow_tests.txt", "flaky_under_load": "flaky_under_load.txt",
 
 # ---- tiers: unit, integration, e2e ---------------------------------------------------------------------------------
 # A test is `integration` when it starts a process (git, srt, node, Chrome, a stub CLI); `e2e` when it drives a whole
-# run through the CLI. Every other test is `unit`, and a unit test whose own thread builds a `subprocess.Popen` fails, so the
-# split cannot go stale. Threads the test starts and `os.system` / `os.posix_spawn` are not checked. `pytest -m unit` is the fast deterministic run. FACTORY_TIER_RECORD=<file> records each unit test that
-# starts a process instead of failing it, which is how integration_tests.txt is regenerated.
+# run through the CLI. Every other test is `unit`, and a unit test whose own thread builds a `subprocess.Popen` fails,
+# so the split cannot go stale. Threads the test starts and `os.system` / `os.posix_spawn` are not checked.
+# `pytest -m unit` runs only the unit tier; a pull request's run is still FAST_RUN. FACTORY_TIER_RECORD=<file> records
+# each unit test that starts a process instead of failing it, which is how integration_tests.txt is regenerated.
 
 import os as _os
 import subprocess as _subprocess
