@@ -194,3 +194,28 @@ def test_a_pull_request_merged_before_the_rule_stays_exempt_when_it_is_updated_l
     rows = [row(8, "Old work (#3)", merged="2026-11-20T10:00:00Z", updated="2026-12-04T10:00:00Z")]
     monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(3, "2026-12-02T01:00:00Z")], [rows]))
     assert issue_close.fetch(".")[0][0] == []
+
+
+def _records_with_a_broken_gh(tmp_path, actions):
+    """Run records.py on this repo with a `gh` that always fails, as CI (`GITHUB_ACTIONS=true`) or not."""
+    import os, subprocess
+    fake = tmp_path / "gh"
+    fake.write_text("#!/bin/sh\nexit 1\n")
+    fake.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    env.pop("GITHUB_ACTIONS", None)
+    if actions:
+        env["GITHUB_ACTIONS"] = "true"
+    here = Path(__file__).resolve().parent
+    return subprocess.run([sys.executable, "-I", str(here / "records.py"), str(here.parent.parent)],
+                          capture_output=True, text=True, env=env, timeout=120)
+
+
+def test_in_ci_a_skipped_check_9_is_a_problem(tmp_path):
+    out = _records_with_a_broken_gh(tmp_path, actions=True)
+    assert "the issue-close check (9) could not run in CI" in out.stdout
+
+
+def test_on_a_laptop_a_skipped_check_9_is_only_a_note(tmp_path):
+    out = _records_with_a_broken_gh(tmp_path, actions=False)
+    assert "skipped the issue-close check (9)" in out.stdout and "could not run in CI" not in out.stdout
