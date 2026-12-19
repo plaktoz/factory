@@ -23,8 +23,8 @@ from pathlib import PurePosixPath
 
 DEPENDENCY_FILES = {"pyproject.toml", "uv.lock", "package.json", "package-lock.json"}  # the ecosystems this repo uses
 # The rules a session works by, and the checks and review that hold it to them: a session never merges its own change.
-RULE_PATHS = ("AGENTS.md", "docs/vision.md", "scripts/docs-check/", ".claude/settings", ".claude/hooks/",
-              ".claude/skills/adversarial-review/")
+RULE_PATHS = ("AGENTS.md", "docs/vision.md", "docs/approvals.md", "scripts/docs-check/", ".claude/settings",
+              ".claude/hooks/", ".claude/skills/adversarial-review/")
 
 
 def owner_reasons(paths: list[str]) -> list[str]:

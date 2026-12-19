@@ -57,7 +57,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.base_ref }}
         run: |
-          auto=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '.auto_merge != null')
+          auto=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '.auto_merge != null') || {
+            echo "owner-merge: could not read the pull request's auto-merge state"; exit 1; }
           if [ "$auto" = "true" ]; then
             if ! git show "origin/${BASE}:scripts/docs-check/owner_merge.py" > "${RUNNER_TEMP}/owner_merge.py"; then
               echo "owner-merge: origin/${BASE} has no owner_merge.py, so this pull request waits for the owner"; exit 1

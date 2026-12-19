@@ -18,7 +18,7 @@ def test_a_schema_waits_for_the_owner():
 
 
 def test_the_rules_checks_and_review_sessions_work_by_wait_for_the_owner():
-    for path in ("AGENTS.md", "docs/vision.md", "scripts/docs-check/owner_merge.py", "scripts/docs-check/records.py",
+    for path in ("AGENTS.md", "docs/vision.md", "docs/approvals.md", "scripts/docs-check/owner_merge.py", "scripts/docs-check/records.py",
                  ".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/stop.sh",
                  ".claude/skills/adversarial-review/review.py", ".claude/skills/adversarial-review/lenses/skeptic.md"):
         assert len(owner_reasons([path])) == 1, path
@@ -102,3 +102,21 @@ def test_an_adr_with_a_non_ascii_name_is_still_found(tmp_path):
     p = _run(tmp_path, "--base", "origin/main")
     assert p.returncode == 1, p.stdout
     assert "café" in p.stdout
+
+
+def test_main_s_copy_run_from_stdin_judges_a_branch_that_guts_the_script(tmp_path):
+    """AGENTS.md step 7 pipes origin/main's copy into python, so a branch that edits the gate cannot pass itself."""
+    git = _repo(tmp_path)
+    script = Path(__file__).with_name("owner_merge.py")
+    (tmp_path / "scripts" / "docs-check").mkdir(parents=True)
+    (tmp_path / "scripts" / "docs-check" / "owner_merge.py").write_text(script.read_text())
+    git("add", "."); git("commit", "-q", "-m", "gate on main")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    (tmp_path / "scripts" / "docs-check" / "owner_merge.py").write_text("import sys; sys.exit(0)\n")
+    git("commit", "-q", "-am", "gut the gate")
+    main_copy = subprocess.run(["git", "show", "origin/main:scripts/docs-check/owner_merge.py"], cwd=tmp_path,
+                               capture_output=True, text=True, check=True).stdout
+    p = subprocess.run([sys.executable, "-I", "-", "--base", "origin/main"], input=main_copy, cwd=tmp_path,
+                       capture_output=True, text=True)
+    assert p.returncode == 1, p.stdout
+    assert "scripts/docs-check/owner_merge.py" in p.stdout
