@@ -114,19 +114,45 @@ def test_reading_stops_at_the_first_page_that_ends_before_the_oldest_open_issue(
     assert why is None and len([a for a in asked if a[0] == "api"]) == 2 and len(data[0]) == 199
 
 
-def test_the_pull_requests_kept_are_merged_on_or_after_the_day_the_oldest_open_issue_was_opened(monkeypatch):
+def test_the_pull_requests_kept_are_merged_and_updated_on_or_after_the_day_the_oldest_open_issue_was_opened(monkeypatch):
     rows = [row(3, "c (#3)", merged="2026-12-12T10:00:00Z"), row(2, "b (#3)", merged="2026-12-02T00:01:00Z"),
-            row(1, "a (#3)", merged="2026-12-01T23:59:00Z"), row(4, "closed unmerged (#3)", merged=None)]
+            row(4, "closed unmerged (#3)", merged=None, updated="2026-12-02T00:00:30Z"),
+            row(1, "a (#3)", merged="2026-12-01T23:59:00Z")]
     issues = [issue(9, "2026-12-10T23:00:00Z"), issue(3, "2026-12-02T01:00:00Z")]
     monkeypatch.setattr(issue_close, "_gh", fake_gh(issues, [rows]))
     assert [p["number"] for p in issue_close.fetch(".")[0][0]] == [3, 2]
 
 
-def test_a_title_edited_after_the_window_opened_is_read_even_if_the_merge_was_older(monkeypatch):
+def test_a_title_edited_to_name_an_issue_after_the_merge_is_still_reported(monkeypatch):
     # merged before the issue existed, title edited later to name it: updated_at is new, merged_at is old
     rows = [row(5, "Now names it (#3)", merged="2026-11-25T10:00:00Z", updated="2026-12-15T10:00:00Z")]
     monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(3, "2026-12-02T01:00:00Z")], [rows]))
-    assert issue_close.fetch(".")[0][0] == []  # kept out: the rule covers merges since the oldest open issue
+    problems = open_issue_problems(*issue_close.fetch(".")[0])
+    assert len(problems) == 1 and "PR #5" in problems[0]
+
+
+def test_a_pull_request_seen_on_two_pages_is_reported_once(monkeypatch):
+    # updated while the pages were read, it moved up and the next page repeats the row that ended the last one
+    first = [row(n, "x", merged="2026-12-12T10:00:00Z") for n in range(99)] + [row(99, "Fix (#3)", merged="2026-12-10T10:00:00Z")]
+    second = [row(99, "Fix (#3)", merged="2026-12-10T10:00:00Z")]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(3, "2026-12-02T01:00:00Z")], [first, second]))
+    assert len(open_issue_problems(*issue_close.fetch(".")[0])) == 1
+
+
+def test_a_page_out_of_update_order_is_a_skip_not_a_pass(monkeypatch):
+    rows = [row(1, "a", merged="2026-12-05T10:00:00Z"), row(2, "b", merged="2026-12-09T10:00:00Z")]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(3)], [rows]))
+    data, why = issue_close.fetch(".")
+    assert data is None and "out of update order" in why
+
+
+def test_reading_past_the_deadline_is_a_skip_that_says_so(monkeypatch):
+    clock = iter([0, 0, issue_close.DEADLINE + 1])
+    monkeypatch.setattr(issue_close.time, "monotonic", lambda: next(clock))
+    full = [row(n, "x", merged="2026-12-12T10:00:00Z") for n in range(100)]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1)], [full, full]))
+    data, why = issue_close.fetch(".")
+    assert data is None and f"over {issue_close.DEADLINE}s" in why
 
 
 def test_the_pull_requests_kept_never_start_before_the_rule(monkeypatch):
@@ -153,3 +179,9 @@ def test_the_pull_requests_are_read_from_the_live_list_not_the_search_index(monk
     issue_close.fetch(".")
     api = [a for a in asked if a[0] == "api"]
     assert api and "/pulls?" in api[0][1] and "sort=updated" in api[0][1] and "base=main" in api[0][1]
+
+
+def test_a_pull_request_merged_before_the_rule_stays_exempt_when_it_is_updated_later(monkeypatch):
+    rows = [row(8, "Old work (#3)", merged="2026-11-20T10:00:00Z", updated="2026-12-04T10:00:00Z")]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(3, "2026-12-02T01:00:00Z")], [rows]))
+    assert issue_close.fetch(".")[0][0] == []
