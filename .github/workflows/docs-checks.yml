@@ -1,5 +1,5 @@
 # The four docs checks (AGENTS.md, "Delivering"; openspec/specs/process/spec.md, D1 of 2026-11-24).
-# The full suites are not run here; the unit-tier job runs only the unit tier (#380). Settings (auto-merge, the required check on main)
+# The four docs checks and the engine and launcher unit tiers (#380); the full suites are not run here. Settings (auto-merge, the required check on main)
 # are the owner's and are not set by this file.
 name: docs-checks
 
@@ -28,6 +28,21 @@ jobs:
         with:
           # The floor the engine supports (factory/engine/pyproject.toml, requires-python >=3.10).
           python-version: "3.10"
+
+      # Issue #380: a test that starts a process must be listed in integration_tests.txt (tests/tiers.py). Pull request
+      # CI ran no suite, so an unlisted one merged green and turned every run of main red. These steps sit in this job
+      # because docs-checks is the check main requires. The unit tier starts no process, so it needs no git identity,
+      # srt or node: only each package's declared dependencies.
+      - name: install the engine and the launcher with their test dependencies
+        run: python -m pip install -e factory/engine -e factory/launcher "pytest>=8" "pytest-xdist>=3.8,<4"
+
+      - name: engine unit tier
+        working-directory: factory/engine
+        run: python -m pytest tests -m unit -q -p no:cacheprovider
+
+      - name: launcher unit tier
+        working-directory: factory/launcher
+        run: python -m pytest tests -m unit -q -p no:cacheprovider
 
       - name: records
         # gh reads pull requests and issues for check 9; here gh is always logged in, so a skip fails the job (rerun a GitHub flake).
@@ -68,25 +83,3 @@ jobs:
             echo "owner-merge: auto-merge is off, so the owner merges this pull request by hand; nothing to check"
           fi
 
-  # Issue #380: a test that starts a process must be listed in integration_tests.txt (tests/tiers.py). Pull request CI
-  # ran no suite, so an unlisted one merged green and turned every run of main red. The unit tier runs in seconds and
-  # starts no process, so it needs no git identity, srt or node: only each package's declared dependencies.
-  unit-tier:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.10"
-
-      - name: install the engine and the launcher with their test dependencies
-        run: python -m pip install -e factory/engine -e factory/launcher "pytest>=8" "pytest-xdist>=3.8,<4"
-
-      - name: engine unit tier
-        working-directory: factory/engine
-        run: python -m pytest tests -m unit -q -p no:cacheprovider
-
-      - name: launcher unit tier
-        working-directory: factory/launcher
-        run: python -m pytest tests -m unit -q -p no:cacheprovider

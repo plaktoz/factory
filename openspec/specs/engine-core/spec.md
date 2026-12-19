@@ -31,10 +31,10 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: Two processes appending events at once produce whole lines only, on Li
-- **CRITERION:** Two processes appending events at once produce whole lines only, on Linux and macOS. (not ticked: test_two_processes_appending_events_get_whole_lines_only (test_state.py) has been run on macOS only; `.github/workflows/docs-checks.yml` runs on ubuntu-latest but runs only the four docs checks, not the engine suite, so no Linux run of this test exists. Needs a Linux CI job for the engine suite)
+- **CRITERION:** Two processes appending events at once produce whole lines only, on Linux and macOS. (not ticked: test_two_processes_appending_events_get_whole_lines_only (test_state.py) has been run on macOS only; `.github/workflows/docs-checks.yml` runs on ubuntu-latest but runs only the docs checks and the unit tier (#380), and this test is integration tier, so no Linux run of it exists. Needs a Linux CI job for the integration tier)
 - **WHEN** the module is built
 - **THEN** this criterion is met
-- **Test:** none, because test_two_processes_appending_events_get_whole_lines_only (test_state.py) has been run on macOS only; `.github/workflows/docs-checks.yml` runs on ubuntu-latest but runs only the four docs checks, not the engine suite, so no Linux run of this test exists. Needs a Linux CI job for the engine suite
+- **Test:** none, because test_two_processes_appending_events_get_whole_lines_only (test_state.py) has been run on macOS only; `.github/workflows/docs-checks.yml` runs on ubuntu-latest but runs only the docs checks and the unit tier (#380), and this test is integration tier, so no Linux run of it exists. Needs a Linux CI job for the integration tier
 
 ### Requirement: `acquire_lock` refuses while another process holds the lock, whatever its heartbeat says, and succeeds right a
 The module SHALL meet the criterion named in the scenario below.
