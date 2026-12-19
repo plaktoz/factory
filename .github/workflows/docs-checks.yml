@@ -41,3 +41,15 @@ jobs:
 
       - name: contracts
         run: python3 -I scripts/docs-check/contracts.py .
+
+  # Not a required check. A session runs the same script before it turns on auto-merge, and that is the gate
+  # (AGENTS.md, "Delivering"); this job shows the reason on the pull request as a failed check.
+  owner-merge:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: owner-merge
+        run: python3 -I scripts/docs-check/owner_merge.py --base origin/${{ github.base_ref }}

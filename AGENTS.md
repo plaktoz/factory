@@ -15,21 +15,30 @@ A reusable factory for delegated work, software first: a deterministic Python en
 
 ## Deciding
 
-- **Decide by default.** Take the recommended option and keep working. Stop for the owner only on a **stop trigger**: the choice reopens a row in a `Decisions` table; changes scope or phase; costs a lot to reverse (a public post under the owner's name, a data format or shared contract other work reads, a new dependency); or has no option that is clearly better ([why](openspec/specs/process/spec.md)).
-- **Record a choice at its cost.** A bug fix, a test or record upkeep: the commit message only. A reversible choice: one line in [`docs/decisions.md`](docs/decisions.md). A stop trigger: a `proposed` ADR and a card on the next decision page (the `decision-page` skill: at most one page a day, at most five cards). Keep working on what the open ADRs do not block.
+- **Decide by default, and keep working.** Stop for the owner only on a **stop trigger**: the choice
+  - deletes data or rewrites published history;
+  - adds a dependency or a licence, spends money, or posts anything public under the owner's name;
+  - touches secrets, credentials or the sandbox;
+  - changes a data format or shared contract that other work reads;
+  - reopens a `Decisions` row, or changes scope or phase.
+
+  Everything else, decide ([why](openspec/specs/process/spec.md)). To choose between options, follow an existing `Decisions` row, then the spec, then the option that serves the higher principle in [vision section 5](docs/vision.md); if still tied, take the one cheaper to undo.
+- **Record a choice at its cost.** A bug fix, a test or record upkeep: the commit message only. A larger reversible choice: one line in [`docs/decisions.md`](docs/decisions.md), and list it under `## Decided without you` in the pull request body, so the owner can reopen it with "undo `<slug>`". A stop trigger: a `proposed` ADR and a card on the next decision page (the `decision-page` skill: at most one page a day, at most five cards).
+- **Never wait on an answer.** Ask the owner a question only about a reversible choice, with the recommended option first. If no answer comes, take the recommended option and log it as above. A stop trigger never waits in chat: write its ADR, park that piece of work, and go on with work it does not block.
 - **An ADR is a pending question.** `docs/adr/` holds only `proposed` ADRs, named `<date>-<slug>.md`, with YAML front matter `scope` (`global` or `repo`), `repo`, `topic`, `status` and `supersedes` (a list of ADR ids; an id is the file name without `.md`). When the owner accepts one, the same commit adds its rule as a row (Rule, Why, Not chosen, Id) to the `## Decisions` table of the capability spec it belongs to, or of `openspec/specs/process/spec.md` for how this repo is built, and deletes the ADR file. Take Why and Not chosen from the ADR's `Source`, from git history if that file was deleted; if the source gives no reason, write `None recorded: <what the source says>`.
 - Change a `Decisions` row only through a `proposed` ADR. Leave another author's `proposed` ADR as it is: write a new one with `supersedes` set to its id.
 
 ## Delivering
 
-1. Work in your own worktree, on the one task in your brief, and edit only the files in its scope. Leave `main` alone; whoever integrates merges ([approval](docs/approvals.md)).
+1. Work in your own worktree, on the one task in your brief, and edit only the files in its scope. Never push to `main`: every change reaches it through a pull request.
 2. A ticket larger than a chore has its spec in its GitHub issue, written with `.github/ISSUE_TEMPLATE/spec.yml` (Goal, Not included, Contracts, Acceptance). Get the spec approved before you write code.
 3. Every commit ends with an `Agent-Run: <run id>` trailer, plus `Decision: <id>` when it writes or changes a decision.
 4. **Before you hand control back to the owner on changed work, run the `adversarial-review` skill** and put its verdict in your reply. The merge of `origin/main` and the cost file in step 5 do not need a new review. In Claude a Stop hook enforces this; in Codex it is this rule.
 5. Before the push, merge `origin/main` into the branch, then run `python3 -I scripts/task-record.py write` and commit the one file it writes, `docs/retro/<branch>.json`. Write nothing in that file by hand.
 6. Push the branch and open its pull request. Its body names each issue it finishes with `Closes #<n>` (an issue it only touches: `Refs #<n>`), and the title names an issue only when the pull request finishes it. A task is done when its issue is closed: if the merge did not close it, close it by hand and say so in the task record.
-7. **Do not edit `docs/tasks.md`**: branches that all edit it conflict. End the pull request body with `## Task record`: one dated Log line (the task, decision ids, evidence, anything left), the items it finishes or changes with their new text, and any issue closed by hand. The merger pastes it into `docs/tasks.md` and moves the oldest Log entries to `docs/tasks-archive.md` to keep 12.
+7. **Merge it yourself unless it needs the owner.** Run `python3 -I scripts/docs-check/owner_merge.py --base origin/main`. Exit 0: turn on auto-merge (`gh pr merge <n> --auto --merge`); GitHub merges it once `docs-checks` passes, and you go on to the next task. Exit 1 (a `proposed` ADR, a dependency, or `.github/`): leave auto-merge off and list the pull request under what waits on the owner.
+8. **Do not edit `docs/tasks.md` on your branch**: branches that all edit it conflict. End the pull request body with `## Task record`: one dated Log line (the task, decision ids, evidence, anything left), the items it finishes or changes with their new text, and any issue closed by hand. Once the pull request is merged, its merger pastes the record into `docs/tasks.md` through a pull request of its own and moves the oldest Log entries to `docs/tasks-archive.md` to keep 12; when auto-merge merged it, the session that opened it is the merger.
 
-End a turn only for the owner: to ask a question, to list what waits on them, or to deliver a pull request. A progress update goes in the next message, and you keep working.
+End a turn only for the owner: to list what waits on them, or when the brief is done. A progress update goes in the next message, and you keep working. A session left to run for hours starts in auto mode (`docs/setup/unattended-sessions.md`).
 
 A stage is complete when its decision commits are merged to `main` and its gate passes. Before you finish one, report each decision id you wrote, and each criterion with its evidence or its reason for being unticked.
