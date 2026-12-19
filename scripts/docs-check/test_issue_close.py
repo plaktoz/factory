@@ -51,7 +51,45 @@ def test_a_record_with_no_title_is_not_an_error():
 
 def test_a_full_list_is_reported_as_skipped_because_it_may_have_been_cut_short(monkeypatch):
     full = [pr(n, "x") for n in range(issue_close.LIMIT)]
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: full if args[0] == "pr" else [])
+    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: full if args[0] == "pr" else [{"number": 1}])
     assert issue_close.fetch(".") is None
     monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: [] if args[0] == "pr" else [{"number": n} for n in range(issue_close.LIMIT)])
     assert issue_close.fetch(".") is None
+
+
+def issue(number, created="2026-12-01T09:00:00Z"):
+    return {"number": number, "createdAt": created}
+
+
+def test_more_than_200_merged_pull_requests_are_still_checked(monkeypatch):
+    # main had 328 merged pull requests on 2026-12-19, and a cap of 200 skipped the check on every run
+    many = [pr(n, "x") for n in range(300)] + [pr(400, "Fix it (#7)")]
+    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: many if args[0] == "pr" else [issue(7)])
+    got = issue_close.fetch(".")
+    assert got is not None and issue_close.open_issue_problems(*got) and "PR #400" in issue_close.open_issue_problems(*got)[0]
+
+
+def test_with_no_open_issue_no_pull_request_is_listed(monkeypatch):
+    asked = []
+    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: asked.append(args[0]) or [])
+    assert issue_close.fetch(".") == ([], set()) and asked == ["issue"]
+
+
+def test_the_pull_requests_listed_start_on_the_day_the_oldest_open_issue_was_opened(monkeypatch):
+    asked = []
+    def gh(args, cwd):
+        asked.append(args)
+        return [issue(9, "2026-12-10T23:00:00Z"), issue(3, "2026-12-02T01:00:00Z")] if args[0] == "issue" else []
+    monkeypatch.setattr(issue_close, "_gh", gh)
+    issue_close.fetch(".")
+    assert "merged:>=2026-12-02" in asked[-1]
+
+
+def test_the_pull_requests_listed_never_start_before_the_rule(monkeypatch):
+    asked = []
+    def gh(args, cwd):
+        asked.append(args)
+        return [issue(1, "2026-10-01T00:00:00Z")] if args[0] == "issue" else []
+    monkeypatch.setattr(issue_close, "_gh", gh)
+    issue_close.fetch(".")
+    assert f"merged:>={issue_close.CLOSE_FROM}" in asked[-1]
