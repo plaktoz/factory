@@ -14,7 +14,7 @@ Where the project ends up, and which way to lean when no rule settles a choice. 
 
 A fully autonomous agentic tool, **autonomous within the owner's policy**. The owner sets direction and policy once: which repos, what may merge, and what stays the owner's to decide. The factory takes the work, plans it, builds it, verifies it, merges it where the policy allows, and reports. The owner is asked only for what the policy marks as theirs.
 
-What stays the owner's is whatever the stop triggers in `AGENTS.md` name: a choice that reopens a recorded decision, changes scope, costs a lot to reverse (a public post under the owner's name, a shared data format, a new dependency), or has no clearly better option. Everything else the factory decides, logs and reports.
+What stays the owner's is whatever the stop triggers in `AGENTS.md` name: a choice that deletes data or rewrites published history; adds a dependency or a licence, spends money, or posts publicly under the owner's name; touches secrets, credentials or the sandbox; changes a data format or shared contract other work reads; or reopens a recorded decision, or changes scope or phase. Everything else the factory decides, logs and reports.
 
 The scarce resource is the owner's attention. Tokens, machine time and agent sessions are cheap next to it. A design that saves an hour of compute but adds a question for the owner is usually worse.
 
@@ -72,7 +72,7 @@ When two principles pull apart, the higher one wins. Most choices touch only one
 *Not:* knowledge that lives only in a session, a chat or one machine; the same fact in two files.
 
 **P5. Product before process.** A working factory comes before better rules for building it. Process earns its place with a measured problem. This is a standing principle, not a phase: when a process change competes with an open product criterion, the product wins.
-*So:* a new skill, check or process ADR waits until the owner asks, or a retro shows the cost it removes. `AGENTS.md` (Build order) names the current gate.
+*So:* a new skill, check or process ADR waits until the owner asks, or a retro shows the cost it removes.
 *Not:* scoring rounds while acceptance criteria are open.
 
 **P6. Light and portable.** The kit is small, replaceable in one step and free of references to this repo. Nothing ties it to one OS, LLM or harness beyond what the work built so far allows.

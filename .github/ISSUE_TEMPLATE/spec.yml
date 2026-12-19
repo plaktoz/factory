@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Fill in all four fields. Approve the spec before anyone writes code.
-        See "Specs and checks" in AGENTS.md.
+        See "Delivering" in AGENTS.md.
   - type: textarea
     id: goal
     attributes:

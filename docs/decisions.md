@@ -1,11 +1,13 @@
 # Decisions made at the recommendation
 
-Reversible choices a session made without asking, one line each, newest first. To reverse one, tell a session "undo `<slug>`". A choice that meets a stop trigger is an ADR in `adr/`, not a line here. The rule is in `AGENTS.md`, under Working rules.
+Reversible choices a session made without asking, one line each, newest first. To reverse one, tell a session "undo `<slug>`". A choice that meets a stop trigger is an ADR in `adr/`, not a line here. The rule is in `AGENTS.md`, under Deciding.
 
 Line format, checked by `scripts/docs-check/records.py`:
 
 `- YYYY-MM-DD \`slug\`: what was chosen, over what. Undo: how to reverse it.`
 
+- 2026-12-19 `owner-only-paths-include-the-rules`: the owner-only list in `owner_merge.py` also holds `factory/schemas/`, `AGENTS.md`, `docs/vision.md`, `docs/approvals.md`, `scripts/docs-check/`, `.claude/settings*`, `.claude/hooks/` and the adversarial-review skill, over only ADRs, dependencies and `.github/`, because a session must not merge its own change to the rules, checks and review that hold it (an adversarial review found it could). Undo: drop those entries from `RULE_PATHS` and the schemas branch in `owner_reasons`.
+- 2026-12-19 `owner-merge-reads-paths`: the auto-merge exceptions are found by `scripts/docs-check/owner_merge.py` from the paths a pull request changes, over a label a session adds by hand, because code decides it and a label can be forgotten (vision P2). Undo: replace the script with a `needs-owner` label check and change `AGENTS.md` Delivering step 7.
 - 2026-12-15 `finished-proposals-go-to-docs-archive`: a finished proposal moves to `docs/archive/<name>.md`, so the rows that cite it keep a working path, over deleting it (git keeps it but the citations break) or leaving it in `docs/proposals/` (read as live). Undo: `git mv` it back and revert the path in the cited files.
 - 2026-12-02 `feature-oneshot-is-a-second-workflow-file`: a feature request that names no runbook runs `feature-oneshot.yaml`, which intake picks when `runbooks:` is absent, over a condition field on a stage (a workflow schema change). Undo: delete the file and add the field instead. (Proposal `docs/archive/feature-openspec.md`, section 10A, item 11.)
 - 2026-12-02 `doubt-agent-runs-in-review-only`: the doubt agent is a `review` task and not also a `plan` task, over a second one before the owner's approval that would doubt the plan and not the code. Undo: add a `doubt` task to the `plan` stage. (Section 10A, item 10.)

@@ -15,9 +15,15 @@ cleanup() {
 }
 
 run() {
-  mkdir -p "$OUT"; local stamp log sha; stamp="$(date +%Y-%m-%d)"; log="$OUT/$stamp.log"
+  mkdir -p "$OUT"; local stamp log sha; stamp="$(date +%Y-%m-%d-%H%M)"; log="$OUT/$stamp.log"
   # One run at a time: a second one while the first still tests would double the machine load and skew timings.
-  mkdir "$OUT/lock" 2>/dev/null || { echo "winston-wolf is already running" >&2; return 0; }
+  # A lock whose process is gone (a killed run, a reboot) is cleared; one with no pid file counts as gone.
+  if ! mkdir "$OUT/lock" 2>/dev/null; then
+    local held; held="$(cat "$OUT/lock/pid" 2>/dev/null)"
+    if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then echo "winston-wolf is already running" >&2; return 0; fi
+    rm -rf "$OUT/lock"; mkdir "$OUT/lock" 2>/dev/null || { echo "winston-wolf is already running" >&2; return 0; }
+  fi
+  echo $$ >"$OUT/lock/pid"
   tree="$(mktemp -d)"; trap cleanup EXIT
   git -C "$REPO" fetch -q origin main || { echo "fetch failed" >"$log"; fail "fetch of origin/main failed"; return 1; }
   REF="${WOLF_REF:-origin/main}"; sha="$(git -C "$REPO" rev-parse --short "$REF")"
@@ -43,6 +49,9 @@ run() {
     return 1
   fi
   echo "ok origin/main $sha in ${mins}m" >"$OUT/last-ok"
+  # A day with no message means the check did not run (owner decision 2026-12-15, D1).
+  [ -x "$NOTIFY" ] && "$NOTIFY" "winston-wolf: ok origin/main $sha in ${mins}m" >/dev/null 2>&1
+  return 0
 }
 
 fail() { [ -x "$NOTIFY" ] && "$NOTIFY" "winston-wolf: $1" >/dev/null 2>&1; echo "winston-wolf: $1" >&2; }
@@ -54,7 +63,7 @@ install() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
-  <key>ProgramArguments</key><array><string>/bin/bash</string><string>$REPO/.claude/skills/winston-wolf/run.sh</string><string>run</string></array>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>-c</string><string>git -C "\$WOLF_REPO" fetch -q origin main &amp;&amp; git -C "\$WOLF_REPO" show origin/main:.claude/skills/winston-wolf/run.sh | bash -s run</string></array>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string><key>WOLF_REPO</key><string>$REPO</string></dict>
   <key>StartCalendarInterval</key><dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>30</integer></dict>
   <key>StandardOutPath</key><string>$OUT/launchd.log</string><key>StandardErrorPath</key><string>$OUT/launchd.log</string>
