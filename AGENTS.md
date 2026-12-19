@@ -77,14 +77,14 @@ Before you change a module, read the `## Contract` section and the scenarios of 
   - Search for an open issue about it. If there is none, file one. Give it the label `bug`, `flaky` or `drift`.
   - In the issue, write what happened, how to reproduce it, and the task in which you found it. Do not put a secret, a token or a machine path in the issue.
   - Then continue your task.
-  - If the problem blocks your task and it is inside your file scope, fix it in this pull request. If it is outside your file scope, mark that subtask `[-]` with the issue link. Do the work that it does not block.
+  - If the problem blocks your task and it is inside your file scope, fix it in this pull request. If it is outside your file scope, mark that subtask `[-]` with the issue link in your plan, or name the issue in the task record if the task has no plan. Do the work that it does not block.
   - If you find a bug inside your brief, fix it there. Record it in the commit message.
 
 ## Delivering
 
 1. Work in your own worktree. Work only on the one task in your brief. Edit only the files in the task's scope. Do not push to `main`. Every change must reach `main` through a pull request.
 2. If a ticket is larger than a chore, put its issue spec in its GitHub issue. Write the issue spec with `.github/ISSUE_TEMPLATE/spec.yml` (Goal, Not included, Contracts, Acceptance). The owner approves the issue spec before you write code. Until the owner approves it, park the task and do work that it does not block.
-   - Make a plan the first commit of the task: `docs/plans/<branch>.md`, with each `/` in the branch name changed to `-`.
+   - After the owner approves the issue spec, make a plan the first commit of the task: `docs/plans/<branch>.md`, with each `/` in the branch name changed to `-`.
    - Write the goal in one line. Then write one checkbox for each subtask. For each subtask, give its files, `subagent` or `inline: <reason>`, and what it waits on.
    - Run a subtask in a subagent only when all of these are true: its files are not shared with other subtasks, it ends in a state you can check, and it is worth the brief. Give each subagent that writes code its own worktree.
    - Tick a box only with evidence on the same line, as for an acceptance criterion.
@@ -98,9 +98,9 @@ Before you change a module, read the `## Contract` section and the scenarios of 
    - If the pull request does not finish an issue, do not name that issue in the title.
    - When a task's issue is closed, the task is done. If the merge did not close the issue, close it by hand. Say in the task record that you closed it by hand.
 7. **If the pull request is low risk, merge it yourself.** Run `main`'s copy of the merge gate: `git show origin/main:scripts/docs-check/owner_merge.py | python3 -I - --base origin/main`. With `main`'s copy, an edit on your branch does not change what the merge gate checks.
-   - Exit 0 means low risk. Turn on auto-merge with `gh pr merge <n> --auto --merge`. Wait for auto-merge with `gh pr checks <n> --watch`. Do step 8 next.
+   - Exit 0 with the line `owner-merge: 0 paths need the owner` means low risk. If the line is missing, the merge gate did not run (for example, `git show` failed): do as for exit 2. Turn on auto-merge with `gh pr merge <n> --auto --merge`. Wait for auto-merge with `gh pr checks <n> --watch`. Do step 8 next.
    - Exit 1 means high risk. The merge gate names each owner-only path and the reason for it. Leave auto-merge off. List the pull request under what waits on the owner.
-   - Exit 2 means the merge gate did not run: git failed to list the paths, or an argument was bad. Fix the cause and run the merge gate again. If it exits 2 again, do as for exit 1.
+   - Exit 2 means the merge gate did not run: git failed to list the paths. Fix the cause and run the merge gate again. If it exits 2 again, do as for exit 1.
    - Later, a high-risk pull request will go to the one open `integration-<date>` branch, and the owner will merge that branch's batch pull request into `main` (process spec, "Integration branch"). Do not open an integration branch until issue #363 is settled.
    - This step is the merge gate. The check on the pull request only signals its result.
    - Put a stop-trigger ADR in a pull request of its own to `main`, never in a batch. This way, it does not hold back other work.
