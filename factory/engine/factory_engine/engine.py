@@ -1333,30 +1333,12 @@ class Engine:
     def _owning_tasks(self, run: Run, run_dir: Path, wf: Workflow, stage: Stage, task_id: str, failed) -> list[str]:
         """E14 (owner rule): the task whose gate failed owns the failure. A per-task gate (scope-diff, lint-clean) runs with
         that task's own scope, so the failing task is the owner. A failure with no task (a stage gate) has no owner here and
-        gives the whole stage, so nothing is silently skipped."""
+        gives the whole stage, so nothing is silently skipped. G1, a test failure routed by its classname, is not wired
+        (issue #357): `rework.owning_tracks_for_tests` and `toolchains.test_file_for` are built, and no engine path calls
+        them, because every gate here runs for one task."""
         if task_id:
             return [task_id]
-        # G1: a failed test names its track through its classname and the language profile's test file. A test the map
-        # cannot place is left to the whole stage, so nothing is silently skipped.
-        classnames = (failed.details or {}).get("classnames") or {}
-        if classnames:
-            tracks = {s.id: list(s.scope) for s in self._specs(stage, run_dir, run)}
-            owned = rework.owning_tracks_for_tests(classnames, self._test_file_for_run(run), tracks)
-            if owned:
-                return sorted(owned)
         return [s.id for s in self._specs(stage, run_dir, run)]
-
-    def _test_file_for_run(self, run: Run):
-        """G1: a classname to test file function for the run's languages. A profile with no test_file rule maps nothing."""
-        from . import toolchains
-        profiles = toolchains._profiles(self.repo)
-        def to_file(classname: str):
-            for profile in profiles:
-                path = toolchains.test_file_for(profile, classname)
-                if path:
-                    return path
-            return None
-        return to_file
 
     def _tasks_of(self, wf: Workflow, stage_id: str, run_dir: Path, run: Run) -> list[str]:
         """The task ids of a stage a route goes back to, read without freezing a list it has not frozen yet: the route
