@@ -131,9 +131,9 @@ if decisions_path.exists():
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue_close  # noqa: E402
 
-github = issue_close.fetch(str(root))
-if isinstance(github, str):
-    print(f"records: skipped the issue-close check (9): {github}")
+github, skipped = issue_close.fetch(str(root))
+if github is None:
+    print(f"records: skipped the issue-close check (9): {skipped}")
 else:
     problems += issue_close.open_issue_problems(*github)
 

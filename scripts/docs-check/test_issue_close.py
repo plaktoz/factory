@@ -38,67 +38,118 @@ def issue(number, created="2026-12-01T09:00:00Z"):
     return {"number": number, "createdAt": created}
 
 
+def row(number, title, merged="2026-12-05T10:00:00Z", updated=None):
+    """One pull request as the REST list prints it (closed; `merged` None when closed unmerged)."""
+    return {"number": number, "title": title, "merged_at": merged, "updated_at": updated or merged or "2026-12-05T10:00:00Z"}
+
+
+def fake_gh(issues, pages, asked=None):
+    """gh that answers `issue list` with issues and `api ...&page=N` with pages[N-1] (an empty page past the end)."""
+    def gh(args, cwd):
+        if asked is not None:
+            asked.append(args)
+        if args[0] == "issue":
+            return (issues, None) if issues is not None else (None, "exited 4")
+        n = int(args[1].rsplit("page=", 1)[1])
+        page = pages[n - 1] if n <= len(pages) else []
+        return (page, None) if page is not None else (None, "timed out after 20s")
+    return gh
+
+
 def test_fetch_says_why_it_skipped_when_gh_cannot_answer(monkeypatch):
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: None)
-    assert issue_close.fetch(".") == "gh could not list the open issues"
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: None if args[0] == "pr" else [issue(2)])
-    assert issue_close.fetch(".") == "gh could not list the merged pull requests"
+    monkeypatch.setattr(issue_close, "_gh", fake_gh(None, []))
+    assert issue_close.fetch(".") == (None, "gh could not list the open issues (exited 4)")
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(2)], [None]))
+    assert issue_close.fetch(".") == (None, "gh could not list the merged pull requests (timed out after 20s)")
+
+
+def test_gh_names_a_timeout_apart_from_a_failed_command(monkeypatch):
+    import subprocess
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired("gh", 20)
+    monkeypatch.setattr(issue_close.subprocess, "run", slow)
+    assert issue_close._gh(["issue", "list"], ".") == (None, "timed out after 20s")
+    def bad(*a, **k):
+        raise subprocess.CalledProcessError(4, "gh")
+    monkeypatch.setattr(issue_close.subprocess, "run", bad)
+    assert issue_close._gh(["issue", "list"], ".") == (None, "exited 4")
 
 
 def test_fetch_pairs_the_merged_prs_with_the_open_issue_numbers(monkeypatch):
-    answers = {"pr": [pr(1, "x (#2)", merged="2026-12-05T00:00:00Z")], "issue": [issue(2), issue(9)]}
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: answers[args[0]])
-    assert issue_close.fetch(".") == ([pr(1, "x (#2)", merged="2026-12-05T00:00:00Z")], {2, 9})
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(2), issue(9)], [[row(1, "x (#2)")]]))
+    assert issue_close.fetch(".") == (([pr(1, "x (#2)", merged="2026-12-05T10:00:00Z")], {2, 9}), None)
 
 
 def test_a_record_with_no_title_is_not_an_error():
     assert open_issue_problems([{"number": 7, "mergedAt": "2026-11-22T01:00:00Z"}], {1}) == []
 
 
-def test_a_full_list_is_a_skip_that_names_the_cap(monkeypatch):
-    full = [pr(n, "x") for n in range(issue_close.LIMIT)]
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: full if args[0] == "pr" else [issue(1)])
-    assert "merged pull requests" in issue_close.fetch(".") and "raise LIMIT" in issue_close.fetch(".")
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: [] if args[0] == "pr" else [issue(n) for n in range(issue_close.LIMIT)])
-    assert "open issues" in issue_close.fetch(".") and "raise LIMIT" in issue_close.fetch(".")
+def test_a_full_issue_list_is_a_skip_that_names_the_cap(monkeypatch):
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(n) for n in range(issue_close.LIMIT)], []))
+    data, why = issue_close.fetch(".")
+    assert data is None and "open issues" in why and "raise LIMIT" in why
 
 
 def test_more_than_200_merged_pull_requests_are_still_checked(monkeypatch):
     # main had 328 merged pull requests on 2026-12-19, and a cap of 200 skipped the check on every run
-    many = [pr(n, "x", merged="2026-12-05T00:00:00Z") for n in range(300)] + [pr(400, "Fix it (#7)", merged="2026-12-05T00:00:00Z")]
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: many if args[0] == "pr" else [issue(7)])
-    problems = issue_close.open_issue_problems(*issue_close.fetch("."))
+    pages = [[row(n, "x") for n in range(p * 100, p * 100 + 100)] for p in range(3)] + [[row(400, "Fix it (#7)")]]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(7)], pages))
+    problems = issue_close.open_issue_problems(*issue_close.fetch(".")[0])
     assert len(problems) == 1 and "PR #400" in problems[0]
 
 
-def test_with_no_open_issue_no_pull_request_is_listed(monkeypatch):
+def test_with_no_open_issue_no_pull_request_is_read(monkeypatch):
     asked = []
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: asked.append(args[0]) or [])
-    assert issue_close.fetch(".") == ([], set()) and asked == ["issue"]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([], [[row(1, "x (#2)")]], asked))
+    assert issue_close.fetch(".") == (([], set()), None) and [a[0] for a in asked] == ["issue"]
+
+
+def test_reading_stops_at_the_first_page_that_ends_before_the_oldest_open_issue(monkeypatch):
+    asked = []
+    new = [row(n, "x", merged="2026-12-12T10:00:00Z") for n in range(100)]
+    edge = [row(n, "x", merged="2026-12-12T10:00:00Z") for n in range(100, 199)] + [row(199, "old", merged="2026-11-30T10:00:00Z")]
+    never = [row(300, "never read (#3)", merged="2026-11-29T10:00:00Z")]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(3, "2026-12-02T01:00:00Z")], [new, edge, never], asked))
+    data, why = issue_close.fetch(".")
+    assert why is None and len([a for a in asked if a[0] == "api"]) == 2 and len(data[0]) == 199
 
 
 def test_the_pull_requests_kept_are_merged_on_or_after_the_day_the_oldest_open_issue_was_opened(monkeypatch):
-    prs = [pr(1, "a (#3)", merged="2026-12-01T23:59:00Z"), pr(2, "b (#3)", merged="2026-12-02T00:01:00Z"),
-           pr(3, "c (#3)", merged="2026-12-12T10:00:00Z")]
+    rows = [row(3, "c (#3)", merged="2026-12-12T10:00:00Z"), row(2, "b (#3)", merged="2026-12-02T00:01:00Z"),
+            row(1, "a (#3)", merged="2026-12-01T23:59:00Z"), row(4, "closed unmerged (#3)", merged=None)]
     issues = [issue(9, "2026-12-10T23:00:00Z"), issue(3, "2026-12-02T01:00:00Z")]
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: prs if args[0] == "pr" else issues)
-    assert [p["number"] for p in issue_close.fetch(".")[0]] == [2, 3]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh(issues, [rows]))
+    assert [p["number"] for p in issue_close.fetch(".")[0][0]] == [3, 2]
+
+
+def test_a_title_edited_after_the_window_opened_is_read_even_if_the_merge_was_older(monkeypatch):
+    # merged before the issue existed, title edited later to name it: updated_at is new, merged_at is old
+    rows = [row(5, "Now names it (#3)", merged="2026-11-25T10:00:00Z", updated="2026-12-15T10:00:00Z")]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(3, "2026-12-02T01:00:00Z")], [rows]))
+    assert issue_close.fetch(".")[0][0] == []  # kept out: the rule covers merges since the oldest open issue
 
 
 def test_the_pull_requests_kept_never_start_before_the_rule(monkeypatch):
-    prs = [pr(1, "a (#1)", merged="2026-11-21T10:00:00Z"), pr(2, "b (#1)", merged="2026-11-22T00:22:26Z")]
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: prs if args[0] == "pr" else [issue(1, "2026-10-01T00:00:00Z")])
-    assert [p["number"] for p in issue_close.fetch(".")[0]] == [2]
+    rows = [row(2, "b (#1)", merged="2026-11-22T00:22:26Z"), row(1, "a (#1)", merged="2026-11-21T10:00:00Z")]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1, "2026-10-01T00:00:00Z")], [rows]))
+    assert [p["number"] for p in issue_close.fetch(".")[0][0]] == [2]
 
 
 def test_an_issue_with_no_created_date_keeps_every_pull_request_since_the_rule(monkeypatch):
-    prs = [pr(1, "a (#1)", merged="2026-11-22T00:22:26Z")]
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: prs if args[0] == "pr" else [{"number": 1}])
-    assert issue_close.fetch(".") == (prs, {1})
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([{"number": 1}], [[row(1, "a (#1)", merged="2026-11-22T00:22:26Z")]]))
+    assert issue_close.fetch(".") == (([pr(1, "a (#1)", merged="2026-11-22T00:22:26Z")], {1}), None)
+
+
+def test_reaching_the_page_cap_is_a_skip_that_names_it(monkeypatch):
+    full = [row(n, "x", merged="2026-12-12T10:00:00Z") for n in range(100)]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1)], [full] * (issue_close.PAGES + 1)))
+    data, why = issue_close.fetch(".")
+    assert data is None and "raise PAGES" in why
 
 
 def test_the_pull_requests_are_read_from_the_live_list_not_the_search_index(monkeypatch):
     asked = []
-    monkeypatch.setattr(issue_close, "_gh", lambda args, cwd: asked.append(args) or ([] if args[0] == "pr" else [issue(1)]))
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1)], [[]], asked))
     issue_close.fetch(".")
-    assert asked[-1][:2] == ["pr", "list"] and "--search" not in asked[-1]
+    api = [a for a in asked if a[0] == "api"]
+    assert api and "/pulls?" in api[0][1] and "sort=updated" in api[0][1] and "base=main" in api[0][1]
