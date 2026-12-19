@@ -3,13 +3,13 @@
   "branch": "unattended-sessions",
   "base": "origin/main",
   "sessions": [],
-  "commits": 4,
+  "commits": 7,
   "lines": {
     "product": 0,
-    "spec": 6,
-    "process": 384
+    "spec": 8,
+    "process": 301
   },
-  "adrs_added": 2,
+  "adrs_added": 0,
   "agent_runs": [
     "session-20389553"
   ],
@@ -25,6 +25,18 @@
   "prompts": {},
   "owner_decisions": [],
   "agent_decisions": [
+    {
+      "id": "2026-12-19-github-enforces-owner-only-merges",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "0c3012494"
+    },
+    {
+      "id": "2026-12-19-pr348-adrs",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "8988dcaa3"
+    },
     {
       "id": "2026-12-19-unattended-sessions",
       "importance": "medium",
