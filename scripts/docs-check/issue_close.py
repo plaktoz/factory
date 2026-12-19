@@ -6,13 +6,10 @@ may name an issue it only touches, so the body is not read. A pull request that 
 
 `open_issue_problems` is pure. `fetch` asks GitHub through `gh` and returns `(data, None)`, or `(None, why)` when
 it cannot answer, so the check is skipped with its reason on a machine with no network or no login and never fails for
-that reason. It lists open issues first; with none open it reads no pull request, since no title can name one.
-Otherwise it reads closed pull requests on `main` newest-updated first, a page at a time, keeps the merged ones updated
-since the oldest open issue was opened, and stops at the first one updated before that: a title can only name an issue
-that existed when it was written, and merging a pull request or editing its title updates it (`updated_at >= merged_at`
-held on every row read on 2026-12-20). A page out of that order is a skip, not a pass. It reads the live list, not the search index, which lags a
-fresh merge and stops at 1000. (A cap of 200 on the whole history skipped the check on every run once `main` had 328
-merged pull requests.)
+that reason. With no open issue it reads no pull request. Otherwise it reads `main`'s closed pull requests newest-updated
+first and stops at the first one updated before the oldest open issue was opened: merging a pull request or editing its
+title updates it, so every title that could name an open issue is read (why this shape: `docs/decisions.md`,
+`issue-close-lists-since-the-oldest-open-issue`).
 """
 from __future__ import annotations
 
@@ -22,7 +19,6 @@ import subprocess
 import time
 
 LIMIT = 1000  # how many open issues to ask GitHub for; a full list is a skip, not a pass
-PAGES = 50  # pages of 100 pull requests read at most; reaching it is a skip, not a pass
 DEADLINE = 120  # seconds for all the pages together; reaching it is a skip, not a pass
 CLOSE_FROM = "2026-11-22"  # the day the rule was written; earlier pull requests are exempt
 
@@ -62,23 +58,27 @@ def fetch(root: str) -> tuple[tuple[list[dict], set[int]] | None, str | None]:
         return None, f"{LIMIT} or more open issues, so the list may be cut short: raise LIMIT in issue_close.py"
     if not issues:
         return ([], set()), None
-    since = max(CLOSE_FROM, min((i.get("createdAt") or "")[:10] for i in issues))
+    try:
+        since = max(CLOSE_FROM, min(i["createdAt"][:10] for i in issues))
+    except (KeyError, TypeError):
+        return None, "GitHub listed an open issue with no createdAt"
     merged: dict[int, dict] = {}  # by number: a pull request updated mid-read shifts the pages and is seen twice
-    last, stop_at = "9999", time.monotonic() + DEADLINE
-    for page in range(1, PAGES + 1):
-        if time.monotonic() > stop_at:
-            return None, f"reading the pull requests took over {DEADLINE}s"
+    last, stop_at, page = "9999", time.monotonic() + DEADLINE, 0
+    while time.monotonic() <= stop_at:
+        page += 1
         rows, err = _gh(["api", f"repos/{{owner}}/{{repo}}/pulls?state=closed&base=main&sort=updated&direction=desc"
                                 f"&per_page=100&page={page}"], root)
         if rows is None:
             return None, f"gh could not list the merged pull requests ({err})"
-        for r in rows:
-            updated = r.get("updated_at") or ""
-            if updated > last:
-                return None, f"GitHub listed pull request #{r.get('number')} out of update order"
-            last = updated
-            if (r.get("merged_at") or "")[:10] >= CLOSE_FROM and updated[:10] >= since:
-                merged[r["number"]] = {"number": r["number"], "title": r.get("title"), "mergedAt": r["merged_at"]}
+        try:
+            for r in rows:
+                if r["updated_at"] > last:
+                    return None, f"GitHub listed pull request #{r['number']} out of update order"
+                last = r["updated_at"]
+                if (r["merged_at"] or "")[:10] >= CLOSE_FROM and last[:10] >= since:
+                    merged[r["number"]] = {"number": r["number"], "title": r["title"], "mergedAt": r["merged_at"]}
+        except (KeyError, TypeError):
+            return None, f"GitHub's page {page} of pull requests had an unexpected shape"
         if len(rows) < 100 or last[:10] < since:
             return (list(merged.values()), {i["number"] for i in issues}), None
-    return None, f"more than {PAGES} pages of pull requests updated since {since}: raise PAGES in issue_close.py"
+    return None, f"reading the pull requests took over {DEADLINE}s"

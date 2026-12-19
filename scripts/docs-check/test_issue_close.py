@@ -147,7 +147,7 @@ def test_a_page_out_of_update_order_is_a_skip_not_a_pass(monkeypatch):
 
 
 def test_reading_past_the_deadline_is_a_skip_that_says_so(monkeypatch):
-    clock = iter([0, 0, issue_close.DEADLINE + 1])
+    clock = iter([0, 0, 1, issue_close.DEADLINE + 1])
     monkeypatch.setattr(issue_close.time, "monotonic", lambda: next(clock))
     full = [row(n, "x", merged="2026-12-12T10:00:00Z") for n in range(100)]
     monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1)], [full, full]))
@@ -161,16 +161,15 @@ def test_the_pull_requests_kept_never_start_before_the_rule(monkeypatch):
     assert [p["number"] for p in issue_close.fetch(".")[0][0]] == [2]
 
 
-def test_an_issue_with_no_created_date_keeps_every_pull_request_since_the_rule(monkeypatch):
-    monkeypatch.setattr(issue_close, "_gh", fake_gh([{"number": 1}], [[row(1, "a (#1)", merged="2026-11-22T00:22:26Z")]]))
-    assert issue_close.fetch(".") == (([pr(1, "a (#1)", merged="2026-11-22T00:22:26Z")], {1}), None)
-
-
-def test_reaching_the_page_cap_is_a_skip_that_names_it(monkeypatch):
-    full = [row(n, "x", merged="2026-12-12T10:00:00Z") for n in range(100)]
-    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1)], [full] * (issue_close.PAGES + 1)))
-    data, why = issue_close.fetch(".")
-    assert data is None and "raise PAGES" in why
+def test_a_row_missing_a_field_is_a_skip_not_a_pass(monkeypatch):
+    # a missing updated_at could end the read early and pass with pages unread
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([{"number": 1}], [[]]))
+    assert issue_close.fetch(".") == (None, "GitHub listed an open issue with no createdAt")
+    bare = [{"number": 1, "title": "a", "merged_at": "2026-12-05T10:00:00Z"}]
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1)], [bare]))
+    assert issue_close.fetch(".") == (None, "GitHub's page 1 of pull requests had an unexpected shape")
+    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1)], [{"message": "Not Found"}]))
+    assert issue_close.fetch(".")[0] is None
 
 
 def test_the_pull_requests_are_read_from_the_live_list_not_the_search_index(monkeypatch):
