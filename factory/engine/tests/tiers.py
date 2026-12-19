@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 # ---- markers: which tests a pull request skips and which the daily run reports apart ------------------------------------
-# `slow` and `flaky_under_load` come from the two lists beside this file, not from decorators, so one place holds each list.
+# `slow` and `flaky_under_load` come from list files in each suite's tests/ folder, not from decorators, so one place holds each list.
 # `pytest -m "not slow"` is the fast run; `pytest` alone is the full run. A list line that names no test is an error.
 
 from pathlib import Path as _Path
@@ -18,8 +18,8 @@ _LISTS = {"slow": "slow_tests.txt", "flaky_under_load": "flaky_under_load.txt",
 
 # ---- tiers: unit, integration, e2e ---------------------------------------------------------------------------------
 # A test is `integration` when it starts a process (git, srt, node, Chrome, a stub CLI); `e2e` when it drives a whole
-# run through the CLI. Every other test is `unit`, and a unit test that starts a process fails, so the split cannot
-# go stale. `pytest -m unit` is the fast deterministic run. FACTORY_TIER_RECORD=<file> records each unit test that
+# run through the CLI. Every other test is `unit`, and a unit test whose own thread builds a `subprocess.Popen` fails, so the
+# split cannot go stale. Threads the test starts and `os.system` / `os.posix_spawn` are not checked. `pytest -m unit` is the fast deterministic run. FACTORY_TIER_RECORD=<file> records each unit test that
 # starts a process instead of failing it, which is how integration_tests.txt is regenerated.
 
 import os as _os
@@ -77,7 +77,7 @@ def pytest_collection_modifyitems(config, items):
     listed = {mark: _listed(name) for mark, name in _LISTS.items()}
     seen: dict[str, set[str]] = {mark: set() for mark in _LISTS}
     for item in items:
-        node = item.nodeid.split("[")[0]  # ids are relative to the engine folder: tests/<folder>/<file>::<test>
+        node = item.nodeid.split("[")[0]  # ids are relative to the suite folder: tests/<folder>/<file>::<test>
         for mark, ids in listed.items():
             if node in ids:
                 item.add_marker(getattr(pytest.mark, mark))

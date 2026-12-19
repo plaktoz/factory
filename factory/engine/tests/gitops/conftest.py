@@ -1,12 +1,9 @@
 """Temp repos for module 7 tests. Each test gets a repo with a local bare remote (module 7: 'a local bare remote')."""
 
-import sys
-from pathlib import Path
-
 import pytest
 
-from factory_engine.config import Config  # noqa: E402
-from repo_template import seeded_repo  # noqa: E402
+from factory_engine.config import Config
+from repo_template import seeded_repo
 
 
 def _seed(src):

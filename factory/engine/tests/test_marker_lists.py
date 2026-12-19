@@ -8,6 +8,10 @@ from pathlib import Path
 ENGINE = Path(__file__).resolve().parents[1]
 
 
+def _ids(path: Path) -> set[str]:
+    return {line.strip() for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")}
+
+
 def _collect(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, "-m", "pytest", "tests", "--collect-only", "-q", "-n", "0", "-p", "no:cacheprovider",
                            *args], cwd=ENGINE, capture_output=True, text=True)
@@ -60,12 +64,10 @@ def test_a_unit_test_that_starts_a_process_fails_and_names_the_list_to_add_it_to
     assert "test_unlisted_spawns is a unit test but starts a process" in out and "integration_tests.txt" in out
 
 
-def test_every_test_is_in_exactly_one_tier():
-    unit = set(_collect("-m", "unit").stdout.splitlines())
-    integration = set(_collect("-m", "integration").stdout.splitlines())
-    e2e = set(_collect("-m", "e2e").stdout.splitlines())
-    every = {line for line in _collect().stdout.splitlines() if "::" in line}
-    tiers = [{line for line in t if "::" in line} for t in (unit, integration, e2e)]
-    assert set().union(*tiers) == every
-    assert sum(len(t) for t in tiers) == len(every)  # no test is in two tiers
-    assert all(tiers)  # each tier holds tests
+def test_no_test_is_listed_in_two_tiers():
+    """A test in neither list is `unit` by construction, so the only way to put a test in two tiers is to list it
+    in both integration_tests.txt and e2e_tests.txt, in either suite."""
+    for tests in (ENGINE / "tests", ENGINE.parent / "launcher" / "tests"):
+        integration, e2e = (_ids(tests / name) for name in ("integration_tests.txt", "e2e_tests.txt"))
+        assert integration, tests
+        assert not integration & e2e, sorted(integration & e2e)

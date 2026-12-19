@@ -1,14 +1,11 @@
 """Temp repos, factory homes and run folders for module 17 tests. Git runs for real, on temp repos with no remote."""
 
-import sys
-from pathlib import Path
-
 import pytest
 
-from repo_template import seeded_repo  # noqa: E402
+from repo_template import seeded_repo
 
-from factory_engine.clock import FakeClock  # noqa: E402
-from factory_engine.config import Config  # noqa: E402
+from factory_engine.clock import FakeClock
+from factory_engine.config import Config
 
 
 @pytest.fixture
