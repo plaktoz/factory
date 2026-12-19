@@ -19,7 +19,7 @@ Two of these settings cannot be committed to the repo: Claude Code reads `permis
    ```sh
    claude --permission-mode auto                                   # interactive
    claude -p --permission-mode auto --permission-prompts none "…"  # headless
-   codex --approve-for-me                                          # Codex: automatic review in the workspace-write sandbox
+   codex --approve-for-me                                          # Codex: listed in `codex --help` (0.164.0); not run here, the gateway returns 401
    ```
 
    A reviewer model approves ordinary commands and refuses dangerous ones. After 3 refusals in a row or 20 in a session it goes back to prompting, and the session then waits for you.
@@ -40,10 +40,11 @@ Checked 2026-12-19 on Claude Code 2.1.353 through the IBM gateway: the first wro
 
 ## Merging
 
-Main requires the `docs-checks` check and has "Allow auto-merge" on (checked 2026-12-19). A session turns on auto-merge for its own pull request unless `scripts/docs-check/owner_merge.py` names a path only you merge (a `proposed` ADR, a dependency file, `.github/`); the `owner-merge` job shows the same result on the pull request as a check. To undo a merge, say "revert #<n>".
+Main requires the `docs-checks` check and has "Allow auto-merge" on (checked 2026-12-19). A session turns on auto-merge for its own pull request unless `scripts/docs-check/owner_merge.py` names a path only you merge (`AGENTS.md` "Delivering", step 7, lists them). The required `docs-checks` job runs the same script while auto-merge is on, so GitHub cannot merge such a pull request on its own. To merge one yourself, turn auto-merge off first (`gh pr merge <n> --disable-auto`), then merge. To undo a merge, say "revert #<n>".
 
 ## Known limits
 
 - The required check runs the four docs checks, not the engine suite. A code break can reach `main` and is reported by the daily `winston-wolf` run the next morning.
-- Whether GitHub's auto-merge waits for the non-required `owner-merge` job is not checked: GitHub's page says auto-merge waits for "required reviews and status checks". The gate is the session running the script before it turns auto-merge on.
+- The CI half of the gate is unproven until a pull request with auto-merge on and an owner-only path shows `docs-checks` failing. GitHub documents that auto-merge waits for required checks and that `auto_merge_enabled` triggers a workflow; the run itself has not been seen.
+- Each session pastes its own task record after auto-merge, through its own pull request. Two pastes at once cannot both merge: `docs-checks` requires the branch to be up to date, so the second merges `main` and pastes again.
 - Codex returns 401 through the gateway until its key is renewed, so the adversarial review runs on Claude.

@@ -5,6 +5,8 @@ name: docs-checks
 
 on:
   pull_request:
+    # The default three, plus the two auto-merge events, so the owner-merge step re-runs when auto-merge is turned on.
+    types: [opened, synchronize, reopened, auto_merge_enabled, auto_merge_disabled]
   push:
     branches: [main]
 
@@ -42,14 +44,19 @@ jobs:
       - name: contracts
         run: python3 -I scripts/docs-check/contracts.py .
 
-  # Not a required check. A session runs the same script before it turns on auto-merge, and that is the gate
-  # (AGENTS.md, "Delivering"); this job shows the reason on the pull request as a failed check.
-  owner-merge:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      # Part of the required job, so GitHub's auto-merge cannot merge a pull request that only the owner may merge.
+      # It runs only while auto-merge is on: the owner's own merge by hand turns auto-merge off and is never blocked.
+      # The auto-merge state is read from the API, not the event, so a push made after it was turned on is checked too.
       - name: owner-merge
-        run: python3 -I scripts/docs-check/owner_merge.py --base origin/${{ github.base_ref }}
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          auto=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '.auto_merge != null')
+          if [ "$auto" = "true" ]; then
+            python3 -I scripts/docs-check/owner_merge.py --base "origin/${BASE}"
+          else
+            echo "owner-merge: auto-merge is off, so the owner merges this pull request by hand; nothing to check"
+          fi
