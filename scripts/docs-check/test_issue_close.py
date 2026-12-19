@@ -168,8 +168,18 @@ def test_a_row_missing_a_field_is_a_skip_not_a_pass(monkeypatch):
     bare = [{"number": 1, "title": "a", "merged_at": "2026-12-05T10:00:00Z"}]
     monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1)], [bare]))
     assert issue_close.fetch(".") == (None, "GitHub's page 1 of pull requests had an unexpected shape")
-    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1)], [{"message": "Not Found"}]))
-    assert issue_close.fetch(".")[0] is None
+    for page in ({"message": "Not Found"}, {}):
+        monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1)], [page]))
+        assert issue_close.fetch(".") == (None, "GitHub's page 1 of pull requests had an unexpected shape")
+
+
+def test_gh_missing_or_printing_non_json_is_a_reason_not_a_crash(monkeypatch):
+    def missing(*a, **k):
+        raise FileNotFoundError("gh")
+    monkeypatch.setattr(issue_close.subprocess, "run", missing)
+    assert issue_close._gh(["issue", "list"], ".") == (None, "FileNotFoundError")
+    monkeypatch.setattr(issue_close.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": "<html>"})())
+    assert issue_close._gh(["issue", "list"], ".") == (None, "JSONDecodeError")
 
 
 def test_the_pull_requests_are_read_from_the_live_list_not_the_search_index(monkeypatch):

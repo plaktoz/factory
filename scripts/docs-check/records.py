@@ -26,11 +26,12 @@ Run from the repo root: python3 -I scripts/docs-check/records.py .
 8. Each entry line of docs/decisions.md has the form "- YYYY-MM-DD `slug`: ... Undo: ...", so every
    choice made at the recommendation can be found and reversed.
 9. A pull request merged on main since 2026-11-22 must not name an open issue in its title (AGENTS.md,
-   "Close the ticket with the work"). Skipped, with a note, when `gh` cannot answer.
+   "Close the ticket with the work"). Skipped, with a note, when `gh` cannot answer; in GitHub Actions, where `gh`
+   is always logged in, a skip is a problem, since a check that skips on every run looks green.
 10. A Decisions-table row in openspec/specs/ has a real Why and Not chosen, not a placeholder such
    as "Not recorded in the ADR" (decision_rows.py).
 """
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys
 from pathlib import Path
 
 LOG_CAP = 12
@@ -132,7 +133,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue_close  # noqa: E402
 
 github, skipped = issue_close.fetch(str(root))
-if github is None:
+if github is None and os.environ.get("GITHUB_ACTIONS") == "true":
+    problems.append(f"the issue-close check (9) could not run in CI: {skipped}")
+elif github is None:
     print(f"records: skipped the issue-close check (9): {skipped}")
 else:
     problems += issue_close.open_issue_problems(*github)

@@ -70,6 +70,8 @@ def fetch(root: str) -> tuple[tuple[list[dict], set[int]] | None, str | None]:
                                 f"&per_page=100&page={page}"], root)
         if rows is None:
             return None, f"gh could not list the merged pull requests ({err})"
+        if not isinstance(rows, list):
+            return None, f"GitHub's page {page} of pull requests had an unexpected shape"
         try:
             for r in rows:
                 if r["updated_at"] > last:
