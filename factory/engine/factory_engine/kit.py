@@ -103,12 +103,14 @@ def _copy_kit(src: Path, dst: Path) -> None:
 
 
 def _ignore_engine_tests(src: Path):
-    """copytree ignore hook: the usual junk, plus factory/engine/tests (not the engine itself, which each snapshot needs)."""
+    """copytree ignore hook: the usual junk, plus the engine's and the launcher's tests/ folders (not the code, which each
+    snapshot needs). The launcher's tests import the engine's tests/tiers.py, so a target repo that had only them would
+    fail a bare `pytest` at collection (#382)."""
     skip = shutil.ignore_patterns(".venv", "__pycache__", "*.pyc", ".pytest_cache", ".gitkeep")
 
     def ignore(folder: str, names: list[str]) -> set[str]:
         out = set(skip(folder, names))
-        if Path(folder) == src / "engine" and "tests" in names:
+        if Path(folder) in (src / "engine", src / "launcher") and "tests" in names:
             out.add("tests")
         return out
 
