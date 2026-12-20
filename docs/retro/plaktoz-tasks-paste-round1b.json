@@ -1,0 +1,168 @@
+{
+  "task": "tasks-paste-round1b",
+  "branch": "plaktoz/tasks-paste-round1b",
+  "base": "origin/main",
+  "sessions": [
+    "75919a50-7d3d-406e-bb2d-a5cb64f3536b"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 6
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "75919a50-7d3d-406e-bb2d-a5cb64f3536b"
+  ],
+  "time": {
+    "wall_s": 19576.6,
+    "buckets": {
+      "agent_think": 215.0,
+      "think_reply": 2261.3,
+      "github": 466.5,
+      "investigate": 1248.2,
+      "run_tests": 1137.5,
+      "mixed_shell": 2827.4,
+      "records_checks": 74.3,
+      "delegate": 169.5,
+      "wait_reply": 51.4,
+      "edit_records": 3.5,
+      "commit_hooks": 114.1,
+      "wait_machine": 10805.7,
+      "build_product": 20.2,
+      "deliver_chain": 176.6,
+      "push_hooks": 5.5
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 886,
+      "output": 283177,
+      "cache_creation": 3186185,
+      "cache_read": 88147027
+    },
+    "subagent": {
+      "input": 1144,
+      "output": 1267117,
+      "cache_creation": 1810758,
+      "cache_read": 60821414
+    },
+    "by_activity": {
+      "github": {
+        "new": 720009,
+        "reread": 12964297
+      },
+      "investigate": {
+        "new": 4070200,
+        "reread": 77599410
+      },
+      "run_tests": {
+        "new": 971666,
+        "reread": 17104897
+      },
+      "mixed_shell": {
+        "new": 144049,
+        "reread": 16202153
+      },
+      "records_checks": {
+        "new": 128933,
+        "reread": 5661174
+      },
+      "delegate": {
+        "new": 34855,
+        "reread": 1976654
+      },
+      "think_reply": {
+        "new": 328235,
+        "reread": 6417817
+      },
+      "edit_records": {
+        "new": 4499,
+        "reread": 195799
+      },
+      "commit_hooks": {
+        "new": 42523,
+        "reread": 5022005
+      },
+      "build_product": {
+        "new": 60451,
+        "reread": 1620860
+      },
+      "deliver_chain": {
+        "new": 9499,
+        "reread": 1678769
+      },
+      "push_hooks": {
+        "new": 737,
+        "reread": 346803
+      },
+      "wait_machine": {
+        "new": 33611,
+        "reread": 2177803
+      }
+    }
+  },
+  "prompts": {
+    "harness": 18,
+    "instruction": 1,
+    "handoff": 2
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 6,
+    "interrupts": 0,
+    "secret_scans": 12,
+    "slow": [
+      [
+        196,
+        "cd /Users/tianhonglee/Developer/factory-review/factory/engin"
+      ],
+      [
+        289,
+        "cd /Users/tianhonglee/Developer/factory-review && for c in r"
+      ],
+      [
+        318,
+        "cd /Users/tianhonglee/Developer/factory-review && for b in i"
+      ],
+      [
+        120,
+        "git fetch -q origin && for d in factory-393 factory-396 fact"
+      ],
+      [
+        227,
+        "cd /Users/tianhonglee/Developer/factory-408/factory/engine &"
+      ],
+      [
+        397,
+        "cd /Users/tianhonglee/Developer/factory-review-1b/factory/en"
+      ],
+      [
+        124,
+        "sleep 120; cd /Users/tianhonglee/Developer/factory && r=$(gh"
+      ],
+      [
+        318,
+        "cd /Users/tianhonglee/Developer/factory-412/factory/engine &"
+      ],
+      [
+        190,
+        "cd /Users/tianhonglee/Developer/factory-412 && git fetch -q "
+      ],
+      [
+        209,
+        "cat > /tmp/lanes/verdict-kl.md <<'EOF'\n## Adversarial review"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.3,
+    "PreToolUse": 45.7,
+    "PostToolUse": 34.2,
+    "PostToolBatch": 30.8,
+    "PostToolUseFailure": 0.3,
+    "Stop": 3.5
+  }
+}

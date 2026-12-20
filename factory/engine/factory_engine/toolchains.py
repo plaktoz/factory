@@ -70,8 +70,9 @@ def test_file_for(profile: dict, classname: str) -> str | None:
     """G1 (feature-openspec.md section 4B.4.a): the test file a JUnit classname names, by the language profile's rule.
 
     A profile sets `test_file` to a path template with `{path}` (the classname's dotted segments, joined by "/") and
-    `{module}` (the last segment). The router uses it to find which track's scope holds a failed test. A profile with no
-    rule, or an empty classname, maps nothing, and the router then falls back to the language alone."""
+    `{module}` (the last segment). The router uses it as its second step, after the language step finds more than one
+    candidate track, to find which track's scope holds a failed test. A profile with no rule, or an empty classname, maps
+    nothing; the test then has no owner and the run blocks for the owner (G4)."""
     template = profile.get("test_file")
     if not template or not classname:
         return None
@@ -204,51 +205,64 @@ def run_step(tc: Toolchain, step: Literal["format", "format_check", "lint", "tes
     cmd = list(tc.commands.get(step) or [])
     if not cmd:
         return StepResult(step, 0, True, None, "", files or [])  # e.g. python build: nothing to run
-    tool = find_tool(worktree, cmd[0])
-    if tool is None:
-        raise FactoryError("config.invalid", f"{tc.name}: the tool {cmd[0]!r} for {step} is not installed",
-                           hint=f"install {cmd[0]} before the run; factory doctor reports this too")
-    cmd[0] = tool
+    # The wrapper runs in the profile's root, so `gradlew` is looked for there, not at the worktree root.
+    for name in _programs(tc, cmd):
+        if find_tool(tc.root, name) is None:
+            raise FactoryError("config.invalid", f"{tc.name}: the tool {name!r} for {step} is not installed",
+                               hint=f"install {name} before the run; factory doctor reports this too")
+    whole = _is_whole_project(tc, step)
+    cmd[0] = find_tool(tc.root, cmd[0])
     # The step runs in its profile's root (module 17A `root`; the worktree when it names none). File arguments are repo
     # paths, so they are made relative to that folder. format_check takes the same list as lint, so a whole-tree
-    # `format --check` cannot fail a task on files it did not change (#248).
+    # `format --check` cannot fail a task on files it did not change (#248). A whole-project tool gets none (#409).
     run_in = tc.root
     rel = [_relative_to(run_in, worktree, f) for f in (files or [])]
-    args = cmd + (rel if step in ("format", "format_check", "lint") and files else [])
+    args = cmd + (rel if step in ("format", "format_check", "lint") and files and not whole else [])
     # Under srt, like every cmd task and gate command (module 9; owner answer 2026-11-22), with this step's own network
     # allowance: its hosts, Mach services and local-port grant (#255; #354, the grant was dropped here). The environment
-    # is the minimal base the adapters use. No cache variables are set, so a tool uses its usual
-    # cache, which srt lets it read; a tool that must write its cache (Gradle's lock) needs its own set-up (#373).
+    # is the minimal base the adapters use, plus FACTORY_TASK_DIR: the step's own folder, which srt lets it write and
+    # which is removed when the step ends. No cache variables are set, so a tool uses its usual cache, which srt lets it
+    # read; a tool that must write its cache (Gradle's lock) puts it under FACTORY_TASK_DIR in its wrapper (#373).
     net = tc.network.get(step, StepNetwork())
     wrapped, folder = _sandboxed(worktree, args, net.allow, net.mach, net.local_binding)
     try:
-        r = subprocess.run(wrapped, cwd=run_in, capture_output=True, text=True, env=_base_env())
+        r = subprocess.run(wrapped, cwd=run_in, capture_output=True, text=True,
+                           env={**_base_env(), "FACTORY_TASK_DIR": str(folder)})
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(r.stdout + r.stderr)
     tail = "\n".join((r.stdout + r.stderr).splitlines()[-200:])
-    return StepResult(step, r.returncode, r.returncode == 0, None, tail, files or [])
+    return StepResult(step, r.returncode, r.returncode == 0, None, tail, [] if whole else files or [])
 
 
-# Formatters that format a whole project and read a file name as something else (a Maven phase, a solution path).
-_WHOLE_PROJECT_FORMATTERS = frozenset({"mvn", "gradlew", "dotnet"})
+# Tools that format and check a whole project and read a file name as something else: a Maven phase, a Gradle task
+# (`Task 'src/A.java' not found`), a second `dotnet format` workspace (#409).
+_WHOLE_PROJECT_TOOLS = frozenset({"mvn", "gradlew", "dotnet"})
+
+
+def _is_whole_project(tc: Toolchain, step: str) -> bool:
+    return not _WHOLE_PROJECT_TOOLS.isdisjoint(_programs(tc, list(tc.commands.get(step) or [])))
+
+
+def _programs(tc: Toolchain, cmd: list[str]) -> list[str]:
+    """The programs a step starts: its argv[0], and for a `python3` wrapper the tools the profile names (`gradlew`), so a
+    missing wrapper fails fast with the name a person installs and a wrapped formatter is still known by its tool."""
+    return [cmd[0], *tc.tools] if cmd[0] == "python3" else [cmd[0]]
 
 
 def format_changed_files(worktree: Path, cfg: Config, changed: list[str], *, log_dir: Path) -> list[StepResult]:
     """Format a task's changed files once, after its worker has stopped (module 17A, step 1). Each detected profile
     formats the changed files its `files` globs match; a profile with none does not run. A build-tool formatter runs
-    once with no file arguments. A formatter that exits non-zero is returned, not raised; a missing tool raises
-    `config.invalid` with its name (run_step)."""
+    once with no file arguments (run_step). A formatter that exits non-zero is returned, not raised; a missing tool
+    raises `config.invalid` with its name (run_step)."""
     present = [f for f in changed if (worktree / f).is_file()]
     results: list[StepResult] = []
     for tc in detect(worktree, cfg):
         mine = _under(tc, worktree, present)
         if not mine or "format" not in tc.commands:
             continue
-        whole = tc.commands["format"][0] in _WHOLE_PROJECT_FORMATTERS
-        results.append(run_step(tc, "format", worktree, files=None if whole else mine,
-                                log=log_dir / f"format-{tc.name}.log"))
+        results.append(run_step(tc, "format", worktree, files=mine, log=log_dir / f"format-{tc.name}.log"))
     return results
 
 
@@ -309,16 +323,22 @@ _GENERIC = re.compile(r"^(?P<file>[^:\s]+\.[A-Za-z]+):(?P<line>\d+)(?::\d+)?:\s*
 # ` --> file:line:col` line. The code is the rule; a format violation has no code, so its rule is `unformatted`.
 _RUFF_BLOCK_HEAD = re.compile(r"^(?P<rule>[A-Z]+\d+|unformatted)(?:\s+\[\*\])?:?\s+(?P<msg>.*)$")
 _RUFF_BLOCK_LOC = re.compile(r"^\s*-->\s+(?P<file>[^:\s]+):(?P<line>\d+)(?::\d+)?\s*$")
+# Gradle's checkstyle plugin (#430): `[ant:checkstyle] [ERROR] /abs/A.java:4:24: message [Rule]`.
+_CHECKSTYLE = re.compile(r"^\[ant:checkstyle\] \[(?:ERROR|WARN)\] (?P<file>[^:]+):(?P<line>\d+)(?::\d+)?: (?P<msg>.*) \[(?P<rule>\w+)\]$")
 
 
 def parse_findings(tc: Toolchain, output: str) -> list[Finding]:
     """file, line, rule and message from a lint tool's output (module 17A). Recognises the ruff forms: the one-line
     `file:line:col: RULE message` and the default block, a `RULE message` line followed by ` --> file:line:col`
-    (`format --check` uses `unformatted:` for its rule). Other tools use the generic `file:line: message` form with rule
-    `lint`."""
+    (`format --check` uses `unformatted:` for its rule), and Gradle's checkstyle form, whose absolute path is made
+    relative to the profile root. Other tools use the generic `file:line: message` form with rule `lint`."""
     out: list[Finding] = []
     lines = output.splitlines()
     for i, line in enumerate(lines):
+        c = _CHECKSTYLE.match(line)
+        if c:
+            out.append(Finding(_root_relative(tc, c["file"]), int(c["line"]), c["rule"], c["msg"]))
+            continue
         m = _RUFF.match(line)
         if m:
             out.append(Finding(m["file"], int(m["line"]), m["rule"], m["msg"]))
@@ -332,6 +352,17 @@ def parse_findings(tc: Toolchain, output: str) -> list[Finding]:
         if g:
             out.append(Finding(g["file"], int(g["line"]), "lint", g["msg"].strip()))
     return out
+
+
+def _root_relative(tc: Toolchain, file: str) -> str:
+    """A tool's absolute path as the root-relative name the ruff forms already give; a path outside the root as is."""
+    p = Path(file)
+    if not p.is_absolute():
+        return file
+    for root in (tc.root, tc.root.resolve()):  # Gradle prints the real path; the root may sit under a symlink
+        if p.is_relative_to(root):
+            return p.relative_to(root).as_posix()
+    return file
 
 
 def check_lint_clean(spec: GateSpec, ctx: GateContext) -> GateResult:
@@ -351,8 +382,15 @@ def check_lint_clean(spec: GateSpec, ctx: GateContext) -> GateResult:
                 continue
             res = run_step(tc, step, ctx.worktree, files=repo_paths, log=ctx.worktree.parent / f"lint-{tc.name}-{step}.log")
             if not res.ok:
-                failed_steps.append(f"{tc.name}:{step}")
                 found = parse_findings(tc, res.output_tail)
+                if found and _is_whole_project(tc, step):
+                    # A whole-project tool checked every file (#409). Keep #248: an error only in a file the task did not
+                    # change is not the task's, and its rework could not fix it. A failure that names no file still fails.
+                    mine = {_relative_to(tc.root, ctx.worktree, f) for f in repo_paths}
+                    found = [f for f in found if f.file in mine]
+                    if not found:
+                        continue
+                failed_steps.append(f"{tc.name}:{step}")
                 findings.extend(found)
                 tails.append(res.output_tail if not found else "")
     if failed_steps:
@@ -426,7 +464,7 @@ def doctor_checks(worktree: Path, cfg: Config) -> list:
         if tc.root != worktree and tc.commands.get("test"):
             tools.add("python3")  # a root profile's test step runs through `_in_folder`'s `python3 -c` wrapper
         for tool in sorted(tools):
-            ok = find_tool(worktree, tool) is not None
+            ok = find_tool(tc.root, tool) is not None
             out.append(CheckResult(f"toolchain:{tc.name}:{tool}", ok, "installed" if ok else f"{tool} is not on PATH",
                                    "" if ok else f"install {tool}; the {tc.name} profile needs it"))
     return out
