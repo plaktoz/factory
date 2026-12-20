@@ -655,6 +655,8 @@ def _repo_with_worktree(tmp_path):
     main = tmp_path / "factory"
     main.mkdir()
     _git(main, "init", "-q", "-b", "main")
+    _git(main, "config", "user.email", "a@b")
+    _git(main, "config", "user.name", "a")
     _git(main, "commit", "-q", "--allow-empty", "-m", "base")
     wt = tmp_path / "factory-feat"
     _git(main, "worktree", "add", "-q", "-b", "feat/x", str(wt))
