@@ -52,11 +52,13 @@ jobs:
       - name: scripts tests
         run: python -m pytest scripts -q -p no:cacheprovider -n auto
 
+      # Every test file under .claude/skills, found by name, so a new skill's tests run without a new line here.
       - name: skill tests
         run: |
-          python3 -I .claude/skills/adversarial-review/test_review.py
-          python3 -I .claude/skills/decision-page/scripts/test_render.py
-          python3 -I .claude/skills/retro/scripts/test_render.py
+          set -e
+          files=$(find .claude/skills -name 'test_*.py' | sort)
+          [ -n "$files" ] || { echo "no skill tests found"; exit 1; }
+          for f in $files; do echo "== $f"; python3 -I "$f"; done
 
       - name: records
         # gh reads pull requests and issues for check 9; here gh is always logged in, so a skip fails the job (rerun a GitHub flake).
