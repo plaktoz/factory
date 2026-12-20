@@ -253,8 +253,9 @@ def build_feedback(run_dir: Path, *, from_stage: str, to_stage: str, result: Gat
                    loop: int, max_loops: int, task_ids: list[str]) -> Path
 def build_human_feedback(run_dir: Path, *, from_stage: str, to_stage: str, notes: str, loop: int, max_loops: int,
                          task_ids: list[str]) -> Path   # a human rework: gate "human", the notes in `notes`
-def route(run: Run, wf: Workflow, stage: Stage, failure: ErrorKind | Outcome) -> Routing
-    """retry task | goto stage (with stages to reset) | wait (retrying) | blocked | aborted."""
+def route(run: Run, wf: Workflow, stage: Stage, failure: ErrorKind | Outcome, *, track: str | None = None) -> Routing
+    """retry task | goto stage (with stages to reset) | wait (retrying) | blocked | aborted. On a `route: owning-tracks`
+    edge, `track` counts the loop under `<stage>-><goto>:<track>` (G6); without it the key is the edge."""
 ```
 
 `TestReport` is `total` (the number of test cases the JUnit files hold, so 0 means no results) and `failed` (the names of the failing tests, empty when none). `Routing` is `action` (`retry_task`, `goto`, `wait`, `blocked` or `aborted`), `goto`, `reset` (the stages sent back to pending, in workflow order), `loop`, `max` (0 when the edge has no limit), `reason`, `code` (the error code of a block the engine raised itself, or none) and `key` (the `run.loops` key an edge route counts on, or none). A saved route (`pending-route.json`) holds these fields for a `goto`.

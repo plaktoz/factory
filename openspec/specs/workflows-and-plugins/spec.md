@@ -672,9 +672,11 @@ The schema does not yet take `blocking`, `add_task`, `add_gate` or `replace_skil
 
 ```python
 # workflow.py
-def load_workflow(repo: Path, cfg: Config, name: str, *, apply_plugins: bool = True) -> Workflow
+def load_workflow(repo: Path, cfg: Config, name: str, *, apply_plugins: bool = True,
+                  config_root: Path | None = None) -> Workflow
     """Lookup .factory/config/workflows, then factory/workflows; apply plugins; validate. `plugins enable` passes
-    `apply_plugins=False` to read the workflow as the file has it, before it merges the plugin's insert."""
+    `apply_plugins=False` to read the workflow as the file has it, before it merges the plugin's insert. A run passes
+    `config_root`, its kit snapshot's `.factory/config`, so a repo override edited after the snapshot cannot change it."""
 def validate_workflow(wf: Workflow, cfg: Config) -> list[Problem]
     """duplicate stage and task ids, needs on unknown or cyclic stages and tasks, a task that does not set exactly one of skill,
     cmd or run (a run task is a plugin task, phase 1b; the phase 1a code checks skill and cmd only), unknown check names, unknown goto targets, a quorum larger than the stage's tasks, overlapping parallel
