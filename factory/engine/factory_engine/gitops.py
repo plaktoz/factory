@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 from .config import Config
 from .types import GateContext, GateResult, GateSpec, JoinResult, Run, Signals, SyncResult, TaskBranch
@@ -210,16 +212,59 @@ def _task_diff(worktree: Path, task_base: str, branch: str, regenerate: list[str
     return git(worktree, "diff", "--binary", f"{task_base}...{branch}", "--", ".", *exclude).stdout
 
 
+_JOIN_SUBJECT = re.compile(r"task\((?P<task>[^)]+)\): joined from (?P<branch>\S+)")
+
+
+def join_subject(task_id: str, branch: str) -> str:
+    """The subject of a task's join commit. Track ownership and gc read it back through `join_commits`, so it is a
+    contract (module 7): a repo hook that rewrites it hides which track changed what."""
+    return f"task({task_id}): joined from {branch}"
+
+
+class JoinCommit(NamedTuple):
+    task_id: str
+    branch: str
+    files: list[str]
+    sha: str
+
+
+def join_commits(repo: Path, *revs: str, branch: str | None = None) -> list[JoinCommit]:
+    """Each join commit reachable from `revs`, newest first, with the files it changed. Another commit, or one whose
+    subject a hook rewrote, is not one. With `branch`, only that branch's join commits, and with no files: git then
+    greps for that one subject's tail and lists no paths, so a read over `--all` stays cheap."""
+    tail = "): joined from " + (branch or "")
+    names = [] if branch else ["--name-only"]
+    out = git(repo, "log", "--fixed-strings", f"--grep={tail}", "--format=%x00%H %s", *names, *revs).stdout
+    found = []
+    for block in out.split("\0")[1:]:
+        head, *files = block.strip("\n").split("\n")
+        sha, _, subject = head.partition(" ")
+        m = _JOIN_SUBJECT.fullmatch(subject)
+        if m and branch in (None, m["branch"]):
+            found.append(JoinCommit(m["task"], m["branch"], [f for f in files if f], sha))
+    return found
+
+
 def join(run_worktree: Path, tasks: list[TaskBranch], *, regenerate: list[str],
          join_cmd: list[str] | None) -> JoinResult:
     """Apply each task's own change to the run branch, in `needs` order, one commit per task (module 7).
 
     On a conflict the worktree is reset to its last good commit and the conflicting files are returned, not raised.
     Files in `regenerate` (lockfiles, generated code) are dropped from each task's diff and rebuilt once by
-    join_cmd after the last task. A repo hook that fails on a task commit returns hook_failed."""
+    join_cmd after the last task. A repo hook that fails on a task commit returns hook_failed.
+
+    A task whose join commit is already on the run branch, from a join that a crash cut short of its stage's end, is
+    not applied again: its commit is returned as if just made, and a failure resets to the commit before it. So a
+    repeated join ends where one join would, and `commits[0]^` is always the run branch before the join."""
     commits: list[str] = []
     start = git(run_worktree, "rev-parse", "HEAD").stdout.strip()
     for task in tasks:
+        joined = _joined_commit(run_worktree, task)
+        if joined is not None:
+            if not commits:
+                start = git(run_worktree, "rev-parse", f"{joined}^").stdout.strip()
+            commits.append(joined)
+            continue
         diff = _task_diff(run_worktree, task.task_base, task.branch, regenerate)
         if not diff.strip():
             continue
@@ -234,7 +279,7 @@ def join(run_worktree: Path, tasks: list[TaskBranch], *, regenerate: list[str],
             git(run_worktree, "reset", "--hard", start, check=False)
             git(run_worktree, "clean", "-fd", "-e", ".factory-run.json", check=False)
             return JoinResult(ok=False, conflict_files=conflicts, hook_failed=False, commits=[])
-        r = _commit_with_hook_retry(run_worktree, f"task({task.task_id}): joined from {task.branch}")
+        r = _commit_with_hook_retry(run_worktree, join_subject(task.task_id, task.branch))
         if r.returncode != 0:
             git(run_worktree, "reset", "--hard", start, check=False)
             return JoinResult(ok=False, conflict_files=[], hook_failed=True, commits=[], hook_output=_hook_output(r))
@@ -243,10 +288,33 @@ def join(run_worktree: Path, tasks: list[TaskBranch], *, regenerate: list[str],
         r = subprocess.run(join_cmd, cwd=run_worktree, capture_output=True, text=True)
         if r.returncode == 0:
             git(run_worktree, "add", "-A", *regenerate, check=False)
-            git(run_worktree, "-c", "user.name=factory", "-c", "user.email=factory@local",
-                "commit", "-m", "chore: regenerate lockfiles at join", check=False)
-            commits.append(git(run_worktree, "rev-parse", "HEAD").stdout.strip())
+            made = git(run_worktree, "-c", "user.name=factory", "-c", "user.email=factory@local",
+                       "commit", "-m", REGENERATE_SUBJECT, check=False)
+            if made.returncode == 0:  # nothing to regenerate makes no commit, and HEAD is then not one of this join's
+                commits.append(git(run_worktree, "rev-parse", "HEAD").stdout.strip())
+            elif commits and _is_regenerate_after(run_worktree, commits[-1]):
+                # A join repeated after a crash: the rebuild that the first join committed is still this join's.
+                commits.append(git(run_worktree, "rev-parse", "HEAD").stdout.strip())
     return JoinResult(ok=True, conflict_files=[], hook_failed=False, commits=commits)
+
+
+REGENERATE_SUBJECT = "chore: regenerate lockfiles at join"
+
+
+def _is_regenerate_after(run_worktree: Path, last: str) -> bool:
+    """HEAD is the join's regenerate commit, made right on top of its last task commit."""
+    head = git(run_worktree, "log", "-1", "--format=%P%x00%s", "HEAD").stdout.strip()
+    parents, _, subject = head.partition("\0")
+    return parents == last and subject == REGENERATE_SUBJECT
+
+
+def _joined_commit(run_worktree: Path, task: TaskBranch) -> str | None:
+    """The task's join commit on the run branch that is not on the task branch, or None. A rework loop's branch starts
+    from the run branch, so an earlier loop's join commit is on it and does not count."""
+    if not _has_ref(run_worktree, task.branch):
+        return None  # _task_diff raises: nothing on the run branch can say which loop's commit it would be
+    return next((c.sha for c in join_commits(run_worktree, "HEAD", f"^{task.branch}", branch=task.branch)
+                 if c.task_id == task.task_id), None)
 
 
 def _hook_output(r: subprocess.CompletedProcess) -> str:
