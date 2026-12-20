@@ -641,3 +641,71 @@ def test_write_stops_when_the_guard_crashes_instead_of_reading_it_as_no_loss(tmp
         _write(tmp_path)
     assert "test guard failed to run" in str(stop.value)
     assert not (repo / "docs/retro/feat-x.json").exists()
+
+
+# ---- #403: the lookup and the dropped fields --------------------------------------------------------------------------
+
+def _on_branch(s, branch, text="hi"):
+    """A prompt line that names the branch, as Claude writes `gitBranch` on each entry."""
+    return json.dumps({"type": "user", "timestamp": at(s), "gitBranch": branch,
+                       "message": {"role": "user", "content": text}})
+
+
+def test_a_session_on_the_branch_is_found_in_any_project_folder(tmp_path):
+    """#403 defect 1: a session run from the main checkout lives in another project folder than the worktree's."""
+    root = tmp_path / "sessions"
+    (root / "-Users-x-factory").mkdir(parents=True)
+    (root / "-Users-x-factory-feat").mkdir()
+    (root / "-Users-x-factory" / "aaaa1111-0000.jsonl").write_text(_on_branch(1, "feat/x") + "\n")
+    (root / "-Users-x-factory" / "bbbb2222-0000.jsonl").write_text(_on_branch(1, "main") + "\n")
+    found = tr.find_sessions(Path("/Users/x/factory-feat"), "feat/x", [], root)
+    assert sorted(found) == ["aaaa1111-0000"]
+
+
+def test_an_agent_run_trailer_matches_a_session_by_its_id_prefix(tmp_path):
+    """#403 defect 1: trailers hold `session-20389553` or the whole id; a label like `item-58-go-srt` matches nothing."""
+    root = tmp_path / "sessions"
+    (root / "-p").mkdir(parents=True)
+    (root / "-p" / "20389553-60bd-4530.jsonl").write_text(_on_branch(1, "other") + "\n")
+    (root / "-p" / "75919a50-7d3d-406e.jsonl").write_text(_on_branch(1, "other") + "\n")
+    found = tr.find_sessions(Path("/x"), "feat/x", ["session-20389553", "75919a50-7d3d-406e", "item-58-go-srt"], root)
+    assert sorted(found) == ["20389553-60bd-4530", "75919a50-7d3d-406e"]
+
+
+def test_an_agent_run_prefix_shorter_than_eight_characters_matches_nothing(tmp_path):
+    root = tmp_path / "sessions"
+    (root / "-p").mkdir(parents=True)
+    (root / "-p" / "2038abcd-0000.jsonl").write_text(_on_branch(1, "other") + "\n")
+    assert tr.find_sessions(Path("/x"), "feat/x", ["2038"], root) == {}
+
+
+def test_the_cost_file_keeps_the_wait_and_command_fields_the_session_read(tmp_path, monkeypatch):
+    """#403 defect 3: build_record copied none of read_session's wait and command fields, so facts() saw no waits."""
+    repo = _guard_repo(tmp_path, monkeypatch, GUARD_TESTS + "\n\ndef test_c():\n    assert 3\n")
+    sid = "cccc3333-0000"
+    folder = tmp_path / "sessions" / "-anywhere"
+    folder.mkdir(parents=True)
+    (folder / f"{sid}.jsonl").write_text("\n".join([
+        _on_branch(0, "feat/x", "go"),
+        asst(5, "m1", "tool_use", [("AskUserQuestion", {"questions": [{"question": "Which?", "options": []}]})]),
+        result(65, "m1-0", answers={"Which?": "A"}),
+        asst(70, "m2", "tool_use", [bash("gh pr view 1")]),
+        result(72, "m2-0"),
+        asst(80, "m3", "end_turn", text="Done."),
+        _on_branch(200, "feat/x", "next"),
+    ]) + "\n")
+    assert tr.main(["write", "--base", "main", "--sessions-root", str(tmp_path / "sessions")]) == 0
+    rec = json.loads((repo / "docs/retro/feat-x.json").read_text())
+    assert rec["sessions"] == [sid]
+    assert rec["question_wait_s"] == [60]
+    assert "gh pr view" in rec["commands"]
+    assert sum(v["n"] for v in rec["reply_gaps"].values()) == 1
+    assert {"gh_repeat_reads", "notify_gaps"} <= set(rec)
+    f = tr.facts([rec])
+    assert f["waiting"]["question"]["n"] == 1
+
+
+def test_write_warns_when_it_finds_no_session(tmp_path, monkeypatch, capsys):
+    _guard_repo(tmp_path, monkeypatch, GUARD_TESTS + "\n\ndef test_c():\n    assert 3\n")
+    assert _write(tmp_path) == 0
+    assert "no session" in capsys.readouterr().err

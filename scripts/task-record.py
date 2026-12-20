@@ -599,21 +599,39 @@ def read_git(repo, base):
     }
 
 
-def _project_dir(root, sessions_root):
-    return sessions_root / re.sub(r"[/.]", "-", str(root))
+def _names_branch(path, branch):
+    """Whether any entry of a transcript says it ran on `branch`. Read in binary chunks: the store can hold a gigabyte."""
+    needles = (f'"gitBranch":"{branch}"'.encode(), f'"gitBranch": "{branch}"'.encode())
+    keep = max(len(n) for n in needles)
+    tail = b""
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            window = tail + chunk
+            if any(n in window for n in needles):
+                return True
+            tail = window[-keep:]
+    return False
+
+
+_SESSION_PREFIX = re.compile(r"(?:session-)?([0-9a-f]{8}(?:-[0-9a-f-]*)?)")
 
 
 def find_sessions(root, branch, agent_runs, sessions_root):
-    """Transcripts for this branch: this worktree's sessions on it, and any session an Agent-Run trailer names."""
+    """Transcripts for this branch (#403): every session in any project folder with an entry on it, since a session run
+    from the main checkout or another worktree is kept under that folder, and every session an Agent-Run trailer names
+    by its id or an id prefix of at least 8 characters (`session-20389553`). A trailer that is a label matches nothing.
+    An orchestrator that worked on this branch from another checkout is found only through its trailer."""
     found = {}
-    for p in _project_dir(root, sessions_root).glob("*.jsonl"):
-        for raw in p.read_text(encoding="utf-8").splitlines():
-            if f'"gitBranch": "{branch}"' in raw or f'"gitBranch":"{branch}"' in raw:
-                found[p.stem] = p
-                break
+    transcripts = sorted(sessions_root.glob("*/*.jsonl"))
+    for p in transcripts:
+        if _names_branch(p, branch):
+            found[p.stem] = p
     for run in agent_runs:
-        for p in sessions_root.glob(f"*/{run}.jsonl"):
-            found[run] = p
+        m = _SESSION_PREFIX.fullmatch(run)
+        if m:
+            for p in transcripts:
+                if p.stem.startswith(m[1]):
+                    found[p.stem] = p
     return found
 
 
@@ -659,7 +677,33 @@ def build_record(root, base, sessions_root):
         "agent_decisions": g["agent_decisions"],
         "friction": friction,
         "hooks": {k: round(v, 1) for k, v in hooks.items()},
+        # read_session's wait and command fields, which facts() reads (#403: they were computed and then dropped).
+        "reply_gaps": _sum_gaps(s["reply_gaps"] for s in parts),
+        "question_wait_s": sorted(x for s in parts for x in s["question_wait_s"]),
+        "commands": _sum_commands(s["commands"] for s in parts),
+        "gh_repeat_reads": {k: round(sum(s["gh_repeat_reads"][k] for s in parts), 1) for k in ("n", "s")},
+        "notify_gaps": _sum_gaps(s["notify_gaps"] for s in parts),
     }
+
+
+def _sum_gaps(many):
+    out = {}
+    for gaps in many:
+        for k, v in gaps.items():
+            slot = out.setdefault(k, {"n": 0, "s": 0.0})
+            slot["n"] += v["n"]
+            slot["s"] = round(slot["s"] + v["s"], 1)
+    return out
+
+
+def _sum_commands(many):
+    out = {}
+    for cmds in many:
+        for k, v in cmds.items():
+            slot = out.setdefault(k, {})
+            for f, x in v.items():
+                slot[f] = round(slot.get(f, 0) + x, 1)
+    return out
 
 
 # --- reports --------------------------------------------------------------------------------------------------------
@@ -1041,6 +1085,9 @@ def main(argv=None):
               "Restore it, or rerun with --allow-test-loss \"<reason>\" if the loss is on purpose.", file=sys.stderr)
         return 1
     rec = build_record(root, a.base, a.sessions_root)
+    if not rec["sessions"]:
+        print("task record: no session found for this branch (no transcript names it, and no Agent-Run trailer is a "
+              "session id), so its time and tokens are 0", file=sys.stderr)
     if lost:
         print("\n".join(lost))
         print(f"test guard: loss allowed: {a.allow_test_loss}")
