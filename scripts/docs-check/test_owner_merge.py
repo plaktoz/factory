@@ -208,16 +208,6 @@ def test_a_catch_up_that_also_edits_a_file_is_classified_by_that_edit(tmp_path):
     assert "catch-up" not in p.stdout
 
 
-def test_a_batch_that_does_not_merge_with_main_exits_2(tmp_path):
-    git = _batch(tmp_path)
-    git("checkout", "-q", "main")
-    (tmp_path / ".github").mkdir(exist_ok=True)
-    (tmp_path / ".github" / "ci.yml").write_text("other\n"); git("add", "."); git("commit", "-q", "-m", "clash")
-    git("update-ref", "refs/remotes/origin/main", "HEAD")
-    git("checkout", "-q", "integration-2026-12-20")
-    assert _run(tmp_path, "--item", "origin/integration-2026-12-20").returncode == 2
-
-
 def test_an_unknown_batch_exits_2(tmp_path):
     _batch(tmp_path)
     assert _run(tmp_path, "--item", "origin/nope").returncode == 2
@@ -239,3 +229,59 @@ def test_an_item_run_on_a_branch_that_is_not_a_merge_onto_the_batch_fails_closed
     p = _run(tmp_path, "--item", "origin/integration-2026-12-20")
     assert p.returncode == 2, p.stdout
     assert "not a merge onto" in p.stdout
+
+
+def test_a_batch_that_moved_after_ci_built_the_merge_ref_still_classifies_the_item_alone(tmp_path):
+    """CI checks out the event's merge ref but fetches the batch as it is later; a rerun keeps the old ref."""
+    git = _batch(tmp_path)
+    _commit(tmp_path, git, "x.py", start="origin/main")
+    git("branch", "-f", "pr", "HEAD")
+    git("checkout", "-q", "--detach", "origin/integration-2026-12-20")
+    git("merge", "-q", "--no-ff", "-m", "merge ref", "pr")
+    ref = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, capture_output=True, text=True).stdout.strip()
+    _commit(tmp_path, git, "AGENTS.md", start="origin/integration-2026-12-20")
+    git("update-ref", "refs/remotes/origin/integration-2026-12-20", "HEAD")
+    git("checkout", "-q", "--detach", ref)
+    p = _run(tmp_path, "--item", "origin/integration-2026-12-20")
+    assert p.returncode == 1, p.stdout
+    assert "AGENTS.md" not in p.stdout
+
+
+def _batch_conflicting_with_main(tmp_path):
+    """The batch and main both changed a low-risk file the same place, so they no longer merge."""
+    git = _batch(tmp_path)
+    git("checkout", "-q", "integration-2026-12-20")
+    (tmp_path / "spec.md").write_text("batch\n"); git("add", "."); git("commit", "-q", "-m", "batch edits spec")
+    git("update-ref", "refs/remotes/origin/integration-2026-12-20", "HEAD")
+    git("checkout", "-q", "main")
+    (tmp_path / "spec.md").write_text("main\n"); git("add", "."); git("commit", "-q", "-m", "main edits spec")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("checkout", "-q", "-b", "catch-up", "origin/integration-2026-12-20")
+    subprocess.run(["git", "merge", "-q", "origin/main"], cwd=tmp_path, capture_output=True)
+    (tmp_path / "spec.md").write_text("batch and main\n")
+    git("add", "."); git("commit", "-q", "--no-edit")
+    return git
+
+
+def test_a_catch_up_that_resolves_a_conflict_between_the_batch_and_main_passes(tmp_path):
+    git = _batch_conflicting_with_main(tmp_path)
+    p = _ci(tmp_path, git)
+    assert p.returncode == 0, p.stdout
+    assert "catch-up" in p.stdout
+
+
+def test_a_resolving_catch_up_that_also_edits_another_file_is_classified_by_that_edit(tmp_path):
+    git = _batch_conflicting_with_main(tmp_path)
+    _commit(tmp_path, git, "x.py")
+    p = _ci(tmp_path, git)
+    assert p.returncode == 1, p.stdout
+
+
+def test_an_item_onto_a_batch_that_conflicts_with_main_exits_2(tmp_path):
+    """Its owner resolves the batch first (the catch-up above); until then the item cannot be told apart."""
+    git = _batch_conflicting_with_main(tmp_path)
+    base = subprocess.run(["git", "merge-base", "origin/main", "origin/integration-2026-12-20"], cwd=tmp_path,
+                          capture_output=True, text=True).stdout.strip()
+    _commit(tmp_path, git, "AGENTS.md", start=base)
+    assert _ci(tmp_path, git).returncode == 2
+
