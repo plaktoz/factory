@@ -641,3 +641,125 @@ def test_write_stops_when_the_guard_crashes_instead_of_reading_it_as_no_loss(tmp
         _write(tmp_path)
     assert "test guard failed to run" in str(stop.value)
     assert not (repo / "docs/retro/feat-x.json").exists()
+
+
+# ---- #403: the lookup and the dropped fields --------------------------------------------------------------------------
+
+def _on_branch(s, branch, text="hi", cwd="/gone"):
+    """A prompt line that names the branch and the checkout, as Claude writes `gitBranch` and `cwd` on each entry."""
+    return json.dumps({"type": "user", "timestamp": at(s), "gitBranch": branch, "cwd": str(cwd),
+                       "message": {"role": "user", "content": text}})
+
+
+def _repo_with_worktree(tmp_path):
+    main = tmp_path / "factory"
+    main.mkdir()
+    _git(main, "init", "-q", "-b", "main")
+    _git(main, "config", "user.email", "a@b")
+    _git(main, "config", "user.name", "a")
+    _git(main, "commit", "-q", "--allow-empty", "-m", "base")
+    wt = tmp_path / "factory-feat"
+    _git(main, "worktree", "add", "-q", "-b", "feat/x", str(wt))
+    return main, wt
+
+
+def test_a_session_on_the_branch_is_found_from_the_main_checkouts_folder(tmp_path):
+    """#403 defect 1: a session run from the main checkout lives in another project folder than the worktree's."""
+    main, wt = _repo_with_worktree(tmp_path)
+    root = tmp_path / "sessions"
+    (root / "-main").mkdir(parents=True)
+    (root / "-main" / "aaaa1111-0000.jsonl").write_text(_on_branch(1, "feat/x", cwd=main) + "\n")
+    (root / "-main" / "bbbb2222-0000.jsonl").write_text(_on_branch(1, "main", cwd=main) + "\n")
+    assert sorted(tr.find_sessions(wt, "feat/x", [], root)) == ["aaaa1111-0000"]
+
+
+def test_another_repos_branch_of_the_same_name_is_not_this_branch(tmp_path):
+    """#403 review: matching a branch name across every folder must not charge another repo's `feat/x`."""
+    _, wt = _repo_with_worktree(tmp_path)
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q", "-b", "main")
+    root = tmp_path / "sessions"
+    (root / "-other").mkdir(parents=True)
+    (root / "-other" / "dddd4444-0000.jsonl").write_text(_on_branch(1, "feat/x", cwd=other) + "\n")
+    (root / "-gone").mkdir()
+    (root / "-gone" / "eeee5555-0000.jsonl").write_text(_on_branch(1, "feat/x", cwd=tmp_path / "deleted") + "\n")
+    assert tr.find_sessions(wt, "feat/x", [], root) == {}
+
+
+def test_a_session_in_the_worktrees_own_folder_counts_though_its_checkout_is_gone(tmp_path):
+    _, wt = _repo_with_worktree(tmp_path)
+    root = tmp_path / "sessions"
+    own = tr._project_dir(wt, root)
+    own.mkdir(parents=True)
+    (own / "ffff6666-0000.jsonl").write_text(_on_branch(1, "feat/x", cwd=tmp_path / "deleted") + "\n")
+    assert sorted(tr.find_sessions(wt, "feat/x", [], root)) == ["ffff6666-0000"]
+
+
+def test_an_agent_run_trailer_matches_a_session_by_its_id_prefix(tmp_path):
+    """#403 defect 1: trailers hold `session-20389553` or the whole id; a label like `item-58-go-srt` matches nothing."""
+    root = tmp_path / "sessions"
+    (root / "-p").mkdir(parents=True)
+    (root / "-p" / "20389553-60bd-4530.jsonl").write_text(_on_branch(1, "other") + "\n")
+    (root / "-p" / "75919a50-7d3d-406e.jsonl").write_text(_on_branch(1, "other") + "\n")
+    found = tr.find_sessions(Path("/x"), "feat/x", ["session-20389553", "75919a50-7d3d-406e", "item-58-go-srt"], root)
+    assert sorted(found) == ["20389553-60bd-4530", "75919a50-7d3d-406e"]
+
+
+def test_an_agent_run_prefix_shorter_than_eight_characters_matches_nothing(tmp_path):
+    root = tmp_path / "sessions"
+    (root / "-p").mkdir(parents=True)
+    (root / "-p" / "2038abcd-0000.jsonl").write_text(_on_branch(1, "other") + "\n")
+    assert tr.find_sessions(Path("/x"), "feat/x", ["2038"], root) == {}
+
+
+def test_the_cost_file_keeps_the_wait_and_command_fields_the_session_read(tmp_path, monkeypatch):
+    """#403 defect 3: build_record copied none of read_session's wait and command fields, so facts() saw no waits."""
+    repo = _guard_repo(tmp_path, monkeypatch, GUARD_TESTS + "\n\ndef test_c():\n    assert 3\n")
+    sid = "cccc3333-0000"
+    folder = tmp_path / "sessions" / "-anywhere"
+    folder.mkdir(parents=True)
+    (folder / f"{sid}.jsonl").write_text("\n".join([
+        _on_branch(0, "feat/x", "go", cwd=repo),
+        asst(5, "m1", "tool_use", [("AskUserQuestion", {"questions": [{"question": "Which?", "options": []}]})]),
+        result(65, "m1-0", answers={"Which?": "A"}),
+        asst(70, "m2", "tool_use", [bash("gh pr view 1")]),
+        result(72, "m2-0"),
+        asst(80, "m3", "end_turn", text="Done."),
+        _on_branch(200, "feat/x", "next", cwd=repo),
+    ]) + "\n")
+    assert tr.main(["write", "--base", "main", "--sessions-root", str(tmp_path / "sessions")]) == 0
+    rec = json.loads((repo / "docs/retro/feat-x.json").read_text())
+    assert rec["sessions"] == [sid]
+    assert rec["question_wait_s"] == [60]
+    assert "gh pr view" in rec["commands"]
+    assert sum(v["n"] for v in rec["reply_gaps"].values()) == 1
+    assert {"gh_repeat_reads", "notify_gaps"} <= set(rec)
+    f = tr.facts([rec])
+    assert f["waiting"]["question"]["n"] == 1
+
+
+def test_write_warns_when_it_finds_no_session(tmp_path, monkeypatch, capsys):
+    _guard_repo(tmp_path, monkeypatch, GUARD_TESTS + "\n\ndef test_c():\n    assert 3\n")
+    repo = Path.cwd()
+    assert _write(tmp_path) == 0
+    assert "no session" in capsys.readouterr().err
+    assert json.loads((repo / "docs/retro/feat-x.json").read_text())["no_session"] is True
+
+
+def test_an_agent_run_prefix_takes_every_session_it_names(tmp_path):
+    """An 8-hex prefix shared by two transcripts names both; each was a session this commit's author ran."""
+    root = tmp_path / "sessions"
+    (root / "-p").mkdir(parents=True)
+    for sid in ("abcdef12-0001", "abcdef12-0002"):
+        (root / "-p" / f"{sid}.jsonl").write_text(_on_branch(1, "other") + "\n")
+    assert sorted(tr.find_sessions(Path("/x"), "feat/x", ["session-abcdef12"], root)) == ["abcdef12-0001", "abcdef12-0002"]
+
+
+def test_two_sessions_wait_and_command_fields_are_summed(monkeypatch):
+    one = {"reply_gaps": {"status": {"n": 1, "s": 10.0}}, "question_wait_s": [60], "commands": {"gh pr view": {"n": 1, "s": 2.0}},
+           "gh_repeat_reads": {"n": 1, "s": 3.0}, "notify_gaps": {"idle": {"n": 1, "s": 4.0}}}
+    two = {"reply_gaps": {"status": {"n": 2, "s": 5.5}}, "question_wait_s": [30], "commands": {"gh pr view": {"n": 2, "s": 1.5}},
+           "gh_repeat_reads": {"n": 2, "s": 1.0}, "notify_gaps": {}}
+    assert tr._sum_gaps([one["reply_gaps"], two["reply_gaps"]]) == {"status": {"n": 3, "s": 15.5}}
+    assert tr._sum_commands([one["commands"], two["commands"]]) == {"gh pr view": {"n": 3, "s": 3.5}}
