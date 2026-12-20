@@ -991,12 +991,26 @@ def _new_sections(f, e):
     return "\n".join(out)
 
 
+def test_guard(root, base):
+    """The lines `scripts/test-guard.py` reports as lost against the merge-base of HEAD and `base`; empty when none."""
+    point = _git(root, "merge-base", "HEAD", base).strip()
+    guard = Path(__file__).with_name("test-guard.py")
+    r = subprocess.run([sys.executable, "-I", str(guard), point], cwd=root, capture_output=True, text=True)
+    lost = [ln for ln in r.stdout.splitlines() if ln.startswith("LOST")]
+    # The guard exits 1 for a loss and names it; a traceback (a test file that does not parse) also exits 1, with none.
+    if r.returncode not in (0, 1) or (r.returncode == 1 and not lost):
+        raise SystemExit(f"test guard failed to run:\n{r.stderr}")
+    return lost
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     w = sub.add_parser("write")
     w.add_argument("--base", default="origin/main")
     w.add_argument("--sessions-root", type=Path, default=Path.home() / ".claude/projects")
+    w.add_argument("--allow-test-loss", metavar="REASON",
+                   help="write the cost file although the test guard reports a lost test or assertion; the reason is recorded")
     r = sub.add_parser("report")
     r.add_argument("folder", nargs="?", default=RETRO)
     r.add_argument("--html", type=Path)
@@ -1020,7 +1034,17 @@ def main(argv=None):
             print(render_text(records))
         return 0
     root = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
+    lost = test_guard(root, a.base)
+    if lost and not a.allow_test_loss:
+        print("\n".join(lost))
+        print("test guard: this branch lost a test or assertion; no cost file written. "
+              "Restore it, or rerun with --allow-test-loss \"<reason>\" if the loss is on purpose.", file=sys.stderr)
+        return 1
     rec = build_record(root, a.base, a.sessions_root)
+    if lost:
+        print("\n".join(lost))
+        print(f"test guard: loss allowed: {a.allow_test_loss}")
+        rec["test_loss_allowed"] = a.allow_test_loss
     out = root / RETRO / f"{rec['branch'].replace('/', '-')}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
