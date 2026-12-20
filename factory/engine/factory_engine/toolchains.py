@@ -210,7 +210,7 @@ def run_step(tc: Toolchain, step: Literal["format", "format_check", "lint", "tes
         if find_tool(tc.root, name) is None:
             raise FactoryError("config.invalid", f"{tc.name}: the tool {name!r} for {step} is not installed",
                                hint=f"install {name} before the run; factory doctor reports this too")
-    whole = not _WHOLE_PROJECT_TOOLS.isdisjoint(_programs(tc, cmd))
+    whole = _is_whole_project(tc, step)
     cmd[0] = find_tool(tc.root, cmd[0])
     # The step runs in its profile's root (module 17A `root`; the worktree when it names none). File arguments are repo
     # paths, so they are made relative to that folder. format_check takes the same list as lint, so a whole-tree
@@ -233,12 +233,16 @@ def run_step(tc: Toolchain, step: Literal["format", "format_check", "lint", "tes
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(r.stdout + r.stderr)
     tail = "\n".join((r.stdout + r.stderr).splitlines()[-200:])
-    return StepResult(step, r.returncode, r.returncode == 0, None, tail, files or [])
+    return StepResult(step, r.returncode, r.returncode == 0, None, tail, [] if whole else files or [])
 
 
 # Tools that format and check a whole project and read a file name as something else: a Maven phase, a Gradle task
 # (`Task 'src/A.java' not found`), a second `dotnet format` workspace (#409).
 _WHOLE_PROJECT_TOOLS = frozenset({"mvn", "gradlew", "dotnet"})
+
+
+def _is_whole_project(tc: Toolchain, step: str) -> bool:
+    return not _WHOLE_PROJECT_TOOLS.isdisjoint(_programs(tc, list(tc.commands.get(step) or [])))
 
 
 def _programs(tc: Toolchain, cmd: list[str]) -> list[str]:
@@ -378,8 +382,15 @@ def check_lint_clean(spec: GateSpec, ctx: GateContext) -> GateResult:
                 continue
             res = run_step(tc, step, ctx.worktree, files=repo_paths, log=ctx.worktree.parent / f"lint-{tc.name}-{step}.log")
             if not res.ok:
-                failed_steps.append(f"{tc.name}:{step}")
                 found = parse_findings(tc, res.output_tail)
+                if found and _is_whole_project(tc, step):
+                    # A whole-project tool checked every file (#409). Keep #248: an error only in a file the task did not
+                    # change is not the task's, and its rework could not fix it. A failure that names no file still fails.
+                    mine = {_relative_to(tc.root, ctx.worktree, f) for f in repo_paths}
+                    found = [f for f in found if f.file in mine]
+                    if not found:
+                        continue
+                failed_steps.append(f"{tc.name}:{step}")
                 findings.extend(found)
                 tails.append(res.output_tail if not found else "")
     if failed_steps:
