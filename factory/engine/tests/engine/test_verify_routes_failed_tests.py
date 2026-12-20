@@ -29,9 +29,9 @@ def formatters(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", f"{bins}{os.pathsep}{os.environ['PATH']}")
 
 
-def junit(classname: str, *, failing: bool) -> str:
+def junit(classname: str, *, failing: bool, name: str = "test_total") -> str:
     body = '<failure message="boom"/>' if failing else ""
-    return (f'<testsuite tests="1" failures="{int(failing)}"><testcase classname="{classname}" name="test_total">'
+    return (f'<testsuite tests="1" failures="{int(failing)}"><testcase classname="{classname}" name="{name}">'
             f"{body}</testcase></testsuite>")
 
 
@@ -40,19 +40,19 @@ def pytest_exit_1() -> AttemptResult:
     return AttemptResult("failed", 1, None, None, None, [], None)
 
 
-def _script_tracks(worker, files_by_task: dict, junits: list[str]):
-    """Each implementing task writes its product files into its worktree on every start. The verify task writes the
-    next JUnit file in `junits` into its task folder on each start, so attempt 1 can fail and attempt 2 pass."""
+def _script_tracks(worker, files_by_task: dict, junits: dict[str, list[str]]):
+    """Each implementing task writes its product files into its worktree on every start. Each verify task in `junits`
+    writes its next JUnit file into its task folder on each start, so attempt 1 can fail and attempt 2 pass."""
     real_start = worker.start
-    runs = {"n": 0}
+    runs = {task: 0 for task in junits}
 
     def start(ctx, conf, log):
         for rel, text in files_by_task.get(ctx.task_id, {}).items():
             (ctx.worktree / rel).parent.mkdir(parents=True, exist_ok=True)
             (ctx.worktree / rel).write_text(text)
-        if ctx.task_id == "test-python":
-            (ctx.task_dir / "test.junit.xml").write_text(junits[runs["n"]])
-            runs["n"] += 1
+        if ctx.task_id in junits:
+            (ctx.task_dir / "test.junit.xml").write_text(junits[ctx.task_id][runs[ctx.task_id]])
+            runs[ctx.task_id] += 1
         return real_start(ctx, conf, log)
 
     worker.start = start
@@ -71,13 +71,14 @@ def _workflow(tasks: str, route: str) -> str:
             f"    on_fail: {{goto: implement, max: 2{route}}}\n")
 
 
-def _run(new_run, engine, *, tasks: dict, workflow: str, junits: list[str]):
-    """Runs implement (each task in `tasks` writes its files) then verify. Verify's `test-python` fails its first
-    attempt as pytest does (exit 1) and passes its second."""
+def _run(new_run, engine, *, tasks: dict, workflow: str, junits: list[str] | dict[str, list[str]]):
+    """Runs implement (each task in `tasks` writes its files) then verify. Each verify task fails its first attempt as
+    pytest does (exit 1) and passes its second. A list in `junits` is the JUnit files of `test-python`."""
     run_dir = new_run()
     work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
+    junits = junits if isinstance(junits, dict) else {"test-python": junits}
     script = {"rules": [ok(work("rules", "triage.json"))],
-              "test-python": [pytest_exit_1(), ok(work("test-python", "test.junit.xml"))]}
+              **{t: [pytest_exit_1(), ok(work(t, "test.junit.xml"))] for t in junits}}
     writes = {"rules": {"triage.json": TRIAGE_JSON}}
     for task in tasks:
         script[task] = [ok(work(task, "artifact.json"))] * 2
@@ -164,8 +165,8 @@ def test_the_shipped_feature_verify_routes_a_failed_test_to_its_owning_track_onl
               "test-python": [pytest_exit_1(), ok(work("test-python", "test.junit.xml"))]}
     writes = {"rules": {"triage.json": TRIAGE_JSON}, "backend": {"artifact.json": "{}"}, "frontend": {"artifact.json": "{}"}}
     eng, worker = engine(script, writes)
-    _script_tracks(worker, TRACK_FILES, [junit("tests.backend.test_api", failing=True),
-                                         junit("tests.backend.test_api", failing=False)])
+    _script_tracks(worker, TRACK_FILES, {"test-python": [junit("tests.backend.test_api", failing=True),
+                                                         junit("tests.backend.test_api", failing=False)]})
     config = eng.repo / ".factory" / "config"
     (config / "workflows").mkdir(parents=True)
     (config / "workflows" / "chore.yaml").write_text(_shipped_feature_implement_and_verify())
@@ -196,3 +197,44 @@ def test_by_language_a_failed_test_goes_to_the_one_track_that_changed_its_langua
     assert run.status != "blocked", run.attention and run.attention.summary
     assert run.loops == {"verify->implement:backend": 1}, run.loops
     assert (_starts(worker, "backend"), _starts(worker, "frontend")) == (2, 1)
+
+
+PY_AND_TS_TRACKS = ("      - {id: backend, skill: implement, scope: [\"services/**\", \"pyproject.toml\"], out: artifact.json}\n"
+                    "      - {id: frontend, skill: implement, scope: [\"web/**\", \"package.json\"], out: artifact.json}\n")
+PY_AND_TS_FILES = {"backend": {**PYPROJECT, "services/api.py": "x = 2\n"},
+                   "frontend": {"package.json": "{}", "web/app.ts": "export const a = 1;\n"}}
+
+
+def _two_languages_fail(new_run, engine, route: str):
+    """backend changed Python and frontend TypeScript, so verify gets `test-python` and `test-typescript`. Both fail
+    their first attempt, each with its own failed test, and pass their second."""
+    junits = {"test-python": [junit("tests.test_api", failing=True, name="test_api"),
+                              junit("tests.test_api", failing=False, name="test_api")],
+              "test-typescript": [junit("web.app", failing=True, name="test_app"),
+                                  junit("web.app", failing=False, name="test_app")]}
+    return _run(new_run, engine, tasks=PY_AND_TS_FILES, workflow=_workflow(PY_AND_TS_TRACKS, route), junits=junits)
+
+
+def test_two_failed_language_tasks_on_an_owning_tracks_edge_rerun_both_owning_tracks(new_run, engine):
+    """G1 with two failed verify tasks: test-python's failure is backend's and test-typescript's is frontend's (by
+    language). Both tracks rerun, and each gets a record naming every failed test. Two owners count the edge's loop
+    (G6)."""
+    run_dir, worker = _two_languages_fail(new_run, engine, OWNING)
+    run = state.read_run(run_dir)
+    assert run.status != "blocked", run.attention and run.attention.summary
+    assert run.loops == {"verify->implement": 1}, run.loops
+    assert (_starts(worker, "backend"), _starts(worker, "frontend")) == (2, 2)
+    for track in ("backend", "frontend"):
+        [record] = _records(run_dir, track)
+        assert sorted(record["failed_tests"]) == ["test_api", "test_app"], record
+        assert "test-python" in record["output_tail"] and "test-typescript" in record["output_tail"], record
+
+
+def test_two_failed_language_tasks_on_a_plain_edge_give_every_task_one_record_of_every_failed_test(new_run, engine):
+    run_dir, worker = _two_languages_fail(new_run, engine, "")
+    run = state.read_run(run_dir)
+    assert run.status != "blocked", run.attention and run.attention.summary
+    assert run.loops == {"verify->implement": 1}, run.loops
+    for track in ("backend", "frontend"):
+        [record] = _records(run_dir, track)
+        assert sorted(record["failed_tests"]) == ["test_api", "test_app"], record

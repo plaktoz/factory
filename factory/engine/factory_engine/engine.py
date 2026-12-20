@@ -57,6 +57,18 @@ FEEDBACK_CI = "feedback write (red CI)"
 FEEDBACK_OPERATIONS = frozenset({FEEDBACK, FEEDBACK_CI})  # the waits a saved route in pending-route.json belongs to
 
 
+def _combined_checks(failures: list[tuple[str, GateResult]]) -> GateResult:
+    """Several failed `cmd` tasks of one stage (D2) as one check failure, for one feedback record: every failed test and
+    changed file, each task's output tail under its task id, and the first task's exit code (the record has one)."""
+    details = [check.details or {} for _, check in failures]
+    return GateResult(
+        passed=False, gate="; ".join(dict.fromkeys(check.gate for _, check in failures)), code=CHECK_FAILED,
+        output_tail="\n".join(f"{t}:\n{check.output_tail}" for t, check in failures),
+        details={"exit_code": details[0].get("exit_code"),
+                 "failed_tests": [n for d in details for n in d.get("failed_tests", [])],
+                 "changed_files": list(dict.fromkeys(f for d in details for f in d.get("changed_files", [])))})
+
+
 @dataclass
 class TickResult:
     started: list[str] = field(default_factory=list)
@@ -682,14 +694,14 @@ class Engine:
     def _after_tasks(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, result: TickResult) -> TickResult:
         """A task that failed for good blocks the run: when retries run out the run is blocked (module 8). A `cmd` task
         that failed its check (D2) instead routes through the stage's `on_fail`, as a failed gate does, when every failed
-        task of the stage is such a check."""
+        task of the stage is such a check. Every one of them is routed together, so a second failed language task is
+        not dropped."""
         failed = [s for s in self._specs(stage, run_dir, run) if self._status_of(run_dir, s.id) == "failed"]
         if not failed:
             return result
         checks = [(s.id, self._failed_check(run, run_dir, stage, s)) for s in failed]
         if stage.on_fail is not None and all(check is not None for _, check in checks):
-            task_id, check = checks[0]
-            return self._route_gate_failure(run, run_dir, lock, wf, stage, task_id, check, result)
+            return self._route_gate_failure(run, run_dir, lock, wf, stage, checks, result)
         return self._apply(run, run_dir, lock, wf, stage, rework.route(run, wf, stage, "human"), result)
 
     def _failed_check(self, run: Run, run_dir: Path, stage: Stage, spec: TaskSpec) -> GateResult | None:
@@ -1251,7 +1263,7 @@ class Engine:
             # A failed gate undoes the join: the run branch goes back to where it was, so the rework starts clean.
             # Unspecified in modules 6 to 8; recorded as a decision in the module 6 file.
             gitops.git(run.worktree, "reset", "--hard", pre_join, check=False)
-            return self._route_gate_failure(run, run_dir, lock, wf, stage, task_id, failed, result)
+            return self._route_gate_failure(run, run_dir, lock, wf, stage, [(task_id, failed)], result)
         housekeeping.cleanup_after_join(self.repo, self.cfg, run, [s.id for s in specs])
         if stage.approval == "human":
             # The join and the gates passed. The owner now decides, through the stage's human stop (E1).
@@ -1264,14 +1276,21 @@ class Engine:
         result.finished.append(stage.id)
         return result
 
-    def _route_gate_failure(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, task_id: str,
-                            failed: GateResult, result: TickResult) -> TickResult:
-        """Route a failed check of `task_id`: a stage gate, or a `cmd` task's non-zero exit (D2)."""
+    def _route_gate_failure(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage,
+                            failures: list[tuple[str, GateResult]], result: TickResult) -> TickResult:
+        """Route the failed checks of a stage as one rework: a stage gate (one), or the non-zero exits of its `cmd`
+        tasks (D2, one or more). On an owning-tracks edge the owners are the union of each check's owners, and anything
+        one check leaves unowned blocks the run. The feedback record holds every check's failure."""
         owners = None
+        task_id, failed = failures[0] if len(failures) == 1 else ("", _combined_checks(failures))
         kind = rework.classify(failed)
         # Only a rework has an owner: an artifact gate's failure (`task_retry`) is the failing task's own, retried below.
         if kind == "rework" and stage.on_fail and stage.on_fail.route == "owning-tracks":
-            owners, unowned = self._owners(run, run_dir, wf, stage, task_id, failed)
+            # Each check is placed on its own: the language step reads which task failed, and two tasks' tests may
+            # share a name with different classnames.
+            placed = [self._owners(run, run_dir, wf, stage, t, check) for t, check in failures]
+            owners = list(dict.fromkeys(o for found, _ in placed for o in found))
+            unowned = list(dict.fromkeys(u for _, missing in placed for u in missing))
             # G4 runs before routing: a file or test no track owns blocks the run for the owner, with it named, and
             # counts no loop. No track can fix it, so it is never routed back to a stage.
             if unowned:
