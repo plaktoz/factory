@@ -31,10 +31,10 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: Two processes appending events at once produce whole lines only, on Li
-- **CRITERION:** Two processes appending events at once produce whole lines only, on Linux and macOS. (not ticked: test_two_processes_appending_events_get_whole_lines_only (test_state.py) has been run on macOS only; `.github/workflows/docs-checks.yml` runs on ubuntu-latest but runs only the docs checks and the unit tier (#380), and this test is integration tier, so no Linux run of it exists. Needs a Linux CI job for the integration tier)
+- **CRITERION:** Two processes appending events at once produce whole lines only, on Linux and macOS. (test: factory/engine/tests/state/test_state.py::test_two_processes_appending_events_get_whole_lines_only, run at commit d25472d. Linux: podman 6.1.4, image docker.io/library/python:3.10-slim@sha256:6f16c98fd47a, kernel 7.1.3-200.fc44.aarch64, Python 3.10.22, 5 of 5 passed, 2026-12-20. macOS: Darwin 27.2.0, Python 3.13.0, 1 of 1 passed, 2026-12-20. No CI job runs it on Linux, because the integration tier does not run in CI (#380), so only a rerun would catch a regression)
 - **WHEN** the module is built
 - **THEN** this criterion is met
-- **Test:** none, because test_two_processes_appending_events_get_whole_lines_only (test_state.py) has been run on macOS only; `.github/workflows/docs-checks.yml` runs on ubuntu-latest but runs only the docs checks and the unit tier (#380), and this test is integration tier, so no Linux run of it exists. Needs a Linux CI job for the integration tier
+- **Test:** factory/engine/tests/state/test_state.py::test_two_processes_appending_events_get_whole_lines_only
 
 ### Requirement: `acquire_lock` refuses while another process holds the lock, whatever its heartbeat says, and succeeds right a
 The module SHALL meet the criterion named in the scenario below.
