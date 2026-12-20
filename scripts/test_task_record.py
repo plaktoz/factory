@@ -583,3 +583,49 @@ def test_a_theme_needs_the_thing_not_a_word_it_shares_with_other_things():
     assert t("Push once this page is done") == "push, PR and merge approval"
     assert t("Decision 4: two exit codes differ in module 8") == "other"
     assert t("The wording of the AGENTS.md pointer") == "spec wording"
+
+
+GUARD_TESTS = "def test_a():\n    assert 1\n\n\ndef test_b():\n    assert 2\n"
+
+
+def _guard_repo(tmp_path, monkeypatch, after):
+    """A repo whose main has two tests in factory/engine/tests and whose branch `feat/x` then holds `after`."""
+    repo = tmp_path / "r"
+    (repo / "factory/engine/tests").mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "a@b")
+    _git(repo, "config", "user.name", "a")
+    (repo / "factory/engine/tests/test_x.py").write_text(GUARD_TESTS)
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "checkout", "-q", "-b", "feat/x")
+    (repo / "factory/engine/tests/test_x.py").write_text(after)
+    _git(repo, "commit", "-q", "-am", "change", "-m", "Agent-Run: r1")
+    monkeypatch.chdir(repo)
+    return repo
+
+
+def _write(tmp_path, *extra):
+    return tr.main(["write", "--base", "main", "--sessions-root", str(tmp_path / "none"), *extra])
+
+
+def test_write_refuses_and_names_the_test_a_branch_deleted(tmp_path, monkeypatch, capsys):
+    repo = _guard_repo(tmp_path, monkeypatch, "def test_a():\n    assert 1\n")
+    assert _write(tmp_path) == 1
+    out = capsys.readouterr()
+    assert "test_b" in out.out
+    assert not (repo / "docs/retro").exists()
+
+
+def test_write_writes_the_cost_file_when_the_branch_keeps_its_tests(tmp_path, monkeypatch):
+    repo = _guard_repo(tmp_path, monkeypatch, GUARD_TESTS + "\n\ndef test_c():\n    assert 3\n")
+    assert _write(tmp_path) == 0
+    assert (repo / "docs/retro/feat-x.json").exists()
+
+
+def test_write_allows_a_test_loss_with_a_reason_and_says_it(tmp_path, monkeypatch, capsys):
+    repo = _guard_repo(tmp_path, monkeypatch, "def test_a():\n    assert 1\n")
+    assert _write(tmp_path, "--allow-test-loss", "dead code removed") == 0
+    out = capsys.readouterr().out
+    assert "test_b" in out and "dead code removed" in out
+    assert (repo / "docs/retro/feat-x.json").exists()
