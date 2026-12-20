@@ -79,6 +79,13 @@ def _run(new_run, engine, *, tasks: dict, workflow: str, junits: list[str] | dic
     """Runs implement (each task in `tasks` writes its files) then verify. Each verify task fails its first attempt as
     pytest does (exit 1) and passes its second, or ends as `second` when given. A list in `junits` is the JUnit files
     of `test-python`."""
+    run_dir, eng, worker = _engine_for(new_run, engine, tasks=tasks, workflow=workflow, junits=junits, second=second)
+    eng.run(["bump-q1w2e"])
+    return run_dir, worker
+
+
+def _engine_for(new_run, engine, *, tasks: dict, workflow: str, junits: list[str] | dict[str, list[str]],
+                second=None):
     run_dir = new_run()
     work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
     junits = junits if isinstance(junits, dict) else {"test-python": junits}
@@ -93,8 +100,7 @@ def _run(new_run, engine, *, tasks: dict, workflow: str, junits: list[str] | dic
     wf_dir = eng.repo / ".factory" / "config" / "workflows"
     wf_dir.mkdir(parents=True, exist_ok=True)
     (wf_dir / "chore.yaml").write_text(workflow)
-    eng.run(["bump-q1w2e"])
-    return run_dir, worker
+    return run_dir, eng, worker
 
 
 def _records(run_dir, task):
@@ -235,6 +241,22 @@ def test_two_failed_language_tasks_on_an_owning_tracks_edge_rerun_both_owning_tr
         assert "test-python" in record["output_tail"] and "test-typescript" in record["output_tail"], record
 
 
+def test_at_concurrency_1_a_pending_verify_task_still_runs_after_the_first_fails_and_both_route_in_one_loop(
+        new_run, engine, cfg):
+    """#413: with one slot, test-python fails before test-typescript has started. The stage routes through on_fail,
+    so test-typescript still runs, and both failures go back in one loop: each track reruns once and each record
+    names both failed tests."""
+    cfg.repo["concurrency"] = 1
+    run_dir, worker = _two_languages_fail(new_run, engine, OWNING)
+    run = state.read_run(run_dir)
+    assert run.status != "blocked", run.attention and run.attention.summary
+    assert run.loops == {"verify->implement": 1}, run.loops
+    assert [_starts(worker, t) for t in ("backend", "frontend", "test-python", "test-typescript")] == [2, 2, 2, 2]
+    for track in ("backend", "frontend"):
+        [record] = _records(run_dir, track)
+        assert sorted(record["failed_tests"]) == ["test_api", "test_app"], record
+
+
 def test_two_failed_language_tasks_on_a_plain_edge_give_every_task_one_record_of_every_failed_test(new_run, engine):
     run_dir, worker = _two_languages_fail(new_run, engine, "")
     run = state.read_run(run_dir)
@@ -246,9 +268,9 @@ def test_two_failed_language_tasks_on_a_plain_edge_give_every_task_one_record_of
 
 
 def test_a_timeout_in_the_next_loop_does_not_reuse_the_last_loops_check_failure(new_run, engine):
-    """Loop 1's test-python exits 1 and loop 2's times out. A rework restarts the task at attempt 1, so loop 1's
-    `task_gate_failed` event matches the task and attempt again. It came before loop 2's attempt started, so the timeout
-    is a worker error: the run blocks for a person and no second loop is counted."""
+    """Loop 1's test-python exits 1 and loop 2's times out. `usage.start_attempt` numbers loop 2's attempt past loop 1's,
+    so loop 1's `task_gate_failed` event does not match it: the timeout is a worker error, the run blocks for a person and
+    no second loop is counted."""
     tasks = {"change": {**PYPROJECT, "services/api.py": "x = 2\n"}}
     run_dir, worker = _run(new_run, engine, tasks=tasks, second=timeout(),
                            junits=[junit("tests.test_api", failing=True), junit("tests.test_api", failing=True)],
@@ -285,3 +307,56 @@ def test_a_missing_junit_file_in_the_next_loop_is_not_hidden_by_the_last_loops_f
     assert run.status == "blocked", run.status
     assert run.loops.get("verify->implement") == 1, run.loops
     assert _starts(worker, "change") == 2 and _starts(worker, "test-python") == 2
+
+
+THREE_TRACKS = TWO_TRACKS + "      - {id: docs, skill: implement, scope: [\"docs/**\"], out: artifact.json}\n"
+THREE_TRACK_FILES = {**TRACK_FILES, "docs": {"docs/guide.md": "hi\n"}}
+
+
+@pytest.mark.parametrize("crash_after", ["frontend", "docs", "branches"])
+def test_a_crash_inside_the_owner_reset_converges_on_the_next_run(new_run, engine, monkeypatch, crash_after):
+    """#414: the engine dies inside the owner reset, after the kept track `crash_after` is recorded with no branch:
+    between the two kept tracks' writes, or between the writes and the branch deletion; `branches` dies after the
+    deletion and before run.json is written, so the next reset finds the owner's branch already gone. run.json still has the run at
+    verify, so the next run routes the failure again and does the whole reset: only backend reruns, the kept tracks
+    keep their joined work and are not joined again from a deleted branch, and one loop is counted."""
+    from factory_engine import state as state_mod
+    real_write, crashed = state_mod.write_task, []
+
+    def write_then_die(run_dir, task, *, lock):
+        real_write(run_dir, task, lock=lock)
+        if task.task_id == crash_after and task.status == "done" and task.worktree is None and not crashed:
+            crashed.append(task.task_id)
+            raise RuntimeError("engine died")
+
+    run_dir, eng, worker = _engine_for(new_run, engine, tasks=THREE_TRACK_FILES, workflow=_workflow(THREE_TRACKS, OWNING),
+                                       junits=[junit("tests.backend.test_api", failing=True),
+                                               junit("tests.backend.test_api", failing=False)])
+    from factory_engine import gitops as gitops_mod
+    real_delete = gitops_mod.delete_chained_branches
+
+    def delete_then_die(*a, **kw):
+        out = real_delete(*a, **kw)
+        if not crashed:
+            crashed.append("branches")
+            raise RuntimeError("engine died")
+        return out
+
+    if crash_after == "branches":
+        monkeypatch.setattr(gitops_mod, "delete_chained_branches", delete_then_die)
+    else:
+        monkeypatch.setattr(state_mod, "write_task", write_then_die)
+    with pytest.raises(RuntimeError, match="engine died"):
+        eng.run(["bump-q1w2e"])
+    monkeypatch.setattr(state_mod, "write_task", real_write)
+    monkeypatch.setattr(gitops_mod, "delete_chained_branches", real_delete)
+    assert crashed == [crash_after]
+    eng.run(["bump-q1w2e"])
+    run = state.read_run(run_dir)
+    assert run.status != "blocked", run.attention and run.attention.summary
+    assert run.loops == {"verify->implement:backend": 1}, run.loops
+    assert [_starts(worker, t) for t in ("backend", "frontend", "docs")] == [2, 1, 1]
+    assert len(_records(run_dir, "backend")) == 1 and _records(run_dir, "frontend") == []
+    assert (run.worktree / "web" / "app.py").read_text() == "y = 1\n"
+    assert (run.worktree / "docs" / "guide.md").read_text() == "hi\n"
+    assert run.stages[-1].status == "done"
