@@ -210,13 +210,14 @@ def run_step(tc: Toolchain, step: Literal["format", "format_check", "lint", "tes
         if find_tool(tc.root, name) is None:
             raise FactoryError("config.invalid", f"{tc.name}: the tool {name!r} for {step} is not installed",
                                hint=f"install {name} before the run; factory doctor reports this too")
+    whole = not _WHOLE_PROJECT_TOOLS.isdisjoint(_programs(tc, cmd))
     cmd[0] = find_tool(tc.root, cmd[0])
     # The step runs in its profile's root (module 17A `root`; the worktree when it names none). File arguments are repo
     # paths, so they are made relative to that folder. format_check takes the same list as lint, so a whole-tree
-    # `format --check` cannot fail a task on files it did not change (#248).
+    # `format --check` cannot fail a task on files it did not change (#248). A whole-project tool gets none (#409).
     run_in = tc.root
     rel = [_relative_to(run_in, worktree, f) for f in (files or [])]
-    args = cmd + (rel if step in ("format", "format_check", "lint") and files else [])
+    args = cmd + (rel if step in ("format", "format_check", "lint") and files and not whole else [])
     # Under srt, like every cmd task and gate command (module 9; owner answer 2026-11-22), with this step's own network
     # allowance: its hosts, Mach services and local-port grant (#255; #354, the grant was dropped here). The environment
     # is the minimal base the adapters use, plus FACTORY_TASK_DIR: the step's own folder, which srt lets it write and
@@ -235,8 +236,9 @@ def run_step(tc: Toolchain, step: Literal["format", "format_check", "lint", "tes
     return StepResult(step, r.returncode, r.returncode == 0, None, tail, files or [])
 
 
-# Formatters that format a whole project and read a file name as something else (a Maven phase, a solution path).
-_WHOLE_PROJECT_FORMATTERS = frozenset({"mvn", "gradlew", "dotnet"})
+# Tools that format and check a whole project and read a file name as something else: a Maven phase, a Gradle task
+# (`Task 'src/A.java' not found`), a second `dotnet format` workspace (#409).
+_WHOLE_PROJECT_TOOLS = frozenset({"mvn", "gradlew", "dotnet"})
 
 
 def _programs(tc: Toolchain, cmd: list[str]) -> list[str]:
@@ -248,17 +250,15 @@ def _programs(tc: Toolchain, cmd: list[str]) -> list[str]:
 def format_changed_files(worktree: Path, cfg: Config, changed: list[str], *, log_dir: Path) -> list[StepResult]:
     """Format a task's changed files once, after its worker has stopped (module 17A, step 1). Each detected profile
     formats the changed files its `files` globs match; a profile with none does not run. A build-tool formatter runs
-    once with no file arguments. A formatter that exits non-zero is returned, not raised; a missing tool raises
-    `config.invalid` with its name (run_step)."""
+    once with no file arguments (run_step). A formatter that exits non-zero is returned, not raised; a missing tool
+    raises `config.invalid` with its name (run_step)."""
     present = [f for f in changed if (worktree / f).is_file()]
     results: list[StepResult] = []
     for tc in detect(worktree, cfg):
         mine = _under(tc, worktree, present)
         if not mine or "format" not in tc.commands:
             continue
-        whole = not _WHOLE_PROJECT_FORMATTERS.isdisjoint(_programs(tc, tc.commands["format"]))
-        results.append(run_step(tc, "format", worktree, files=None if whole else mine,
-                                log=log_dir / f"format-{tc.name}.log"))
+        results.append(run_step(tc, "format", worktree, files=mine, log=log_dir / f"format-{tc.name}.log"))
     return results
 
 
