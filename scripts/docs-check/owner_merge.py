@@ -5,16 +5,20 @@ script names a path only the owner merges. `owner_reasons` holds the list; every
 
 A stop trigger that no path shows, such as a changed `Decisions` row, is the adversarial review's to catch.
 
-The gate is the session: it runs this before it turns on auto-merge, and on exit 1 it leaves auto-merge off. The
-`docs-checks` job also runs it (the base branch's copy) while auto-merge is on, as a signal on the pull request. That
-run is not a guarantee: GitHub can merge on an earlier green run, and a pull request can edit its own workflow. The
-owner chose to keep the session as the gate while sessions work under the owner's account (process row
+The gate is the session: it runs this before it turns on auto-merge, and on exit 1 it sends the pull request to the
+integration branch (process spec, "Integration branch"). The `docs-checks` job also runs `main`'s copy, as a signal on
+the pull request: while auto-merge is on for a pull request into `main`, and always for an item into `integration-*`.
+That run is not a guarantee: GitHub can merge on an earlier green run, and a pull request can edit its own workflow.
+The owner chose to keep the session as the gate while sessions work under the owner's account (process row
 `2026-12-19-github-enforces-owner-only-merges`).
 
-Exits 1 when a path matches, 2 when git cannot list the paths.
+Exits 1 when a path matches, 2 when git cannot list the paths. With `--item` (an item into `integration-*`) the
+answer flips: exit 0 when a path matches, since that is why the item is there, and exit 1 when none does, since a
+low-risk pull request goes to `main`. `--head` names the item's own commit, because CI checks out a merge ref that
+also holds the batch's earlier items.
 
-    python3 -I scripts/docs-check/owner_merge.py --base origin/main   # the paths this branch changes
-    python3 -I scripts/docs-check/owner_merge.py --paths <path>...    # named paths, for tests
+    python3 -I scripts/docs-check/owner_merge.py --base origin/main [--head <rev>] [--item]   # the paths a branch changes
+    python3 -I scripts/docs-check/owner_merge.py --paths <path>...                            # named paths, for tests
 """
 from __future__ import annotations
 
@@ -46,10 +50,10 @@ def owner_reasons(paths: list[str]) -> list[str]:
     return reasons
 
 
-def changed_paths(base: str) -> list[str] | None:
-    """Every path this branch touches since its merge base with `base`: added, changed, deleted, and both ends of a
+def changed_paths(base: str, head: str = "HEAD") -> list[str] | None:
+    """Every path `head` touches since its merge base with `base`: added, changed, deleted, and both ends of a
     rename (`--no-renames`), so moving an ADR out of `docs/adr/` still names it. None when git cannot answer."""
-    p = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD"],
+    p = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}"],
                        capture_output=True, text=True)
     if p.returncode:
         print(f"owner-merge: git could not list the changed paths: {p.stderr.strip()}")
@@ -58,10 +62,12 @@ def changed_paths(base: str) -> list[str] | None:
 
 
 def main(argv: list[str]) -> int:
+    item = "--item" in argv
+    argv = [a for a in argv if a != "--item"]
     if argv[:1] == ["--paths"]:
         paths = argv[1:]
-    elif argv[:1] == ["--base"] and len(argv) == 2:
-        paths = changed_paths(argv[1])
+    elif argv[:1] == ["--base"] and len(argv) in (2, 4) and argv[2:3] in ([], ["--head"]):
+        paths = changed_paths(argv[1], *argv[3:])
         if paths is None:
             return 2
     else:
@@ -70,6 +76,13 @@ def main(argv: list[str]) -> int:
     reasons = owner_reasons(paths)
     for reason in reasons:
         print(f"owner-merge: {reason}")
+    if item:
+        if reasons:
+            print(f"owner-merge: {len(reasons)} path(s) need the owner, so this item belongs on an integration "
+                  "branch; the owner reviews it in the batch")
+            return 0
+        print("owner-merge: 0 paths need the owner, so this pull request goes to `main`, not an integration branch")
+        return 1
     if reasons:
         print(f"owner-merge: {len(reasons)} path(s) need the owner to merge this pull request by hand. To merge it "
               "yourself, turn auto-merge off first (`gh pr merge <n> --disable-auto`), then merge.")

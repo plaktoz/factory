@@ -121,3 +121,49 @@ def test_main_s_copy_run_from_stdin_judges_a_branch_that_guts_the_script(tmp_pat
                        capture_output=True, text=True)
     assert p.returncode == 1, p.stdout
     assert "scripts/docs-check/owner_merge.py" in p.stdout
+
+
+def _item_on_a_batch(tmp_path):
+    """main, an integration branch holding a merged item that changed CI, and a second item cut from main."""
+    git = _repo(tmp_path)
+    git("checkout", "-q", "-b", "integration-2026-12-20")
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github" / "ci.yml").write_text("x\n"); git("add", "."); git("commit", "-q", "-m", "first item")
+    git("checkout", "-q", "-b", "second", "origin/main")
+    (tmp_path / "AGENTS.md").write_text("x\n"); git("add", "."); git("commit", "-q", "-m", "second item")
+    git("checkout", "-q", "integration-2026-12-20")
+    git("merge", "-q", "--no-ff", "-m", "the merge ref CI checks out", "second")
+    return git
+
+
+def test_head_classifies_only_the_item_not_the_merge_ref_ci_checks_out(tmp_path):
+    _item_on_a_batch(tmp_path)
+    p = _run(tmp_path, "--base", "origin/main", "--head", "second")
+    assert p.returncode == 1, p.stdout
+    assert "AGENTS.md" in p.stdout and ".github/ci.yml" not in p.stdout
+
+
+def test_a_flagged_item_into_an_integration_branch_passes_and_still_names_its_paths(tmp_path):
+    _item_on_a_batch(tmp_path)
+    p = _run(tmp_path, "--base", "origin/main", "--head", "second", "--item")
+    assert p.returncode == 0, p.stdout
+    assert "AGENTS.md" in p.stdout
+
+
+def test_a_low_risk_item_into_an_integration_branch_fails_because_it_belongs_on_main(tmp_path):
+    git = _repo(tmp_path)
+    (tmp_path / "x.py").write_text("x = 1\n"); git("add", "x.py"); git("commit", "-q", "-m", "x")
+    p = _run(tmp_path, "--base", "origin/main", "--item")
+    assert p.returncode == 1, p.stdout
+    assert "goes to `main`" in p.stdout
+
+
+def test_an_item_git_cannot_list_exits_2_not_0(tmp_path):
+    _repo(tmp_path)
+    p = _run(tmp_path, "--base", "origin/main", "--head", "nope", "--item")
+    assert p.returncode == 2, p.stdout
+
+
+def test_an_unknown_flag_exits_2(tmp_path):
+    _repo(tmp_path)
+    assert _run(tmp_path, "--base", "origin/main", "--itme").returncode == 2
