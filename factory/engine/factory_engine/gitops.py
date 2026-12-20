@@ -289,10 +289,23 @@ def join(run_worktree: Path, tasks: list[TaskBranch], *, regenerate: list[str],
         if r.returncode == 0:
             git(run_worktree, "add", "-A", *regenerate, check=False)
             made = git(run_worktree, "-c", "user.name=factory", "-c", "user.email=factory@local",
-                       "commit", "-m", "chore: regenerate lockfiles at join", check=False)
+                       "commit", "-m", REGENERATE_SUBJECT, check=False)
             if made.returncode == 0:  # nothing to regenerate makes no commit, and HEAD is then not one of this join's
                 commits.append(git(run_worktree, "rev-parse", "HEAD").stdout.strip())
+            elif commits and _is_regenerate_after(run_worktree, commits[-1]):
+                # A join repeated after a crash: the rebuild that the first join committed is still this join's.
+                commits.append(git(run_worktree, "rev-parse", "HEAD").stdout.strip())
     return JoinResult(ok=True, conflict_files=[], hook_failed=False, commits=commits)
+
+
+REGENERATE_SUBJECT = "chore: regenerate lockfiles at join"
+
+
+def _is_regenerate_after(run_worktree: Path, last: str) -> bool:
+    """HEAD is the join's regenerate commit, made right on top of its last task commit."""
+    head = git(run_worktree, "log", "-1", "--format=%P%x00%s", "HEAD").stdout.strip()
+    parents, _, subject = head.partition("\0")
+    return parents == last and subject == REGENERATE_SUBJECT
 
 
 def _joined_commit(run_worktree: Path, task: TaskBranch) -> str | None:

@@ -270,6 +270,22 @@ def test_two_tasks_adding_dependencies_end_with_one_regenerated_lockfile(repo, c
     assert locks == ["chore: regenerate lockfiles at join"]  # the task commits never touched it
 
 
+def test_a_join_repeated_after_a_crash_also_returns_the_lockfile_commit_it_made(repo, cfg):
+    """#431 review: the first join ended in its regenerate commit. Repeated, the rebuild changes nothing, so it makes no
+    new commit; the earlier one still belongs to this join, so a gate failure's undo to `commits[0]^` removes it too."""
+    run(repo, "checkout", "-q", "main")
+    (repo / "package-lock.json").write_text('{"v": 0}\n')
+    run(repo, "add", "-A"); run(repo, "commit", "-q", "-m", "lock"); run(repo, "push", "-q", "origin", "main")
+    rw = start_run(repo, cfg)
+    a = make_task(repo, cfg, "run-1", "a", {"package-lock.json": '{"v": "a"}\n', "services/api.py": "x = 'a'\n"})
+    cmd = ["python3", "-c", "open('package-lock.json','w').write('{\"v\": \"rebuilt\"}\\n')"]
+    first = gitops.join(rw, [a], regenerate=["package-lock.json"], join_cmd=cmd)
+    assert first.ok and len(first.commits) == 2, first
+    again = gitops.join(rw, [a], regenerate=["package-lock.json"], join_cmd=cmd)
+    assert again.ok and again.commits == first.commits, again
+    assert run(rw, "rev-parse", "HEAD") == first.commits[-1]
+
+
 def test_a_join_whose_join_cmd_changes_nothing_returns_no_commit(repo, cfg):
     """`commits` holds only what the join made, so `commits[0]^` is the run branch before it (#431). A task that changed
     only a regenerated file has an empty diff, and a join_cmd that rebuilds nothing commits nothing."""
