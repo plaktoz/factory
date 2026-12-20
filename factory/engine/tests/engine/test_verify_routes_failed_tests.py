@@ -11,7 +11,7 @@ import pytest
 
 from factory_engine import state
 from factory_engine.adapters.worker.base import AttemptResult
-from factory_engine.adapters.worker.fake import ok
+from factory_engine.adapters.worker.fake import ok, timeout
 
 from engine_helpers import TRIAGE_JSON
 
@@ -71,14 +71,16 @@ def _workflow(tasks: str, route: str) -> str:
             f"    on_fail: {{goto: implement, max: 2{route}}}\n")
 
 
-def _run(new_run, engine, *, tasks: dict, workflow: str, junits: list[str] | dict[str, list[str]]):
+def _run(new_run, engine, *, tasks: dict, workflow: str, junits: list[str] | dict[str, list[str]],
+         second=None):
     """Runs implement (each task in `tasks` writes its files) then verify. Each verify task fails its first attempt as
-    pytest does (exit 1) and passes its second. A list in `junits` is the JUnit files of `test-python`."""
+    pytest does (exit 1) and passes its second, or ends as `second` when given. A list in `junits` is the JUnit files
+    of `test-python`."""
     run_dir = new_run()
     work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
     junits = junits if isinstance(junits, dict) else {"test-python": junits}
     script = {"rules": [ok(work("rules", "triage.json"))],
-              **{t: [pytest_exit_1(), ok(work(t, "test.junit.xml"))] for t in junits}}
+              **{t: [pytest_exit_1(), second or ok(work(t, "test.junit.xml"))] for t in junits}}
     writes = {"rules": {"triage.json": TRIAGE_JSON}}
     for task in tasks:
         script[task] = [ok(work(task, "artifact.json"))] * 2
@@ -238,3 +240,19 @@ def test_two_failed_language_tasks_on_a_plain_edge_give_every_task_one_record_of
     for track in ("backend", "frontend"):
         [record] = _records(run_dir, track)
         assert sorted(record["failed_tests"]) == ["test_api", "test_app"], record
+
+
+def test_a_timeout_in_the_next_loop_does_not_reuse_the_last_loops_check_failure(new_run, engine):
+    """Loop 1's test-python exits 1 and loop 2's times out. A rework restarts the task at attempt 1, so loop 1's
+    `task_gate_failed` event matches the task and attempt again. It came before loop 2's attempt started, so the timeout
+    is a worker error: the run blocks for a person and no second loop is counted."""
+    tasks = {"change": {**PYPROJECT, "services/api.py": "x = 2\n"}}
+    run_dir, worker = _run(new_run, engine, tasks=tasks, second=timeout(),
+                           junits=[junit("tests.test_api", failing=True), junit("tests.test_api", failing=True)],
+                           workflow=_workflow("      - {id: change, skill: implement, scope: [\"**\"], out: artifact.json}\n", ""))
+    run = state.read_run(run_dir)
+    assert run.status == "blocked", run.status
+    assert run.loops.get("verify->implement") == 1, run.loops
+    assert _starts(worker, "change") == 2 and _starts(worker, "test-python") == 2
+    assert len(_records(run_dir, "change")) == 1
+
