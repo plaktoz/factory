@@ -996,9 +996,11 @@ def test_guard(root, base):
     point = _git(root, "merge-base", "HEAD", base).strip()
     guard = Path(__file__).with_name("test-guard.py")
     r = subprocess.run([sys.executable, "-I", str(guard), point], cwd=root, capture_output=True, text=True)
-    if r.returncode not in (0, 1):
+    lost = [ln for ln in r.stdout.splitlines() if ln.startswith("LOST")]
+    # The guard exits 1 for a loss and names it; a traceback (a test file that does not parse) also exits 1, with none.
+    if r.returncode not in (0, 1) or (r.returncode == 1 and not lost):
         raise SystemExit(f"test guard failed to run:\n{r.stderr}")
-    return [ln for ln in r.stdout.splitlines() if ln.startswith("LOST")]
+    return lost
 
 
 def main(argv=None):

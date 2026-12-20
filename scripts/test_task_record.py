@@ -4,6 +4,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 spec = importlib.util.spec_from_file_location("task_record", Path(__file__).with_name("task-record.py"))
 tr = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tr)
@@ -629,3 +631,13 @@ def test_write_allows_a_test_loss_with_a_reason_and_says_it(tmp_path, monkeypatc
     out = capsys.readouterr().out
     assert "test_b" in out and "dead code removed" in out
     assert (repo / "docs/retro/feat-x.json").exists()
+
+
+def test_write_stops_when_the_guard_crashes_instead_of_reading_it_as_no_loss(tmp_path, monkeypatch, capsys):
+    """A test file that does not parse makes the guard raise, which Python reports as exit 1 with no LOST line. That is
+    a crash, not a pass, so write stops and writes no cost file."""
+    repo = _guard_repo(tmp_path, monkeypatch, "def test_a(:\n")
+    with pytest.raises(SystemExit) as stop:
+        _write(tmp_path)
+    assert "test guard failed to run" in str(stop.value)
+    assert not (repo / "docs/retro/feat-x.json").exists()
