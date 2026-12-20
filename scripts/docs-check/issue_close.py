@@ -6,10 +6,14 @@ may name an issue it only touches, so the body is not read. A pull request that 
 
 `open_issue_problems` is pure. `fetch` asks GitHub through `gh` and returns `(data, None)`, or `(None, why)` when
 it cannot answer, so the check is skipped with its reason on a machine with no network or no login and never fails for
-that reason. With no open issue it reads no pull request. Otherwise it reads `main`'s closed pull requests newest-updated
+that reason. With no open issue it reads no pull request. Otherwise it reads the closed pull requests newest-updated
 first and stops at the first one updated before the oldest open issue was opened: merging a pull request or editing its
 title updates it, so every title that could name an open issue is read (why this shape: `docs/decisions.md`,
 `issue-close-lists-since-the-oldest-open-issue`).
+
+A pull request counts when it merged into `main`, or into an `integration-*` branch whose batch has since reached
+`origin/main` (its merge commit is an ancestor). An item says only `Refs #n` while its batch is open, so the check
+reads it once the batch is merged (process spec, "Integration branch").
 """
 from __future__ import annotations
 
@@ -49,6 +53,17 @@ def _gh(args: list[str], cwd: str) -> tuple[list | None, str | None]:
         return None, type(e).__name__
 
 
+def _in_main(root: str, row: dict) -> bool:
+    """A pull request into `main`, or an item into `integration-*` whose merge commit has reached `origin/main` with
+    its batch (process spec, "Integration branch"). A sha this clone lacks is not in `main`."""
+    base = row["base"]["ref"]
+    if base == "main":
+        return True
+    return base.startswith("integration-") and bool(row["merge_commit_sha"]) and subprocess.run(
+        ["git", "merge-base", "--is-ancestor", row["merge_commit_sha"], "origin/main"],
+        cwd=root, capture_output=True).returncode == 0
+
+
 def fetch(root: str) -> tuple[tuple[list[dict], set[int]] | None, str | None]:
     """((merged pull requests that could name an open issue, open issue numbers), None), or (None, why it is skipped)."""
     issues, err = _gh(["issue", "list", "--state", "open", "--limit", str(LIMIT), "--json", "number,createdAt"], root)
@@ -66,7 +81,7 @@ def fetch(root: str) -> tuple[tuple[list[dict], set[int]] | None, str | None]:
     last, stop_at, page = "9999", time.monotonic() + DEADLINE, 0
     while time.monotonic() <= stop_at:
         page += 1
-        rows, err = _gh(["api", f"repos/{{owner}}/{{repo}}/pulls?state=closed&base=main&sort=updated&direction=desc"
+        rows, err = _gh(["api", f"repos/{{owner}}/{{repo}}/pulls?state=closed&sort=updated&direction=desc"
                                 f"&per_page=100&page={page}"], root)
         if rows is None:
             return None, f"gh could not list the merged pull requests ({err})"
@@ -77,7 +92,7 @@ def fetch(root: str) -> tuple[tuple[list[dict], set[int]] | None, str | None]:
                 if r["updated_at"] > last:
                     return None, f"GitHub listed pull request #{r['number']} out of update order"
                 last = r["updated_at"]
-                if (r["merged_at"] or "")[:10] >= CLOSE_FROM and last[:10] >= since:
+                if (r["merged_at"] or "")[:10] >= CLOSE_FROM and last[:10] >= since and _in_main(root, r):
                     merged[r["number"]] = {"number": r["number"], "title": r["title"], "mergedAt": r["merged_at"]}
         except (KeyError, TypeError):
             return None, f"GitHub's page {page} of pull requests had an unexpected shape"
