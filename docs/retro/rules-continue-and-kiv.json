@@ -1,0 +1,320 @@
+{
+  "task": "rules-continue-and-kiv",
+  "branch": "rules-continue-and-kiv",
+  "base": "origin/main",
+  "sessions": [
+    "20389553-60bd-4530-b5a4-8c60355d4c44"
+  ],
+  "commits": 3,
+  "lines": {
+    "product": 0,
+    "spec": 2,
+    "process": 2
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "20389553-60bd-4530-b5a4-8c60355d4c44"
+  ],
+  "time": {
+    "wall_s": 53034.8,
+    "buckets": {
+      "agent_think": 12613.4,
+      "think_reply": 4687.3,
+      "investigate": 2022.2,
+      "records_checks": 346.6,
+      "github": 1108.1,
+      "ask_owner": 9.8,
+      "wait_question": 315.6,
+      "decision_pages": 1.0,
+      "mixed_shell": 3415.1,
+      "build_product": 185.3,
+      "wait_machine": 4691.0,
+      "commit_hooks": 1045.1,
+      "wait_reply": 1740.0,
+      "edit_records": 17.5,
+      "deliver_chain": 90.1,
+      "delegate": 27.6,
+      "write_spec": 11.6,
+      "write_adr": 28.2,
+      "run_tests": 2593.7,
+      "away": 18076.9,
+      "push_hooks": 8.6
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 2020,
+      "output": 577851,
+      "cache_creation": 2136189,
+      "cache_read": 193054877
+    },
+    "subagent": {
+      "input": 50,
+      "output": 19921,
+      "cache_creation": 212313,
+      "cache_read": 1842540
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 1442021,
+        "reread": 67134674
+      },
+      "records_checks": {
+        "new": 209792,
+        "reread": 10164592
+      },
+      "github": {
+        "new": 677473,
+        "reread": 30974166
+      },
+      "ask_owner": {
+        "new": 3342,
+        "reread": 63747
+      },
+      "decision_pages": {
+        "new": 66621,
+        "reread": 318316
+      },
+      "mixed_shell": {
+        "new": 218304,
+        "reread": 19588057
+      },
+      "build_product": {
+        "new": 30649,
+        "reread": 1131466
+      },
+      "think_reply": {
+        "new": 106496,
+        "reread": 38839279
+      },
+      "commit_hooks": {
+        "new": 37059,
+        "reread": 5628090
+      },
+      "edit_records": {
+        "new": 5496,
+        "reread": 258778
+      },
+      "deliver_chain": {
+        "new": 9507,
+        "reread": 1628374
+      },
+      "delegate": {
+        "new": 3638,
+        "reread": 753761
+      },
+      "write_spec": {
+        "new": 3121,
+        "reread": 241963
+      },
+      "write_adr": {
+        "new": 1998,
+        "reread": 296809
+      },
+      "run_tests": {
+        "new": 131919,
+        "reread": 17367172
+      },
+      "push_hooks": {
+        "new": 653,
+        "reread": 191599
+      },
+      "wait_machine": {
+        "new": 255,
+        "reread": 316574
+      }
+    }
+  },
+  "prompts": {
+    "harness": 14,
+    "steer": 1,
+    "handoff": 5,
+    "approve": 2,
+    "deliver": 2,
+    "interrupt": 1,
+    "instruction": 4
+  },
+  "owner_decisions": [
+    {
+      "source": "question",
+      "header": "Delete",
+      "question": "Which of these AGENTS.md sections should I delete? My checks: phase 1a is done and every wave has landed. The spec pilot dates from 2026-11-21, and 0 of the last 30 merged PRs show the fresh-session review it asks for. `<external_update>` appears nowhere in the repo except AGENTS.md. The Tier table repeats the Working rules.",
+      "day": "2026-12-19",
+      "theme": "spec wording",
+      "outcome": "custom",
+      "answer": "build this as a decision-page for me to continue",
+      "category": "process and records",
+      "importance": "high",
+      "trigger": "costly-to-reverse"
+    },
+    {
+      "source": "question",
+      "header": "Keep",
+      "question": "Which of these process rules still pay for themselves? Each one runs on every task. Anything you leave unticked I'll delete, along with the part of records.py or task-record.py that enforces it.",
+      "day": "2026-12-19",
+      "theme": "other",
+      "outcome": "custom",
+      "answer": "build the options under decision-page",
+      "category": "process and records",
+      "importance": "high",
+      "trigger": "costly-to-reverse"
+    },
+    {
+      "source": "question",
+      "header": "Reviewer",
+      "question": "Which model should run the adversarial reviewer? The noodle skill requires the opposite model (Codex for Claude). Right now `codex exec -p openai` gets 401, because the gateway rejects the current key.",
+      "day": "2026-12-19",
+      "theme": "other",
+      "outcome": "followed",
+      "answer": "Codex, Claude fallback (Recommended)",
+      "category": "security and ops",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "question",
+      "header": "Trigger",
+      "question": "When should the adversarial review run before the agent hands control back to you?",
+      "day": "2026-12-19",
+      "theme": "other",
+      "outcome": "followed",
+      "answer": "Stop hook on unreviewed diff (Recommended)",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "Build order and waves",
+      "answer": "Delete everything",
+      "day": "2026-12-19",
+      "outcome": "overridden",
+      "theme": "other",
+      "category": "scope and phase",
+      "importance": "high",
+      "trigger": "costly-to-reverse"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "Checks before a PR",
+      "answer": "Review replaces both",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D3",
+      "header": "Unused and repeated text",
+      "answer": "Cut all three",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D4",
+      "header": "Commit trailers and cost files",
+      "answer": "Keep both",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D5",
+      "header": "Task record in the PR body",
+      "answer": "Keep, shorter",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "2026-12-20-raised-issues-keep-moving",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "920c2b71b"
+    },
+    {
+      "id": "2026-12-20-kiv-is-the-owners-hold",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "920c2b71b"
+    },
+    {
+      "id": "2026-12-20-raised-issues-keep-moving",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "6e96e4411"
+    },
+    {
+      "id": "2026-12-20-kiv-is-the-owners-hold",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "6e96e4411"
+    }
+  ],
+  "friction": {
+    "tool_errors": 3,
+    "interrupts": 1,
+    "secret_scans": 72,
+    "slow": [
+      [
+        316,
+        "AskUserQuestion"
+      ],
+      [
+        144,
+        "cd /Users/tianhonglee/Developer/factory/.claude/worktrees/is"
+      ],
+      [
+        135,
+        "cd factory/engine && /Users/tianhonglee/Developer/factory/fa"
+      ],
+      [
+        248,
+        "cd /Users/tianhonglee/Developer/factory/.claude/worktrees/is"
+      ],
+      [
+        135,
+        "cd /Users/tianhonglee/Developer/factory/.claude/worktrees/is"
+      ],
+      [
+        125,
+        "python3 -I - <<'EOF'\nimport pathlib\np = pathlib.Path(\"factor"
+      ],
+      [
+        238,
+        "cd ../.. && git add factory/engine/factory_engine/engine.py "
+      ],
+      [
+        301,
+        "python3 -I - <<'EOF'\nimport pathlib\np = pathlib.Path(\"script"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.5,
+    "PreToolUse": 106.3,
+    "PostToolUse": 93.0,
+    "PostToolBatch": 89.2,
+    "Stop": 18.4,
+    "PostToolUseFailure": 0.1
+  }
+}
