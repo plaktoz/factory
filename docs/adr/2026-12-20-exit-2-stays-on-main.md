@@ -17,6 +17,7 @@ This ADR is `proposed` because it changes the rule in row `2026-12-20-agents-md-
 What the row would say after acceptance:
 - Rule: "A pull request that `owner_merge.py` flags (exit 1) is high risk and goes to the one open `integration-<date>` branch. Exit 2 that persists after a fix and a re-run waits for the owner on `main` with auto-merge off." The rest of the Rule cell stays.
 - The Why and Not chosen cells stay. Not chosen adds: "Exit 2 to the integration branch (the CI step exits 2 as well there, so the item never merges and nobody watches it)."
+- Row `2026-12-19-github-enforces-owner-only-merges`: "leaves auto-merge off on any non-zero exit" becomes "leaves auto-merge off on any non-zero exit for a pull request into `main`; on exit 1 it moves the pull request to the integration branch (row `2026-12-20-agents-md-review D2`)". Row `2026-12-19-unattended-sessions D4`: "`docs-checks` reruns the base branch's copy while auto-merge is on" adds "(for an `integration-*` base, `main`'s copy whatever the auto-merge state)". Today only the "Integration branch" section says the route replaces their waiting clause; the fourth and fifth reviews of #364 asked for the rows themselves to say so.
 - `AGENTS.md` step 7: the exit 2 bullet says "If it exits 2 again, leave auto-merge off and list the pull request under what waits on the owner" instead of "do as for exit 1".
 
 ## Context
