@@ -268,9 +268,9 @@ def test_two_failed_language_tasks_on_a_plain_edge_give_every_task_one_record_of
 
 
 def test_a_timeout_in_the_next_loop_does_not_reuse_the_last_loops_check_failure(new_run, engine):
-    """Loop 1's test-python exits 1 and loop 2's times out. A rework restarts the task at attempt 1, so loop 1's
-    `task_gate_failed` event matches the task and attempt again. It came before loop 2's attempt started, so the timeout
-    is a worker error: the run blocks for a person and no second loop is counted."""
+    """Loop 1's test-python exits 1 and loop 2's times out. `usage.start_attempt` numbers loop 2's attempt past loop 1's,
+    so loop 1's `task_gate_failed` event does not match it: the timeout is a worker error, the run blocks for a person and
+    no second loop is counted."""
     tasks = {"change": {**PYPROJECT, "services/api.py": "x = 2\n"}}
     run_dir, worker = _run(new_run, engine, tasks=tasks, second=timeout(),
                            junits=[junit("tests.test_api", failing=True), junit("tests.test_api", failing=True)],
@@ -313,10 +313,11 @@ THREE_TRACKS = TWO_TRACKS + "      - {id: docs, skill: implement, scope: [\"docs
 THREE_TRACK_FILES = {**TRACK_FILES, "docs": {"docs/guide.md": "hi\n"}}
 
 
-@pytest.mark.parametrize("crash_after", ["frontend", "docs"])
+@pytest.mark.parametrize("crash_after", ["frontend", "docs", "branches"])
 def test_a_crash_inside_the_owner_reset_converges_on_the_next_run(new_run, engine, monkeypatch, crash_after):
     """#414: the engine dies inside the owner reset, after the kept track `crash_after` is recorded with no branch:
-    between the two kept tracks' writes, or between the writes and the branch deletion. run.json still has the run at
+    between the two kept tracks' writes, or between the writes and the branch deletion; `branches` dies after the
+    deletion and before run.json is written, so the next reset finds the owner's branch already gone. run.json still has the run at
     verify, so the next run routes the failure again and does the whole reset: only backend reruns, the kept tracks
     keep their joined work and are not joined again from a deleted branch, and one loop is counted."""
     from factory_engine import state as state_mod
@@ -331,10 +332,24 @@ def test_a_crash_inside_the_owner_reset_converges_on_the_next_run(new_run, engin
     run_dir, eng, worker = _engine_for(new_run, engine, tasks=THREE_TRACK_FILES, workflow=_workflow(THREE_TRACKS, OWNING),
                                        junits=[junit("tests.backend.test_api", failing=True),
                                                junit("tests.backend.test_api", failing=False)])
-    monkeypatch.setattr(state_mod, "write_task", write_then_die)
+    from factory_engine import gitops as gitops_mod
+    real_delete = gitops_mod.delete_chained_branches
+
+    def delete_then_die(*a, **kw):
+        out = real_delete(*a, **kw)
+        if not crashed:
+            crashed.append("branches")
+            raise RuntimeError("engine died")
+        return out
+
+    if crash_after == "branches":
+        monkeypatch.setattr(gitops_mod, "delete_chained_branches", delete_then_die)
+    else:
+        monkeypatch.setattr(state_mod, "write_task", write_then_die)
     with pytest.raises(RuntimeError, match="engine died"):
         eng.run(["bump-q1w2e"])
     monkeypatch.setattr(state_mod, "write_task", real_write)
+    monkeypatch.setattr(gitops_mod, "delete_chained_branches", real_delete)
     assert crashed == [crash_after]
     eng.run(["bump-q1w2e"])
     run = state.read_run(run_dir)
