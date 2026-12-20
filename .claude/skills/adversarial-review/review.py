@@ -116,7 +116,8 @@ def start(cli, lens, text, folder, cwd):
         stream = folder / f"{lens}.claude.jsonl"
         argv = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--tools", "Read,Grep,Glob",
                 "--permission-mode", "dontAsk", "--no-session-persistence",
-                text + "\nWrite each finding in its own message as soon as you have checked it, then the full list."]
+                text + "\nWrite each finding once, in its own message, as soon as you have checked it. Do not repeat them in a "
+                "closing list."]
         stdout = open(stream, "w")
     try:
         # Its own session, so a timeout kills the lens and every tool process it started (killpg in wait_all).
@@ -142,12 +143,32 @@ def claude_review(stream):
             result = event["result"]
     if result is None:
         return "\n\n".join(texts)
-    # A final result that is only a summary must not drop the findings streamed before it.
-    return "\n\n".join([t for t in texts if t.strip() and t.strip() not in result] + [result])
+    # The findings are the streamed messages (the prompt asks for each once); the result is added unless it repeats one.
+    kept = [t for t in texts if t.strip()]
+    return "\n\n".join(kept + ([result] if result.strip() and result.strip() not in (k.strip() for k in kept) else []))
+
+
+def kill_group(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 def wait_all(runs, limit):
-    """Wait for {lens: start(...)} and return {lens: (ok, timed_out)}. ok: it exited 0 and wrote a non-empty file."""
+    """Wait for {lens: start(...)} and return {lens: (ok, timed_out)}. ok: it exited 0 and wrote a non-empty file.
+
+    Each lens runs in its own session, so Ctrl-C does not reach it; on any exit from here (an interrupt included),
+    every lens group still running is killed."""
+    try:
+        return _wait_all(runs, limit)
+    finally:
+        for proc, *_ in runs.values():
+            if proc and proc.poll() is None:
+                kill_group(proc)
+
+
+def _wait_all(runs, limit):
     deadline = time.monotonic() + limit
     done = {}
     for lens, (proc, sinks, out, stream) in runs.items():
@@ -156,10 +177,7 @@ def wait_all(runs, limit):
             try:
                 code = proc.wait(timeout=max(1, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                kill_group(proc)
                 proc.wait()
                 timed_out = True
                 sinks[0].write(f"timed out after {limit:.0f}s\n")

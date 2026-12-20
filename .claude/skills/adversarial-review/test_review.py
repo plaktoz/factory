@@ -164,6 +164,29 @@ class ReviewTest(unittest.TestCase):
             os.kill(child, 9)
             self.fail("the lens's child process outlived the timeout")
 
+    def test_an_interrupted_run_takes_every_running_lens_down_with_it(self):
+        import signal as sig
+        pidfile = Path(self.repo) / "lens.pid"
+        (self.bin / "codex").write_text(f"#!/bin/sh\necho $$ >> {pidfile}\nexec sleep 60\n")
+        (self.repo / "new.py").write_text("x = 1\n")
+        p = subprocess.Popen(["python3", "-I", str(REVIEW), "run", "add x"], cwd=self.repo, env=self.env,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(100):
+            if pidfile.exists() and pidfile.read_text().strip():
+                break
+            time.sleep(0.1)
+        p.send_signal(sig.SIGINT)
+        p.wait(timeout=20)
+        lens = int(pidfile.read_text().split()[0])
+        for _ in range(50):
+            try:
+                os.kill(lens, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.1)
+        os.kill(lens, 9)
+        self.fail("a lens outlived the interrupted run")
+
     def test_the_time_limit_grows_with_the_diff_and_review_timeout_overrides_it(self):
         (self.repo / "new.py").write_text("x = 1\n")
         small = json.loads((Path(self.review("run", "s").stdout.splitlines()[0]) / "meta.json").read_text())
