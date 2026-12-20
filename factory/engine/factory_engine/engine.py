@@ -1454,9 +1454,8 @@ class Engine:
     def _joined_files(run: Run, track: str) -> list[str]:
         """The files a track's own change touched, read from its join commits on the run branch (`gitops.join` writes
         one per task and loop), since the track's branch is gone once its stage has joined."""
-        out = gitops.git(run.worktree, "log", "--format=", "--name-only", "--fixed-strings",
-                         f"--grep=task({track}): joined from ", "HEAD").stdout
-        return list(dict.fromkeys(line for line in out.splitlines() if line))
+        return list(dict.fromkeys(f for c in gitops.join_commits(run.worktree, "HEAD") if c.task_id == track
+                                  for f in c.files))
 
     def _block_for_owner(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, unowned: list[str],
                          result: TickResult) -> TickResult:

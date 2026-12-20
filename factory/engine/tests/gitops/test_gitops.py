@@ -159,6 +159,22 @@ def test_join_commits_each_task_once_in_order(repo, cfg):
     assert log == ["task(b): joined from run-1--b", "task(a): joined from run-1--a"]
 
 
+def test_the_join_subject_is_read_back_with_each_tasks_files_and_a_rewritten_subject_is_not(repo, cfg):
+    """#412: the join commit's subject is the contract track ownership (G1) and gc read. `join_commits` reads back
+    what `join` wrote; a commit whose subject a hook rewrote, or that only mentions the words in its body, is not one."""
+    rw = start_run(repo, cfg)
+    a = make_task(repo, cfg, "run-1", "a", {"services/api.py": "x = 'a'\n"})
+    b = make_task(repo, cfg, "run-1", "b", {"web/app.js": "y = 'b'\n"})
+    assert gitops.join(rw, [a, b], regenerate=[], join_cmd=None).ok
+    (rw / "notes.txt").write_text("n\n")
+    run(rw, "add", "notes.txt")
+    run(rw, "commit", "-q", "-m", "fix: tidy", "-m", "task(c): joined from run-1--c")
+    assert gitops.join_commits(rw, "HEAD") == [("b", "run-1--b", ["web/app.js"]), ("a", "run-1--a", ["services/api.py"])]
+    run(rw, "reset", "-q", "--hard", "HEAD~1")
+    run(rw, "commit", "-q", "--amend", "-m", "chore: b, as a hook rewrote it")
+    assert [c.task_id for c in gitops.join_commits(rw, "HEAD")] == ["a"]
+
+
 def test_a_chained_task_never_reapplies_its_dependency_and_the_run_branch_holds_one_commit_per_task(repo, cfg):
     rw = start_run(repo, cfg)
     a = make_task(repo, cfg, "run-1", "a", {"services/api.py": "x = 'a'\n"})

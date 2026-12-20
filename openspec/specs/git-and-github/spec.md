@@ -31,7 +31,7 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: `join` commits each task's own change once, in `needs` order; two task
-- **CRITERION:** `join` commits each task's own change once, in `needs` order; two tasks adding dependencies end with one regenerated lockfile. (test: factory/engine/tests/gitops/test_gitops.py::test_join_commits_each_task_once_in_order, ::test_two_tasks_adding_dependencies_end_with_one_regenerated_lockfile)
+- **CRITERION:** `join` commits each task's own change once, in `needs` order, with the subject `join_subject` builds and `join_commits` reads back; two tasks adding dependencies end with one regenerated lockfile. (test: factory/engine/tests/gitops/test_gitops.py::test_join_commits_each_task_once_in_order, ::test_two_tasks_adding_dependencies_end_with_one_regenerated_lockfile, ::test_the_join_subject_is_read_back_with_each_tasks_files_and_a_rewritten_subject_is_not)
 - **WHEN** the module is built and its tests run
 - **THEN** `factory/engine/tests/gitops/test_gitops.py::test_join_commits_each_task_once_in_order` passes
 - **Test:** factory/engine/tests/gitops/test_gitops.py::test_join_commits_each_task_once_in_order
@@ -259,6 +259,8 @@ def create_task_worktree(repo: Path, cfg: Config, run_id: str, task_id: str, *,
 def create_delivery_branch(worktree: Path, run_id: str) -> None                     # read-only runs
 def checkpoint(worktree: Path, task_id: str, n: int) -> str | None   # sha, or None if no change; commits with --no-verify and never formats
 def changed_files(worktree: Path, base_ref: str) -> list[str]
+def join_subject(task_id: str, branch: str) -> str                 # "task(<task_id>): joined from <branch>", the join commit's subject
+def join_commits(repo: Path, *revs: str) -> list[JoinCommit]       # join commits reachable from revs, newest first: task_id, branch, files
 def join(run_worktree: Path, tasks: list[TaskBranch], *, regenerate: list[str],   # TaskBranch: branch, task_base, in needs order
          join_cmd: list[str] | None) -> JoinResult                 # ok, or conflict with files; worktree reset on conflict;
                                                             # repo hooks run on each task commit, failure -> hook_failed with hook_output
@@ -289,7 +291,7 @@ class PullRequests(Protocol):
 Implementations: `FileTracker`, `GitHubTracker` (`gh`), `GitHubPullRequests` (`gh`), plus `FakeTracker` and `FakePullRequests` for other modules' tests.
 
 - **Run and test:** `pytest factory/engine/tests/gitops` against temp repos with a local bare remote; GitHub adapters against a recorded `gh` stub.
-- **Errors:** `index.lock` and network errors are transient. A rejected push gets a base sync and one retry, then needs a human. Expired auth needs a human, with `gh auth login` as the hint. An existing path fails fast. A conflict is returned, not raised. A repo pre-push hook that exits non-zero stops the push before any ref is sent; `push` raises `git.hook_failed` with the hook's output, and the engine routes it as rework through the last stage's `on_fail` edge (module 8). A refusal that names a ref (` ! [rejected]`) is `git.push_rejected`, not a hook failure. The join returns a failing task-commit hook as `hook_failed` in `JoinResult`, with the hook's output in `JoinResult.hook_output` (stderr then stdout, the last 200 lines; a shared contract, section 18, owner decision 2026-11-25). The engine writes that output into the feedback record (module 8).
+- **Errors:** `index.lock` and network errors are transient. A rejected push gets a base sync and one retry, then needs a human. Expired auth needs a human, with `gh auth login` as the hint. An existing path fails fast. A conflict is returned, not raised. A repo pre-push hook that exits non-zero stops the push before any ref is sent; `push` raises `git.hook_failed` with the hook's output, and the engine routes it as rework through the last stage's `on_fail` edge (module 8). A refusal that names a ref (` ! [rejected]`) is `git.push_rejected`, not a hook failure. **The join commit's subject is a contract.** `join` commits each task as `join_subject(task_id, branch)`, `task(<task_id>): joined from <branch>`, and only `join_commits` reads it back: the engine's owner routing reads a track's changed files from it after the track's branch is gone (G1, module 8), and `gc` reads which task branches the join applied (module 17). A repo hook or a squash that rewrites the subject makes that commit no join commit, so G1 falls through to the test-file step and `gc` keeps the branch (issue #412; test: `test_the_join_subject_is_read_back_with_each_tasks_files_and_a_rewritten_subject_is_not`). The join returns a failing task-commit hook as `hook_failed` in `JoinResult`, with the hook's output in `JoinResult.hook_output` (stderr then stdout, the last 200 lines; a shared contract, section 18, owner decision 2026-11-25). The engine writes that output into the feedback record (module 8).
 
 Acceptance criteria:
 

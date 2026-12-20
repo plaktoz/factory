@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 from .config import Config
 from .types import GateContext, GateResult, GateSpec, JoinResult, Run, Signals, SyncResult, TaskBranch
@@ -210,6 +212,34 @@ def _task_diff(worktree: Path, task_base: str, branch: str, regenerate: list[str
     return git(worktree, "diff", "--binary", f"{task_base}...{branch}", "--", ".", *exclude).stdout
 
 
+_JOIN_SUBJECT = re.compile(r"task\((?P<task>[^)]+)\): joined from (?P<branch>\S+)")
+
+
+def join_subject(task_id: str, branch: str) -> str:
+    """The subject of a task's join commit. Track ownership and gc read it back through `join_commits`, so it is a
+    contract (module 7): a repo hook that rewrites it hides which track changed what."""
+    return f"task({task_id}): joined from {branch}"
+
+
+class JoinCommit(NamedTuple):
+    task_id: str
+    branch: str
+    files: list[str]
+
+
+def join_commits(repo: Path, *revs: str) -> list[JoinCommit]:
+    """Each join commit reachable from `revs`, newest first, with the files it changed. Another commit, or one whose
+    subject a hook rewrote, is not one."""
+    out = git(repo, "log", "--fixed-strings", "--grep=): joined from ", "--format=%x00%s", "--name-only", *revs).stdout
+    found = []
+    for block in out.split("\0")[1:]:
+        subject, *files = block.strip("\n").split("\n")
+        m = _JOIN_SUBJECT.fullmatch(subject)
+        if m:
+            found.append(JoinCommit(m["task"], m["branch"], [f for f in files if f]))
+    return found
+
+
 def join(run_worktree: Path, tasks: list[TaskBranch], *, regenerate: list[str],
          join_cmd: list[str] | None) -> JoinResult:
     """Apply each task's own change to the run branch, in `needs` order, one commit per task (module 7).
@@ -234,7 +264,7 @@ def join(run_worktree: Path, tasks: list[TaskBranch], *, regenerate: list[str],
             git(run_worktree, "reset", "--hard", start, check=False)
             git(run_worktree, "clean", "-fd", "-e", ".factory-run.json", check=False)
             return JoinResult(ok=False, conflict_files=conflicts, hook_failed=False, commits=[])
-        r = _commit_with_hook_retry(run_worktree, f"task({task.task_id}): joined from {task.branch}")
+        r = _commit_with_hook_retry(run_worktree, join_subject(task.task_id, task.branch))
         if r.returncode != 0:
             git(run_worktree, "reset", "--hard", start, check=False)
             return JoinResult(ok=False, conflict_files=[], hook_failed=True, commits=[], hook_output=_hook_output(r))

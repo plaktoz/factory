@@ -174,13 +174,12 @@ def _unpushed(repo: Path, cfg: Config | None, branch: str) -> int | None:
 
 
 def _joined(repo: Path, branch: str) -> bool:
-    """A task branch whose diff the join applied: the join commit `task(<id>): joined from <branch>` is on a local ref.
-    The join makes that commit on the run branch (module 7), so this is read from git alone."""
-    r = gitops.git(repo, "log", "--all", "--fixed-strings", f"--grep=): joined from {branch}", "--format=%s",
-                   check=False)
-    if r.returncode != 0:
+    """A task branch whose diff the join applied: its join commit (`gitops.join_subject`) is on a local ref. The join
+    makes that commit on the run branch (module 7), so this is read from git alone."""
+    try:
+        return any(c.branch == branch for c in gitops.join_commits(repo, "--all"))
+    except FactoryError:
         return False
-    return any(line.endswith(f": joined from {branch}") and line.startswith("task(") for line in r.stdout.splitlines())
 
 
 def _remove_worktree_safely(cfg: Config | None, path: Path, repo: Path | None, *,
