@@ -904,6 +904,9 @@ class Engine:
         self._deliver_notes(run_dir, spec, attempt)
         if self._request_copy_for(run_dir, spec):
             self._copy_request(run_dir, spec)
+        if spec.cmd is not None and spec.out:
+            # A command writes its own `out`, so a file left from an earlier loop must not stand for this attempt's.
+            (run_dir / "tasks" / spec.id / "work" / spec.out).unlink(missing_ok=True)
         ctx = self._context(run, run_dir, stage, spec, attempt, worktree)
         handle = self._worker_for(spec).start(ctx, conf, run_dir / "tasks" / spec.id / "worker.log")
         # The worker runs in its own session (start_new_session), so its process group id is its pid. A fake has no proc.
@@ -1153,8 +1156,11 @@ class Engine:
     def _is_check_failure(run_dir: Path, spec: TaskSpec, outcome: AttemptResult) -> bool:
         """D2: a `cmd` task's non-zero exit is a check failure. A missing binary, a timeout or a kill is not: the command
         did not run to a result. srt starts the command through a shell, so a missing program is exit 127 with "command
-        not found", as `gates._adapter_runner` reads it."""
+        not found", as `gates._adapter_runner` reads it. A test task that wrote no JUnit file is not either: no test ran
+        (pytest missing, a collection crash, an srt denial), so rerunning implement cannot fix it."""
         if spec.cmd is None or outcome.exit != "failed" or outcome.error_kind is not None or not outcome.exit_code:
+            return False
+        if spec.out and spec.out.endswith(".junit.xml") and not (run_dir / "tasks" / spec.id / "work" / spec.out).is_file():
             return False
         log = run_dir / "tasks" / spec.id / "worker.log"
         return not (outcome.exit_code == 127 and log.is_file() and "command not found" in log.read_text(errors="replace"))

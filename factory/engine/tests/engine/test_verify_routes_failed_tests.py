@@ -40,9 +40,10 @@ def pytest_exit_1() -> AttemptResult:
     return AttemptResult("failed", 1, None, None, None, [], None)
 
 
-def _script_tracks(worker, files_by_task: dict, junits: dict[str, list[str]]):
+def _script_tracks(worker, files_by_task: dict, junits: dict[str, list[str | None]]):
     """Each implementing task writes its product files into its worktree on every start. Each verify task in `junits`
-    writes its next JUnit file into its task folder on each start, so attempt 1 can fail and attempt 2 pass."""
+    writes its next JUnit file into its task folder on each start, so attempt 1 can fail and attempt 2 pass. A None
+    writes no file, as pytest does when it never ran."""
     real_start = worker.start
     runs = {task: 0 for task in junits}
 
@@ -51,7 +52,9 @@ def _script_tracks(worker, files_by_task: dict, junits: dict[str, list[str]]):
             (ctx.worktree / rel).parent.mkdir(parents=True, exist_ok=True)
             (ctx.worktree / rel).write_text(text)
         if ctx.task_id in junits:
-            (ctx.task_dir / "test.junit.xml").write_text(junits[ctx.task_id][runs[ctx.task_id]])
+            text = junits[ctx.task_id][runs[ctx.task_id]]
+            if text is not None:
+                (ctx.task_dir / "test.junit.xml").write_text(text)
             runs[ctx.task_id] += 1
         return real_start(ctx, conf, log)
 
@@ -256,3 +259,29 @@ def test_a_timeout_in_the_next_loop_does_not_reuse_the_last_loops_check_failure(
     assert _starts(worker, "change") == 2 and _starts(worker, "test-python") == 2
     assert len(_records(run_dir, "change")) == 1
 
+
+def test_a_test_task_that_exits_non_zero_with_no_junit_file_blocks_for_a_person(new_run, engine):
+    """test-python exits 1 and writes no JUnit file: pytest is missing, collection crashed or srt denied it. No test ran,
+    so it is an environment fault, not a check failure (D2), and rerunning implement cannot fix it. The run blocks for a
+    person and counts no loop."""
+    tasks = {"change": {**PYPROJECT, "services/api.py": "x = 2\n"}}
+    run_dir, worker = _run(new_run, engine, tasks=tasks, junits=[None, None],
+                           workflow=_workflow("      - {id: change, skill: implement, scope: [\"**\"], out: artifact.json}\n", ""))
+    run = state.read_run(run_dir)
+    assert run.status == "blocked", run.status
+    assert run.loops == {}, run.loops
+    assert _starts(worker, "change") == 1 and _starts(worker, "test-python") == 1
+    assert _records(run_dir, "change") == []
+
+
+def test_a_missing_junit_file_in_the_next_loop_is_not_hidden_by_the_last_loops_file(new_run, engine):
+    """Loop 1's test-python fails a test, and loop 2's exits 1 with no JUnit file. Loop 1's file is gone before loop 2
+    starts, so loop 2 is an environment fault: the run blocks for a person and counts no second loop."""
+    tasks = {"change": {**PYPROJECT, "services/api.py": "x = 2\n"}}
+    run_dir, worker = _run(new_run, engine, tasks=tasks, second=pytest_exit_1(),
+                           junits=[junit("tests.test_api", failing=True), None],
+                           workflow=_workflow("      - {id: change, skill: implement, scope: [\"**\"], out: artifact.json}\n", ""))
+    run = state.read_run(run_dir)
+    assert run.status == "blocked", run.status
+    assert run.loops.get("verify->implement") == 1, run.loops
+    assert _starts(worker, "change") == 2 and _starts(worker, "test-python") == 2
