@@ -124,6 +124,7 @@ def test_main_s_copy_run_from_stdin_judges_a_branch_that_guts_the_script(tmp_pat
 
 
 
+
 def _batch(tmp_path):
     """main, and an integration branch holding a merged item that changed CI; both also as origin/ refs."""
     git = _repo(tmp_path)
@@ -134,85 +135,94 @@ def _batch(tmp_path):
     return git
 
 
-def _item(tmp_path, git, start, path):
-    git("checkout", "-q", "-b", path.replace("/", "-"), start)
+def _commit(tmp_path, git, path, start=None):
+    if start:
+        git("checkout", "-q", "-b", f"b{len(list(tmp_path.rglob('*')))}", start)
     (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
-    (tmp_path / path).write_text("x\n"); git("add", "."); git("commit", "-q", "-m", f"change {path}")
+    (tmp_path / path).write_text(f"{path}\n"); git("add", "."); git("commit", "-q", "-m", f"change {path}")
 
 
-def _merge_ref(git, branch):
-    """The commit CI checks out for a pull request: the item merged onto the batch."""
+def _ci(tmp_path, git):
+    """Check out what CI checks out, the pull request merged onto the batch, and run main's check on it."""
+    git("branch", "-f", "pr", "HEAD")
     git("checkout", "-q", "--detach", "origin/integration-2026-12-20")
-    git("merge", "-q", "--no-ff", "-m", "merge ref", branch)
+    git("merge", "-q", "--no-ff", "-m", "merge ref", "pr")
+    return _run(tmp_path, "--item", "origin/integration-2026-12-20")
 
 
-BATCH = ("--base", "origin/integration-2026-12-20")
+def _main_gains(tmp_path, git, path):
+    git("checkout", "-q", "main")
+    _commit(tmp_path, git, path)
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
 
 
-def test_head_classifies_only_the_item_not_the_merge_ref_ci_checks_out(tmp_path):
+def test_a_flagged_item_passes_and_names_only_its_own_paths(tmp_path):
     git = _batch(tmp_path)
-    _item(tmp_path, git, "origin/main", "AGENTS.md")
-    _merge_ref(git, "AGENTS.md")
-    p = _run(tmp_path, *BATCH, "--head", "AGENTS.md")
-    assert p.returncode == 1, p.stdout
+    _commit(tmp_path, git, "AGENTS.md", start="origin/main")
+    p = _ci(tmp_path, git)
+    assert p.returncode == 0, p.stdout
     assert "AGENTS.md" in p.stdout and ".github/ci.yml" not in p.stdout
 
 
-def test_a_flagged_item_into_an_integration_branch_passes_and_still_names_its_paths(tmp_path):
+def test_a_low_risk_item_fails_because_it_belongs_on_main(tmp_path):
     git = _batch(tmp_path)
-    _item(tmp_path, git, "origin/main", "AGENTS.md")
-    p = _run(tmp_path, *BATCH, "--head", "AGENTS.md", "--item")
-    assert p.returncode == 0, p.stdout
-    assert "AGENTS.md" in p.stdout
-
-
-def test_a_low_risk_item_into_an_integration_branch_fails_because_it_belongs_on_main(tmp_path):
-    git = _batch(tmp_path)
-    _item(tmp_path, git, "origin/main", "x.py")
-    p = _run(tmp_path, *BATCH, "--item")
+    _commit(tmp_path, git, "x.py", start="origin/main")
+    p = _ci(tmp_path, git)
     assert p.returncode == 1, p.stdout
     assert "goes to `main`" in p.stdout
+    assert "0 paths need the owner" not in p.stdout  # AGENTS.md step 7 reads that line as low risk
 
 
-def test_low_risk_work_cut_from_the_batch_still_fails_though_it_carries_the_batch_s_flagged_paths(tmp_path):
-    """Measured against the batch, not main, so the earlier items are not counted as this branch's."""
+def test_low_risk_work_cut_from_the_batch_fails_though_it_carries_the_batch_s_flagged_paths(tmp_path):
     git = _batch(tmp_path)
-    _item(tmp_path, git, "origin/integration-2026-12-20", "x.py")
-    p = _run(tmp_path, *BATCH, "--item")
+    _commit(tmp_path, git, "x.py", start="origin/integration-2026-12-20")
+    assert _ci(tmp_path, git).returncode == 1
+
+
+def test_an_owner_only_path_main_gained_while_the_batch_was_behind_is_not_the_item_s(tmp_path):
+    """A stop-trigger ADR goes straight to main, so main can gain an owner-only path the batch lacks."""
+    git = _batch(tmp_path)
+    _main_gains(tmp_path, git, "docs/adr/2026-12-21-x.md")
+    _commit(tmp_path, git, "x.py", start="origin/main")
+    p = _ci(tmp_path, git)
     assert p.returncode == 1, p.stdout
-    assert ".github/ci.yml" not in p.stdout
-
-
-def _main_moves_and_a_catch_up(tmp_path, git):
-    git("checkout", "-q", "main")
-    (tmp_path / "y.py").write_text("y = 1\n"); git("add", "."); git("commit", "-q", "-m", "main moves on")
-    git("update-ref", "refs/remotes/origin/main", "HEAD")
-    git("checkout", "-q", "-b", "catch-up", "origin/integration-2026-12-20")
-    git("merge", "-q", "--no-ff", "-m", "merge origin/main", "origin/main")
+    assert "docs/adr" not in p.stdout
 
 
 def test_a_catch_up_that_only_merges_main_into_the_batch_passes(tmp_path):
-    """The batch catches up with main through a pull request, since the branch refuses a direct push."""
     git = _batch(tmp_path)
-    _main_moves_and_a_catch_up(tmp_path, git)
-    p = _run(tmp_path, *BATCH, "--item")
+    _main_gains(tmp_path, git, "docs/adr/2026-12-21-x.md")
+    git("checkout", "-q", "-b", "catch-up", "origin/integration-2026-12-20")
+    git("merge", "-q", "--no-ff", "-m", "merge origin/main", "origin/main")
+    p = _ci(tmp_path, git)
     assert p.returncode == 0, p.stdout
     assert "catch-up" in p.stdout
 
 
-def test_a_catch_up_that_also_edits_a_file_is_classified_as_an_item(tmp_path):
+def test_a_catch_up_that_also_edits_a_file_is_classified_by_that_edit(tmp_path):
     git = _batch(tmp_path)
-    _main_moves_and_a_catch_up(tmp_path, git)
-    (tmp_path / "z.py").write_text("z = 1\n"); git("add", "."); git("commit", "-q", "-m", "sneak an edit in")
-    p = _run(tmp_path, *BATCH, "--item")
+    _main_gains(tmp_path, git, "docs/adr/2026-12-21-x.md")
+    git("checkout", "-q", "-b", "catch-up", "origin/integration-2026-12-20")
+    git("merge", "-q", "--no-ff", "-m", "merge origin/main", "origin/main")
+    _commit(tmp_path, git, "docs/retro/catch-up.json")
+    p = _ci(tmp_path, git)
     assert p.returncode == 1, p.stdout
     assert "catch-up" not in p.stdout
 
 
-def test_an_item_git_cannot_list_exits_2_not_0(tmp_path):
+def test_a_batch_that_does_not_merge_with_main_exits_2(tmp_path):
+    git = _batch(tmp_path)
+    git("checkout", "-q", "main")
+    (tmp_path / ".github").mkdir(exist_ok=True)
+    (tmp_path / ".github" / "ci.yml").write_text("other\n"); git("add", "."); git("commit", "-q", "-m", "clash")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("checkout", "-q", "integration-2026-12-20")
+    assert _run(tmp_path, "--item", "origin/integration-2026-12-20").returncode == 2
+
+
+def test_an_unknown_batch_exits_2(tmp_path):
     _batch(tmp_path)
-    p = _run(tmp_path, *BATCH, "--head", "nope", "--item")
-    assert p.returncode == 2, p.stdout
+    assert _run(tmp_path, "--item", "origin/nope").returncode == 2
 
 
 def test_an_unknown_flag_exits_2(tmp_path):
@@ -220,24 +230,10 @@ def test_an_unknown_flag_exits_2(tmp_path):
     assert _run(tmp_path, "--base", "origin/main", "--itme").returncode == 2
 
 
-def test_an_empty_pull_request_into_a_current_batch_is_not_a_catch_up(tmp_path):
+def test_low_risk_work_cut_from_a_batch_behind_main_is_not_flagged_for_lacking_main_s_paths(tmp_path):
     git = _batch(tmp_path)
-    git("checkout", "-q", "-b", "empty", "origin/integration-2026-12-20")
-    p = _run(tmp_path, *BATCH, "--item")
+    _main_gains(tmp_path, git, "docs/adr/2026-12-21-x.md")
+    _commit(tmp_path, git, "x.py", start="origin/integration-2026-12-20")
+    p = _ci(tmp_path, git)
     assert p.returncode == 1, p.stdout
-
-
-def test_the_item_failure_does_not_print_the_line_step_7_reads_as_low_risk(tmp_path):
-    git = _batch(tmp_path)
-    _item(tmp_path, git, "origin/main", "x.py")
-    assert "0 paths need the owner" not in _run(tmp_path, *BATCH, "--item").stdout
-
-
-def test_a_catch_up_may_carry_its_own_cost_file(tmp_path):
-    git = _batch(tmp_path)
-    _main_moves_and_a_catch_up(tmp_path, git)
-    (tmp_path / "docs" / "retro").mkdir(parents=True)
-    (tmp_path / "docs" / "retro" / "catch-up.json").write_text("{}\n"); git("add", "."); git("commit", "-q", "-m", "cost")
-    p = _run(tmp_path, *BATCH, "--item")
-    assert p.returncode == 0, p.stdout
-    assert "catch-up" in p.stdout
+    assert "docs/adr" not in p.stdout
