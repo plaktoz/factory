@@ -157,7 +157,10 @@ def run_past_start(adapter, ctx, tmp_path, pid_file, timeout=3):
     handle = adapter.start(ctx, harness("command"), tmp_path / "worker.log")
     deadline = time.monotonic() + 120
     while not pid_file.exists():
-        assert time.monotonic() < deadline, "the child never started"
+        if time.monotonic() >= deadline:
+            adapter.stop(handle)
+            adapter.wait(handle, 5)
+            pytest.fail("the child never started")
         time.sleep(0.05)
     return adapter.wait(handle, timeout)
 
