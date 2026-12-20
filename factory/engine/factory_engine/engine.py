@@ -34,7 +34,7 @@ from .clock import SystemClock
 from .config import Config
 from .errors import FactoryError
 from .lock import Lock
-from .types import (AttentionItem, Clock, GateContext, GateResult, GateSpec, HelperPolicy, Request, Run, RunSpec, RunStatus, Stage,
+from .types import (AttentionItem, Clock, Event, GateContext, GateResult, GateSpec, HelperPolicy, Request, Run, RunSpec, RunStatus, Stage,
                     StageState, TaskBranch, TaskSpec, TaskState, UsageRecord, Workflow)
 from .workflow import expand_helpers
 
@@ -709,9 +709,7 @@ class Engine:
         its `task_gate_failed` event holds, its worker.log and its JUnit file, so `failed_tests` and `classnames` are
         filled. None when the attempt failed as a worker error."""
         ts = state.read_task(run_dir, spec.id)
-        event = next((e for e in reversed(state.read_events(run_dir)) if e.type == "task_gate_failed"
-                      and e.data.get("task_id") == spec.id and e.data.get("attempt") == ts.attempt
-                      and e.data.get("code") == CHECK_FAILED), None)
+        event = self._check_failure_event(run_dir, spec.id, ts.attempt)
         if event is None or spec.cmd is None:
             return None
         log = run_dir / "tasks" / spec.id / "worker.log"
@@ -738,7 +736,9 @@ class Engine:
     def _execute_tasks(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, result: TickResult) -> None:
         """Run the stage's tasks, up to the concurrency limit at once. A task starts as soon as its `needs` are done and
         its slots are free, not when the whole batch before it ends. A task that failed for good starts nothing new;
-        the tasks already running finish. Each worker's `wait` runs in its own thread, because `wait` kills the worker
+        the tasks already running finish. A failed check (D2) is the exception: it routes through the stage's `on_fail`
+        with every other failed check, so the pending tasks still run and all their failures go back in one loop
+        (#413). Each worker's `wait` runs in its own thread, because `wait` kills the worker
         at its timeout and cannot be polled. This thread owns the lock and does every state write: it records results,
         checkpoints, and restarts a worker when a note is queued (module 12). The threads only call `wait`."""
         specs = self._specs(stage, run_dir, run)
@@ -749,7 +749,8 @@ class Engine:
                 ended.clear()
                 statuses = {s.id: self._status_of(run_dir, s.id) for s in specs}
                 waiting = False
-                if not any(st == "failed" for st in statuses.values()):
+                failed = [t for t, st in statuses.items() if st == "failed"]
+                if all(self._check_failure_event(run_dir, t, state.read_task(run_dir, t).attempt) for t in failed):
                     waiting = self._start_ready(run, run_dir, lock, wf, stage, specs, statuses, running, ended)
                 if not running and not waiting:
                     return
@@ -776,6 +777,14 @@ class Engine:
             # machine slots go back once each worker has ended, on a thread that only waits for it.
             for job in running.values():
                 threading.Thread(target=self._release_when_ended, args=(job,), daemon=True).start()
+
+    @staticmethod
+    def _check_failure_event(run_dir: Path, task_id: str, attempt: int) -> Event | None:
+        """The `task_gate_failed` event `_after_failed_attempt` logs when this attempt failed its check on a stage with
+        `on_fail`, or None."""
+        return next((e for e in reversed(state.read_events(run_dir)) if e.type == "task_gate_failed"
+                     and e.data.get("task_id") == task_id and e.data.get("attempt") == attempt
+                     and e.data.get("code") == CHECK_FAILED), None)
 
     @staticmethod
     def _release_when_ended(job: "_Running") -> None:
@@ -1247,6 +1256,8 @@ class Engine:
                     for s in specs if not self._has_no_branch(run_dir, s.id)]
         pre_join = gitops.git(run.worktree, "rev-parse", "HEAD").stdout.strip()
         join = gitops.join(run.worktree, branches, regenerate=wf.regenerate_at_join, join_cmd=wf.join_cmd)
+        if join.commits:  # a join repeated after a crash returns the commits it had made; undo goes back before them
+            pre_join = gitops.git(run.worktree, "rev-parse", f"{join.commits[0]}^").stdout.strip()
         if not join.ok:
             routing = rework.route_conflict(run, wf, stage) if join.conflict_files else rework.route(run, wf, stage, rework.classify(join))
             if routing.action == "wait":
@@ -1270,16 +1281,19 @@ class Engine:
             # Unspecified in modules 6 to 8; recorded as a decision in the module 6 file.
             gitops.git(run.worktree, "reset", "--hard", pre_join, check=False)
             return self._route_gate_failure(run, run_dir, lock, wf, stage, [(task_id, failed)], result)
-        housekeeping.cleanup_after_join(self.repo, self.cfg, run, [s.id for s in specs])
         if stage.approval == "human":
             # The join and the gates passed. The owner now decides, through the stage's human stop (E1).
-            return self._human_stop(run, run_dir, lock, wf, stage, result)
-        if stage.tasks_from == TRACKS:
-            self._tick_passed_tracks(run, run_dir, specs)
-        self._set_stage(run, stage.id, "done").ended = self.clock.now().isoformat()
-        state.append_event(run_dir, "stage_done", stage=stage.id)
-        state.write_run(run_dir, run, lock=lock)
-        result.finished.append(stage.id)
+            self._human_stop(run, run_dir, lock, wf, stage, result)
+        else:
+            if stage.tasks_from == TRACKS:
+                self._tick_passed_tracks(run, run_dir, specs)
+            self._set_stage(run, stage.id, "done").ended = self.clock.now().isoformat()
+            state.append_event(run_dir, "stage_done", stage=stage.id)
+            state.write_run(run_dir, run, lock=lock)
+            result.finished.append(stage.id)
+        # After run.json moved the stage on: a crash before that write reruns the gates, which read the task worktrees
+        # (#431). A crash between the write and here leaves the worktrees to gc once the run ends.
+        housekeeping.cleanup_after_join(self.repo, self.cfg, run, [s.id for s in specs])
         return result
 
     def _route_gate_failure(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage,
@@ -1445,9 +1459,8 @@ class Engine:
     def _joined_files(run: Run, track: str) -> list[str]:
         """The files a track's own change touched, read from its join commits on the run branch (`gitops.join` writes
         one per task and loop), since the track's branch is gone once its stage has joined."""
-        out = gitops.git(run.worktree, "log", "--format=", "--name-only", "--fixed-strings",
-                         f"--grep=task({track}): joined from ", "HEAD").stdout
-        return list(dict.fromkeys(line for line in out.splitlines() if line))
+        return list(dict.fromkeys(f for c in gitops.join_commits(run.worktree, "HEAD") if c.task_id == track
+                                  for f in c.files))
 
     def _block_for_owner(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, unowned: list[str],
                          result: TickResult) -> TickResult:
@@ -1595,6 +1608,8 @@ class Engine:
             state.append_event(run_dir, "run_aborted", reason=routing.reason)
         elif routing.action == "wait":
             self._wait_for_infra(run, run_dir, lock, stage.id, FactoryError("git.network", routing.reason), result)
+        # Written after the resets: a crash inside one leaves the run at the failed stage, so the next pass routes again
+        # from the start and never joins a branch a half-done reset deleted (#414).
         state.write_run(run_dir, run, lock=lock)
         result.routed_to = routing.goto
         return result
