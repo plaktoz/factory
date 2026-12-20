@@ -1,5 +1,5 @@
 # The four docs checks (AGENTS.md, "Delivering"; openspec/specs/process/spec.md, D1 of 2026-11-24).
-# The four docs checks, the engine and launcher unit tiers (#380) and the review skill's tests (#405); the full suites are not run here. Settings (auto-merge, the required check on main)
+# The four docs checks, the engine and launcher unit tiers (#380) and the script and skill tests (#405, #429); the full suites are not run here. Settings (auto-merge, the required check on main)
 # are the owner's and are not set by this file.
 name: docs-checks
 
@@ -46,10 +46,17 @@ jobs:
         working-directory: factory/launcher
         run: python -m pytest tests -m unit -q -p no:cacheprovider
 
-      # Issue #405: the review skill's tests are plain unittest, outside both pytest testpaths. They need only git;
-      # each test puts its own stub claude and codex on PATH.
-      - name: adversarial-review skill tests
-        run: python3 -I .claude/skills/adversarial-review/test_review.py
+      # Issues #405 and #429: the tests of the repo's scripts and skills sit outside both pytest testpaths, so no step
+      # ran them and a change to the merge gate or the cost file writer could merge red. They need only git; each
+      # skill test puts its own stub CLIs on PATH.
+      - name: scripts tests
+        run: python -m pytest scripts -q -p no:cacheprovider -n auto
+
+      - name: skill tests
+        run: |
+          python3 -I .claude/skills/adversarial-review/test_review.py
+          python3 -I .claude/skills/decision-page/scripts/test_render.py
+          python3 -I .claude/skills/retro/scripts/test_render.py
 
       - name: records
         # gh reads pull requests and issues for check 9; here gh is always logged in, so a skip fails the job (rerun a GitHub flake).
