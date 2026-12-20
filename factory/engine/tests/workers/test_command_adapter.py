@@ -7,6 +7,7 @@ fails in that case, so a missing srt is never a silent pass in a real run.
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -116,7 +117,7 @@ def test_a_missing_binary_is_reported_as_binary_missing_not_a_check_failure(cmd_
 def test_a_command_is_killed_at_its_timeout(cmd_ctx, tmp_path, factory_home, task_dir):
     pid_file = task_dir / "child.pid"
     ctx = cmd_ctx(cmd=["sh", "-c", f"echo $$ > {pid_file}; sleep 30"])
-    result, _ = run(CommandAdapter(dict(os.environ)), ctx, tmp_path, timeout=3)
+    result = run_past_start(CommandAdapter(dict(os.environ)), ctx, tmp_path, pid_file)
     assert result.exit == "timeout"
     assert_pid_gone(pid_file)
 
@@ -129,7 +130,7 @@ def test_a_plugin_script_is_killed_at_its_timeout(cmd_ctx, tmp_path, factory_hom
     (plugin / "scripts" / "slow.py").write_text(
         f"import os, time\nopen({str(pid_file)!r}, 'w').write(str(os.getpid()))\ntime.sleep(30)\n")
     ctx = cmd_ctx(run=RunSpec("scripts/slow.py", None, []), plugin_dir=plugin)
-    result, _ = run(CommandAdapter(dict(os.environ)), ctx, tmp_path, timeout=3)
+    result = run_past_start(CommandAdapter(dict(os.environ)), ctx, tmp_path, pid_file)
     assert result.exit == "timeout"
     assert_pid_gone(pid_file)
 
@@ -143,9 +144,22 @@ def test_a_plugin_function_is_killed_at_its_timeout(cmd_ctx, tmp_path, factory_h
     (plugin / "checks" / "slow.py").write_text(
         f"import os, time\n\ndef scan(ctx):\n    open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n    time.sleep(30)\n")
     ctx = cmd_ctx(run=RunSpec(None, "checks.slow:scan", []), plugin_dir=plugin)
-    result, _ = run(CommandAdapter(dict(os.environ)), ctx, tmp_path, timeout=3)
+    result = run_past_start(CommandAdapter(dict(os.environ)), ctx, tmp_path, pid_file)
     assert result.exit == "timeout"
     assert_pid_gone(pid_file)
+
+
+def run_past_start(adapter, ctx, tmp_path, pid_file, timeout=3):
+    """Start the command, wait until the child has written its PID, then time it out.
+
+    The timeout counts from `wait`, so under load srt could still be starting when a 3 s timeout ran out, and the
+    child never wrote its PID (#408). Waiting for the PID first means the timeout always meets a running child."""
+    handle = adapter.start(ctx, harness("command"), tmp_path / "worker.log")
+    deadline = time.monotonic() + 120
+    while not pid_file.exists():
+        assert time.monotonic() < deadline, "the child never started"
+        time.sleep(0.05)
+    return adapter.wait(handle, timeout)
 
 
 def assert_pid_gone(pid_file):
