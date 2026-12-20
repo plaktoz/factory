@@ -169,10 +169,63 @@ def test_the_join_subject_is_read_back_with_each_tasks_files_and_a_rewritten_sub
     (rw / "notes.txt").write_text("n\n")
     run(rw, "add", "notes.txt")
     run(rw, "commit", "-q", "-m", "fix: tidy", "-m", "task(c): joined from run-1--c")
-    assert gitops.join_commits(rw, "HEAD") == [("b", "run-1--b", ["web/app.js"]), ("a", "run-1--a", ["services/api.py"])]
+    assert [c[:3] for c in gitops.join_commits(rw, "HEAD")] == [("b", "run-1--b", ["web/app.js"]),
+                                                               ("a", "run-1--a", ["services/api.py"])]
     run(rw, "reset", "-q", "--hard", "HEAD~1")
     run(rw, "commit", "-q", "--amend", "-m", "chore: b, as a hook rewrote it")
     assert [c.task_id for c in gitops.join_commits(rw, "HEAD")] == ["a"]
+
+
+def test_join_commits_for_one_branch_returns_only_its_commits_and_no_files(repo, cfg):
+    """gc asks of one task branch whether it was joined, over every ref (#412 review). The branch filter returns that
+    branch's join commits only, not one of a branch whose name it is a prefix of, and lists no files."""
+    rw = start_run(repo, cfg)
+    a = make_task(repo, cfg, "run-1", "a", {"services/api.py": "x = 'a'\n"})
+    ab = make_task(repo, cfg, "run-1", "ab", {"web/app.js": "y = 'ab'\n"})
+    assert gitops.join(rw, [a, ab], regenerate=[], join_cmd=None).ok
+    [found] = gitops.join_commits(rw, "--all", branch="run-1--a")
+    assert (found.task_id, found.branch, found.files) == ("a", "run-1--a", [])
+    assert gitops.join_commits(rw, "--all", branch="run-1--c") == []
+
+
+def test_a_join_repeated_after_a_crash_commits_nothing_twice_and_returns_the_same_commits(repo, cfg):
+    """#431: the engine died after the join and before run.json moved the stage on, so the next pass joins again with
+    the task branches still there. The second join applies nothing twice, reports no hook failure, and returns the
+    first join's commits, so `commits[0]^` is still the run branch before the join."""
+    rw = start_run(repo, cfg)
+    before = run(rw, "rev-parse", "HEAD")
+    a = make_task(repo, cfg, "run-1", "a", {"services/api.py": "x = 'a'\n"})
+    b = make_task(repo, cfg, "run-1", "b", {"web/app.js": "y = 'b'\n"})
+    first = gitops.join(rw, [a, b], regenerate=[], join_cmd=None)
+    again = gitops.join(rw, [a, b], regenerate=[], join_cmd=None)
+    assert again.ok and not again.hook_failed, again
+    assert again.commits == first.commits and run(rw, "rev-parse", "HEAD") == first.commits[-1]
+    assert run(rw, "rev-parse", f"{again.commits[0]}^") == before
+
+
+def test_a_join_cut_short_after_its_first_task_finishes_the_rest_on_the_next_join(repo, cfg):
+    """#431: a crash between two task commits leaves only the first on the run branch. The next join keeps it and
+    commits the second, once."""
+    rw = start_run(repo, cfg)
+    a = make_task(repo, cfg, "run-1", "a", {"services/api.py": "x = 'a'\n"})
+    b = make_task(repo, cfg, "run-1", "b", {"web/app.js": "y = 'b'\n"})
+    [first_a] = gitops.join(rw, [a], regenerate=[], join_cmd=None).commits
+    r = gitops.join(rw, [a, b], regenerate=[], join_cmd=None)
+    assert r.ok and r.commits[0] == first_a and len(r.commits) == 2
+    assert [c.task_id for c in gitops.join_commits(rw, "main..HEAD")] == ["b", "a"]
+
+
+def test_a_rework_loops_branch_joins_again_though_the_last_loops_join_commit_has_its_subject(repo, cfg):
+    """A rework loop makes the task branch again, from the run branch that holds the last loop's join commit, with the
+    same subject. That commit is on the new branch, so it does not count as this loop's join."""
+    rw = start_run(repo, cfg)
+    a = make_task(repo, cfg, "run-1", "a", {"services/api.py": "x = 'a'\n"})
+    [loop_1] = gitops.join(rw, [a], regenerate=[], join_cmd=None).commits
+    gitops.delete_chained_branches(repo, "run-1", {"a": []})
+    a2 = make_task(repo, cfg, "run-1", "a", {"services/api.py": "x = 'a2'\n"})
+    r = gitops.join(rw, [a2], regenerate=[], join_cmd=None)
+    assert r.ok and len(r.commits) == 1 and r.commits[0] != loop_1
+    assert (rw / "services" / "api.py").read_text() == "x = 'a2'\n"
 
 
 def test_a_chained_task_never_reapplies_its_dependency_and_the_run_branch_holds_one_commit_per_task(repo, cfg):
@@ -215,6 +268,15 @@ def test_two_tasks_adding_dependencies_end_with_one_regenerated_lockfile(repo, c
     # only the commits the join made on the run branch: the setup commit on main is not part of the run
     locks = run(rw, "log", "--format=%s", "main..HEAD", "--", "package-lock.json").splitlines()
     assert locks == ["chore: regenerate lockfiles at join"]  # the task commits never touched it
+
+
+def test_a_join_whose_join_cmd_changes_nothing_returns_no_commit(repo, cfg):
+    """`commits` holds only what the join made, so `commits[0]^` is the run branch before it (#431). A task that changed
+    only a regenerated file has an empty diff, and a join_cmd that rebuilds nothing commits nothing."""
+    rw = start_run(repo, cfg)
+    a = make_task(repo, cfg, "run-1", "a", {"package-lock.json": '{"v": "a"}\n'})
+    r = gitops.join(rw, [a], regenerate=["package-lock.json"], join_cmd=["true"])
+    assert r.ok and r.commits == []
 
 
 def test_a_failing_repo_hook_on_a_task_commit_is_returned_as_hook_failed(repo, cfg):

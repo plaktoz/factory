@@ -177,7 +177,7 @@ def _joined(repo: Path, branch: str) -> bool:
     """A task branch whose diff the join applied: its join commit (`gitops.join_subject`) is on a local ref. The join
     makes that commit on the run branch (module 7), so this is read from git alone."""
     try:
-        return any(c.branch == branch for c in gitops.join_commits(repo, "--all"))
+        return bool(gitops.join_commits(repo, "--all", branch=branch))
     except FactoryError:
         return False
 
