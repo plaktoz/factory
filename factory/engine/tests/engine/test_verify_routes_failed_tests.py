@@ -241,6 +241,22 @@ def test_two_failed_language_tasks_on_an_owning_tracks_edge_rerun_both_owning_tr
         assert "test-python" in record["output_tail"] and "test-typescript" in record["output_tail"], record
 
 
+def test_at_concurrency_1_a_pending_verify_task_still_runs_after_the_first_fails_and_both_route_in_one_loop(
+        new_run, engine, cfg):
+    """#413: with one slot, test-python fails before test-typescript has started. The stage routes through on_fail,
+    so test-typescript still runs, and both failures go back in one loop: each track reruns once and each record
+    names both failed tests."""
+    cfg.repo["concurrency"] = 1
+    run_dir, worker = _two_languages_fail(new_run, engine, OWNING)
+    run = state.read_run(run_dir)
+    assert run.status != "blocked", run.attention and run.attention.summary
+    assert run.loops == {"verify->implement": 1}, run.loops
+    assert [_starts(worker, t) for t in ("backend", "frontend", "test-python", "test-typescript")] == [2, 2, 2, 2]
+    for track in ("backend", "frontend"):
+        [record] = _records(run_dir, track)
+        assert sorted(record["failed_tests"]) == ["test_api", "test_app"], record
+
+
 def test_two_failed_language_tasks_on_a_plain_edge_give_every_task_one_record_of_every_failed_test(new_run, engine):
     run_dir, worker = _two_languages_fail(new_run, engine, "")
     run = state.read_run(run_dir)

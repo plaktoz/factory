@@ -34,7 +34,7 @@ from .clock import SystemClock
 from .config import Config
 from .errors import FactoryError
 from .lock import Lock
-from .types import (AttentionItem, Clock, GateContext, GateResult, GateSpec, HelperPolicy, Request, Run, RunSpec, RunStatus, Stage,
+from .types import (AttentionItem, Clock, Event, GateContext, GateResult, GateSpec, HelperPolicy, Request, Run, RunSpec, RunStatus, Stage,
                     StageState, TaskBranch, TaskSpec, TaskState, UsageRecord, Workflow)
 from .workflow import expand_helpers
 
@@ -709,9 +709,7 @@ class Engine:
         its `task_gate_failed` event holds, its worker.log and its JUnit file, so `failed_tests` and `classnames` are
         filled. None when the attempt failed as a worker error."""
         ts = state.read_task(run_dir, spec.id)
-        event = next((e for e in reversed(state.read_events(run_dir)) if e.type == "task_gate_failed"
-                      and e.data.get("task_id") == spec.id and e.data.get("attempt") == ts.attempt
-                      and e.data.get("code") == CHECK_FAILED), None)
+        event = self._check_failure_event(run_dir, spec.id, ts.attempt)
         if event is None or spec.cmd is None:
             return None
         log = run_dir / "tasks" / spec.id / "worker.log"
@@ -738,7 +736,9 @@ class Engine:
     def _execute_tasks(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, result: TickResult) -> None:
         """Run the stage's tasks, up to the concurrency limit at once. A task starts as soon as its `needs` are done and
         its slots are free, not when the whole batch before it ends. A task that failed for good starts nothing new;
-        the tasks already running finish. Each worker's `wait` runs in its own thread, because `wait` kills the worker
+        the tasks already running finish. A failed check (D2) is the exception: it routes through the stage's `on_fail`
+        with every other failed check, so the pending tasks still run and all their failures go back in one loop
+        (#413). Each worker's `wait` runs in its own thread, because `wait` kills the worker
         at its timeout and cannot be polled. This thread owns the lock and does every state write: it records results,
         checkpoints, and restarts a worker when a note is queued (module 12). The threads only call `wait`."""
         specs = self._specs(stage, run_dir, run)
@@ -749,7 +749,8 @@ class Engine:
                 ended.clear()
                 statuses = {s.id: self._status_of(run_dir, s.id) for s in specs}
                 waiting = False
-                if not any(st == "failed" for st in statuses.values()):
+                failed = [t for t, st in statuses.items() if st == "failed"]
+                if all(self._check_failure_event(run_dir, t, state.read_task(run_dir, t).attempt) for t in failed):
                     waiting = self._start_ready(run, run_dir, lock, wf, stage, specs, statuses, running, ended)
                 if not running and not waiting:
                     return
@@ -776,6 +777,14 @@ class Engine:
             # machine slots go back once each worker has ended, on a thread that only waits for it.
             for job in running.values():
                 threading.Thread(target=self._release_when_ended, args=(job,), daemon=True).start()
+
+    @staticmethod
+    def _check_failure_event(run_dir: Path, task_id: str, attempt: int) -> Event | None:
+        """The `task_gate_failed` event `_after_failed_attempt` logs when this attempt failed its check on a stage with
+        `on_fail`, or None."""
+        return next((e for e in reversed(state.read_events(run_dir)) if e.type == "task_gate_failed"
+                     and e.data.get("task_id") == task_id and e.data.get("attempt") == attempt
+                     and e.data.get("code") == CHECK_FAILED), None)
 
     @staticmethod
     def _release_when_ended(job: "_Running") -> None:
