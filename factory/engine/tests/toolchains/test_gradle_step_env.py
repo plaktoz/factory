@@ -61,8 +61,8 @@ def test_a_gradle_build_tool_step_keeps_a_java_home_and_gradle_user_home_already
 
 
 def test_the_gradle_wrapper_passes_its_other_arguments_on_to_gradlew(tmp_path):
-    """Pass-through only. Gradle reads a file argument as a task name, so this is not a right way to lint files: that
-    gate defect is #409."""
+    """Pass-through only. Gradle reads a file argument as a task name, so run_step never passes one (#409,
+    test_whole_project_steps.py)."""
     seen = _gradlew_env_seen(tmp_path, _gradle_variant()["lint"] + ["src/A.java"])
     assert seen["args"] == ["--no-daemon", "checkstyleMain", "src/A.java"]
 
