@@ -257,7 +257,10 @@ def _batch_conflicting_with_main(tmp_path):
     (tmp_path / "spec.md").write_text("main\n"); git("add", "."); git("commit", "-q", "-m", "main edits spec")
     git("update-ref", "refs/remotes/origin/main", "HEAD")
     git("checkout", "-q", "-b", "catch-up", "origin/integration-2026-12-20")
-    subprocess.run(["git", "merge", "-q", "origin/main"], cwd=tmp_path, capture_output=True)
+    # It conflicts, so it is run without check; the identity is still needed, or a runner with none refuses the merge
+    # before it records MERGE_HEAD and the commit below has no merge to finish.
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "origin/main"], cwd=tmp_path,
+                   capture_output=True)
     (tmp_path / "spec.md").write_text("batch and main\n")
     git("add", "."); git("commit", "-q", "--no-edit")
     return git
