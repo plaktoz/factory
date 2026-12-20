@@ -4,14 +4,16 @@ from pathlib import Path
 
 REVIEW = Path(__file__).with_name("review.py")
 
-# Fake CLIs. codex writes its -o file unless FAKE_CODEX_FAIL is set; claude prints to stdout.
+# Fake CLIs. codex writes its -o file unless FAKE_CODEX_FAIL is set; claude prints stream-json events to stdout.
 FAKE_CODEX = """#!/bin/sh
 [ -n "$FAKE_CODEX_FAIL" ] && { echo "401 Unauthorized"; exit 1; }
 while [ $# -gt 0 ]; do [ "$1" = "-o" ] && { shift; out="$1"; }; shift; done
 echo "1. [low] codex finding" > "$out"
 """
-FAKE_CLAUDE = """#!/bin/sh
-echo "1. [low] claude finding"
+CLAUDE_TEXT = '{"type":"assistant","message":{"content":[{"type":"text","text":"1. [low] claude finding"}]}}'
+FAKE_CLAUDE = f"""#!/bin/sh
+echo '{CLAUDE_TEXT}'
+echo '{{"type":"result","subtype":"success","result":"1. [low] claude finding"}}'
 """
 
 
@@ -76,7 +78,7 @@ class ReviewTest(unittest.TestCase):
         p = self.review("run", "add x")
         folder = Path(p.stdout.splitlines()[0])
         meta = json.loads((folder / "meta.json").read_text())
-        self.assertEqual(meta["reviewers"], {"skeptic": {"cli": "codex", "ok": True}})
+        self.assertEqual(meta["reviewers"], {"skeptic": {"cli": "codex", "ok": True, "timed_out": False}})
         self.assertIn("codex finding", (folder / "skeptic.md").read_text())
         self.assertIn("new.py", (folder / "diff.patch").read_text())
 
@@ -117,6 +119,31 @@ class ReviewTest(unittest.TestCase):
         folder = Path(p.stdout.splitlines()[0])
         self.assertIn("timed out", (folder / "skeptic.codex.log").read_text())
         self.assertIn("skeptic: claude ok", p.stdout)
+
+    def test_a_claude_lens_past_the_time_limit_keeps_what_it_wrote_marked_partial(self):
+        (self.bin / "claude").write_text(f"#!/bin/sh\necho '{CLAUDE_TEXT}'\nexec sleep 30\n")
+        (self.repo / "new.py").write_text("x = 1\n")
+        p = self.review("run", "add x", FAKE_CODEX_FAIL="1", REVIEW_TIMEOUT="1")
+        folder = Path(p.stdout.splitlines()[0])
+        review = (folder / "skeptic.md").read_text()
+        self.assertTrue(review.startswith("PARTIAL"), review)
+        self.assertIn("claude finding", review)
+        self.assertEqual(json.loads((folder / "meta.json").read_text())["reviewers"]["skeptic"],
+                         {"cli": "claude", "ok": False, "timed_out": True})
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("skeptic: claude TIMED OUT", p.stdout)
+        self.assertEqual(self.gate()["decision"], "block")  # a partial review is not a review
+
+    def test_the_time_limit_grows_with_the_diff_and_review_timeout_overrides_it(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        small = json.loads((Path(self.review("run", "s").stdout.splitlines()[0]) / "meta.json").read_text())
+        (self.repo / "big.txt").write_text("y" * 150_000)
+        big = json.loads((Path(self.review("run", "b").stdout.splitlines()[0]) / "meta.json").read_text())
+        forced = json.loads((Path(self.review("run", "f", REVIEW_TIMEOUT="5").stdout.splitlines()[0])
+                             / "meta.json").read_text())
+        self.assertEqual(small["time_limit"], 900)
+        self.assertGreater(big["time_limit"], 900)
+        self.assertEqual(forced["time_limit"], 5)
 
     def test_with_no_origin_main_the_run_stops_and_the_gate_warns(self):
         sh(self.repo, "git", "update-ref", "-d", "refs/remotes/origin/main")
