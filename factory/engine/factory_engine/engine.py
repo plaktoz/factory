@@ -1256,6 +1256,8 @@ class Engine:
                     for s in specs if not self._has_no_branch(run_dir, s.id)]
         pre_join = gitops.git(run.worktree, "rev-parse", "HEAD").stdout.strip()
         join = gitops.join(run.worktree, branches, regenerate=wf.regenerate_at_join, join_cmd=wf.join_cmd)
+        if join.commits:  # a join repeated after a crash returns the commits it had made; undo goes back before them
+            pre_join = gitops.git(run.worktree, "rev-parse", f"{join.commits[0]}^").stdout.strip()
         if not join.ok:
             routing = rework.route_conflict(run, wf, stage) if join.conflict_files else rework.route(run, wf, stage, rework.classify(join))
             if routing.action == "wait":
@@ -1279,16 +1281,19 @@ class Engine:
             # Unspecified in modules 6 to 8; recorded as a decision in the module 6 file.
             gitops.git(run.worktree, "reset", "--hard", pre_join, check=False)
             return self._route_gate_failure(run, run_dir, lock, wf, stage, [(task_id, failed)], result)
-        housekeeping.cleanup_after_join(self.repo, self.cfg, run, [s.id for s in specs])
         if stage.approval == "human":
             # The join and the gates passed. The owner now decides, through the stage's human stop (E1).
-            return self._human_stop(run, run_dir, lock, wf, stage, result)
-        if stage.tasks_from == TRACKS:
-            self._tick_passed_tracks(run, run_dir, specs)
-        self._set_stage(run, stage.id, "done").ended = self.clock.now().isoformat()
-        state.append_event(run_dir, "stage_done", stage=stage.id)
-        state.write_run(run_dir, run, lock=lock)
-        result.finished.append(stage.id)
+            self._human_stop(run, run_dir, lock, wf, stage, result)
+        else:
+            if stage.tasks_from == TRACKS:
+                self._tick_passed_tracks(run, run_dir, specs)
+            self._set_stage(run, stage.id, "done").ended = self.clock.now().isoformat()
+            state.append_event(run_dir, "stage_done", stage=stage.id)
+            state.write_run(run_dir, run, lock=lock)
+            result.finished.append(stage.id)
+        # After run.json moved the stage on: a crash before that write reruns the gates, which read the task worktrees
+        # (#431). A crash between the write and here leaves the worktrees to gc once the run ends.
+        housekeeping.cleanup_after_join(self.repo, self.cfg, run, [s.id for s in specs])
         return result
 
     def _route_gate_failure(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage,

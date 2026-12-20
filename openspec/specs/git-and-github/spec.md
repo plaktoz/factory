@@ -72,6 +72,15 @@ The module SHALL meet the criterion named in the scenario below.
 - **THEN** `factory/engine/tests/gitops/test_gitops.py::test_a_conflicting_join_leaves_the_run_branch_at_its_last_good_commit` passes
 - **Test:** factory/engine/tests/gitops/test_gitops.py::test_a_conflicting_join_leaves_the_run_branch_at_its_last_good_commit
 
+### Requirement: A join repeated after a crash ends where one join would
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A join repeated after a crash ends where one join would
+- **CRITERION:** A join repeated after a crash ends where one join would: a task whose join commit is on the run branch and not on its task branch is not applied again, its commit is returned in `JoinResult.commits` as if just made, and no "nothing to commit" is read as `hook_failed`; a rework loop's new task branch, which holds the last loop's join commit, still joins. The engine resets a failed gate to the parent of `commits[0]`, so a resumed stage undoes its whole join, and removes the task worktrees only after `run.json` moved the stage on, so a resumed stage's gates still find them (#431). (test: factory/engine/tests/gitops/test_gitops.py::test_a_join_repeated_after_a_crash_commits_nothing_twice_and_returns_the_same_commits, ::test_a_join_cut_short_after_its_first_task_finishes_the_rest_on_the_next_join, ::test_a_rework_loops_branch_joins_again_though_the_last_loops_join_commit_has_its_subject, ::test_a_join_whose_join_cmd_changes_nothing_returns_no_commit, factory/engine/tests/engine/test_join_crash_resume.py::test_a_crash_after_the_join_converges_on_the_next_run, ::test_a_gate_that_fails_after_a_crash_resets_the_run_branch_to_before_the_join)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/gitops/test_gitops.py::test_a_join_repeated_after_a_crash_commits_nothing_twice_and_returns_the_same_commits` passes
+- **Test:** factory/engine/tests/gitops/test_gitops.py::test_a_join_repeated_after_a_crash_commits_nothing_twice_and_returns_the_same_commits
+
 ### Requirement: The engine never force-pushes and never pushes to the base branch
 The module SHALL meet the criterion named in the scenario below.
 
@@ -260,10 +269,11 @@ def create_delivery_branch(worktree: Path, run_id: str) -> None                 
 def checkpoint(worktree: Path, task_id: str, n: int) -> str | None   # sha, or None if no change; commits with --no-verify and never formats
 def changed_files(worktree: Path, base_ref: str) -> list[str]
 def join_subject(task_id: str, branch: str) -> str                 # "task(<task_id>): joined from <branch>", the join commit's subject
-def join_commits(repo: Path, *revs: str) -> list[JoinCommit]       # join commits reachable from revs, newest first: task_id, branch, files
+def join_commits(repo: Path, *revs: str) -> list[JoinCommit]       # join commits reachable from revs, newest first: task_id, branch, files, sha
 def join(run_worktree: Path, tasks: list[TaskBranch], *, regenerate: list[str],   # TaskBranch: branch, task_base, in needs order
          join_cmd: list[str] | None) -> JoinResult                 # ok, or conflict with files; worktree reset on conflict;
-                                                            # repo hooks run on each task commit, failure -> hook_failed with hook_output
+                                                            # repo hooks run on each task commit, failure -> hook_failed with hook_output;
+                                                            # a task already joined is returned, not applied again
 def sync_base(run_worktree: Path, base: str) -> SyncResult  # ok, or conflict with files
 def push(worktree: Path, branch: str) -> None                      # runs pre-push hooks; failure raises git.hook_failed
 def snapshot_kit(repo: Path, base_ref: str, home: Path) -> str     # git archive of factory/ and .factory/config/ into kits/<hash>; returns the hash
