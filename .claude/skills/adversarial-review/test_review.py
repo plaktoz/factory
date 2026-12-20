@@ -1,5 +1,5 @@
 """Tests for review.py. Run: python3 -I .claude/skills/adversarial-review/test_review.py"""
-import json, os, subprocess, tempfile, unittest
+import json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 REVIEW = Path(__file__).with_name("review.py")
@@ -133,6 +133,36 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(p.returncode, 1)
         self.assertIn("skeptic: claude TIMED OUT", p.stdout)
         self.assertEqual(self.gate()["decision"], "block")  # a partial review is not a review
+
+    def test_a_claude_result_that_is_only_a_summary_keeps_the_findings_streamed_before_it(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("review", Path(__file__).with_name("review.py"))
+        review = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(review)
+        stream = Path(self.repo) / "s.jsonl"
+        msg = lambda text: json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
+        stream.write_text("\n".join([msg("1. high a.py:1 boom"), msg("2. low b.py:2 nit"),
+                                      json.dumps({"type": "result", "result": "Two findings."})]) + "\n")
+        out = review.claude_review(stream)
+        self.assertIn("a.py:1 boom", out)
+        self.assertIn("b.py:2 nit", out)
+        self.assertTrue(out.endswith("Two findings."), out)
+
+    def test_a_timed_out_lens_takes_the_processes_it_started_down_with_it(self):
+        pidfile = Path(self.repo) / "child.pid"
+        (self.bin / "claude").write_text(f"#!/bin/sh\nsleep 60 &\necho $! > {pidfile}\nexec sleep 60\n")
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.review("run", "add x", FAKE_CODEX_FAIL="1", REVIEW_TIMEOUT="1")
+        child = int(pidfile.read_text())
+        for _ in range(50):
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            os.kill(child, 9)
+            self.fail("the lens's child process outlived the timeout")
 
     def test_the_time_limit_grows_with_the_diff_and_review_timeout_overrides_it(self):
         (self.repo / "new.py").write_text("x = 1\n")

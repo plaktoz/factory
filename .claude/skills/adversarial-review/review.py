@@ -14,7 +14,7 @@ what it wrote in <lens>.md under a PARTIAL line, and meta.json marks it timed_ou
 Environment: REVIEW_CODEX_ARGS (default "-p openai", the owner's gateway profile), REVIEW_TIMEOUT seconds
 (default: grows with the diff's size, see time_limit).
 """
-import hashlib, json, os, shlex, subprocess, sys, time
+import hashlib, json, os, shlex, signal, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -119,7 +119,9 @@ def start(cli, lens, text, folder, cwd):
                 text + "\nWrite each finding in its own message as soon as you have checked it, then the full list."]
         stdout = open(stream, "w")
     try:
-        proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=log)
+        # Its own session, so a timeout kills the lens and every tool process it started (killpg in wait_all).
+        proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=log,
+                                start_new_session=True)
     except OSError as e:  # CLI not installed: a failed lens, not a crash
         log.write(f"{e}\n")
         proc = None
@@ -138,7 +140,10 @@ def claude_review(stream):
             texts += [b.get("text", "") for b in event.get("message", {}).get("content", []) if b.get("type") == "text"]
         elif event.get("type") == "result" and isinstance(event.get("result"), str):
             result = event["result"]
-    return result if result is not None else "\n\n".join(texts)
+    if result is None:
+        return "\n\n".join(texts)
+    # A final result that is only a summary must not drop the findings streamed before it.
+    return "\n\n".join([t for t in texts if t.strip() and t.strip() not in result] + [result])
 
 
 def wait_all(runs, limit):
@@ -151,7 +156,11 @@ def wait_all(runs, limit):
             try:
                 code = proc.wait(timeout=max(1, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
-                proc.kill(); proc.wait()
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
                 timed_out = True
                 sinks[0].write(f"timed out after {limit:.0f}s\n")
         for s in set(sinks):
