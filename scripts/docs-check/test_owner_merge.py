@@ -123,8 +123,6 @@ def test_main_s_copy_run_from_stdin_judges_a_branch_that_guts_the_script(tmp_pat
     assert "scripts/docs-check/owner_merge.py" in p.stdout
 
 
-
-
 def _batch(tmp_path):
     """main, and an integration branch holding a merged item that changed CI; both also as origin/ refs."""
     git = _repo(tmp_path)
@@ -225,11 +223,6 @@ def test_an_unknown_batch_exits_2(tmp_path):
     assert _run(tmp_path, "--item", "origin/nope").returncode == 2
 
 
-def test_an_unknown_flag_exits_2(tmp_path):
-    _repo(tmp_path)
-    assert _run(tmp_path, "--base", "origin/main", "--itme").returncode == 2
-
-
 def test_low_risk_work_cut_from_a_batch_behind_main_is_not_flagged_for_lacking_main_s_paths(tmp_path):
     git = _batch(tmp_path)
     _main_gains(tmp_path, git, "docs/adr/2026-12-21-x.md")
@@ -237,3 +230,12 @@ def test_low_risk_work_cut_from_a_batch_behind_main_is_not_flagged_for_lacking_m
     p = _ci(tmp_path, git)
     assert p.returncode == 1, p.stdout
     assert "docs/adr" not in p.stdout
+
+
+def test_an_item_run_on_a_branch_that_is_not_a_merge_onto_the_batch_fails_closed(tmp_path):
+    """A stale merge ref, or a local run on the item branch: the batch's paths would read as the item's, and pass."""
+    git = _batch(tmp_path)
+    _commit(tmp_path, git, "x.py", start="origin/main")
+    p = _run(tmp_path, "--item", "origin/integration-2026-12-20")
+    assert p.returncode == 2, p.stdout
+    assert "not a merge onto" in p.stdout

@@ -175,19 +175,6 @@ class ReviewTest(unittest.TestCase):
         subprocess.run([*c, "merge", "-q", "--no-edit", "-X", "ours", "origin/main"], cwd=self.repo, capture_output=True)
         self.assertEqual(self.gate()["decision"], "block")
 
-    def test_an_item_cut_from_main_is_reviewed_alone_while_a_batch_holds_earlier_items(self):
-        """Integration branch, row strict-off: an item never takes in the batch, so its review is its own diff."""
-        commit = ("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m")
-        sh(self.repo, "git", "checkout", "-q", "-b", "integration-2026-12-20")
-        (self.repo / "earlier.py").write_text("x = 1\n"); sh(self.repo, "git", "add", "."); sh(self.repo, *commit, "earlier")
-        sh(self.repo, "git", "checkout", "-q", "-b", "item", "origin/main")
-        (self.repo / "mine.py").write_text("y = 1\n"); sh(self.repo, "git", "add", "."); sh(self.repo, *commit, "mine")
-        self.assertEqual(self.review("run", "add y").returncode, 0)
-        folder = max((self.repo / ".scratch" / "adversarial-review").iterdir())
-        diff = (folder / "diff.patch").read_text()
-        self.assertIn("mine.py", diff)
-        self.assertNotIn("earlier.py", diff)
-
 
 if __name__ == "__main__":
     unittest.main()

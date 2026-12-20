@@ -1,7 +1,7 @@
 """A pull request that changes what only the owner decides waits for the owner to merge it (AGENTS.md, "Delivering").
 
 Sessions turn on auto-merge for their own pull requests (process row 2026-12-19-unattended-sessions D4) unless this
-script names a path only the owner merges. `owner_reasons` holds the list; every other document points here.
+script names a path only the owner merges; those go to the integration branch (process spec, "Integration branch"). `owner_reasons` holds the list; every other document points here.
 
 A stop trigger that no path shows, such as a changed `Decisions` row, is the adversarial review's to catch.
 
@@ -12,9 +12,9 @@ That run is not a guarantee: GitHub can merge on an earlier green run, and a pul
 The owner chose to keep the session as the gate while sessions work under the owner's account (process row
 `2026-12-19-github-enforces-owner-only-merges`).
 
-Exits 1 when a path matches, 2 when git cannot list the paths. `--item <batch>` is for a pull request into
-`integration-*` and flips the answer (`item_paths` says which paths count): exit 0 when a path matches or it is a
-catch-up, exit 1 otherwise, since low-risk work goes to `main`. The process spec, "Integration branch", gives the route.
+Exits 1 when a path matches, 2 when git cannot list the paths. `--item <batch>` runs in CI on a pull request into
+`integration-*` and flips the answer: exit 0 when a path matches or it is a catch-up, exit 1 otherwise, since low-risk
+work goes to `main`. `item_paths` says which paths count; the process spec, "Integration branch", gives the route.
 
     python3 -I scripts/docs-check/owner_merge.py --base origin/main               # the paths this branch changes
     python3 -I scripts/docs-check/owner_merge.py --item origin/<integration>      # CI, for a pull request into a batch
@@ -61,6 +61,10 @@ def item_paths(batch: str) -> list[str] | None:
     brought up to date with `origin/main`. So neither the batch's earlier items nor what `main` gained since the batch
     or the branch last took it in count as this pull request's own. A catch-up (it only merges `origin/main` into the
     batch) changes nothing. None when git cannot answer or a merge with `origin/main` conflicts."""
+    parent = subprocess.run(["git", "rev-parse", "HEAD^1", batch], capture_output=True, text=True).stdout.split()
+    if len(parent) != 2 or parent[0] != parent[1]:
+        print(f"owner-merge: HEAD is not a merge onto {batch} (CI's merge ref), so the paths cannot be told apart")
+        return None
     trees = []
     for rev in (batch, "HEAD"):
         merged = subprocess.run(["git", "merge-tree", "--write-tree", rev, "origin/main"], capture_output=True, text=True)

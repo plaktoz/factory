@@ -99,7 +99,7 @@ Before you change a module, read the `## Contract` section and the scenarios of 
    - When a task's issue is closed, the task is done. If the merge did not close the issue, close it by hand. Say in the task record that you closed it by hand.
 7. **If the pull request is low risk, merge it yourself.** Run `main`'s copy of the merge gate: `git show origin/main:scripts/docs-check/owner_merge.py | python3 -I - --base origin/main`. With `main`'s copy, an edit on your branch does not change what the merge gate checks.
    - Exit 0 with the line `owner-merge: 0 paths need the owner` means low risk. Turn on auto-merge with `gh pr merge <n> --auto --merge`. Wait for auto-merge with `gh pr checks <n> --watch`. Do step 8 next.
-   - Exit 1 means high risk. The merge gate names each owner-only path and the reason for it. Send the pull request to the one open `integration-<date>` branch. Follow the process spec, "Integration branch", for each step: find or make the branch, change the base, turn on auto-merge, watch the item, and comment on the batch pull request. List the batch pull request under what waits on the owner.
+   - Exit 1 means high risk. The merge gate names each owner-only path and the reason for it. Send the pull request to the one open `integration-<date>` branch. Follow the process spec, "Integration branch", for each step. List the batch pull request under what waits on the owner.
    - Exit 2 means the merge gate did not run: git failed to list the paths, or the arguments were wrong. Fix the cause and run the merge gate again. If it exits 2 again, do as for exit 1.
    - Any other result (exit 0 without that line, for example when `git show` failed, or any other exit code): the merge gate did not run. Do as for exit 2.
    - This step is the merge gate. The check on the pull request only signals its result.
@@ -109,7 +109,7 @@ Before you change a module, read the `## Contract` section and the scenarios of 
    - Each item in `docs/tasks.md` that the pull request finishes or changes, with its new text.
    - Each issue that you closed by hand.
 
-   If auto-merge merged the pull request into `main`, the session that opened it is its merger. The task record of an item in an integration branch is pasted by the session that closes out the batch. When the pull request is merged and you are its merger, do these steps:
+   If auto-merge merged the pull request into `main`, the session that opened it is its merger. For an item in an integration branch, see the process spec, "Integration branch". When the pull request is merged and you are its merger, do these steps:
    - Paste the task record into `docs/tasks.md` through a separate pull request.
    - Move the oldest Log entries to `docs/tasks-archive.md`. Keep only the 12 newest Log entries in `docs/tasks.md`.
 
