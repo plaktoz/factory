@@ -312,6 +312,27 @@ def test_git_side_rates_each_agent_decision_by_where_it_was_recorded(tmp_path):
     assert g["agent_runs"] == ["r1"]
 
 
+
+def test_an_item_cut_from_main_is_billed_alone_while_a_batch_holds_earlier_items(tmp_path):
+    """Integration branch, row strict-off: an item never takes in the batch, so its cost file counts only its work."""
+    repo = tmp_path / "r"
+    (repo / "factory").mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "a@b")
+    _git(repo, "config", "user.name", "a")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+    _git(repo, "checkout", "-q", "-b", "integration-2026-12-20")
+    (repo / "factory/earlier.py").write_text("a\nb\n")
+    _git(repo, "add", "."); _git(repo, "commit", "-q", "-m", "earlier", "-m", "Agent-Run: other")
+    _git(repo, "checkout", "-q", "-b", "item", "main")
+    (repo / "factory").mkdir(exist_ok=True)
+    (repo / "factory/mine.py").write_text("c\n")
+    _git(repo, "add", "."); _git(repo, "commit", "-q", "-m", "mine", "-m", "Agent-Run: r1")
+    g = tr.read_git(repo, "main")
+    assert g["commits"] == 1
+    assert g["lines"]["product"] == 1
+    assert g["agent_runs"] == ["r1"]
+
 def test_a_chained_shell_command_is_not_charged_to_the_hooks_it_contains(tmp_path):
     s = read(tmp_path, [
         prompt(0, "go"),
