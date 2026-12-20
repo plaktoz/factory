@@ -9,10 +9,12 @@ the reviewers finish, so `gate` lets a turn end only on a diff some review has s
 
 Reviewers run on Codex first (`codex exec`, read-only sandbox). A lens whose Codex run fails or writes
 nothing runs again on `claude -p` with read-only tools, and meta.json records which CLI each lens used.
-A failed lens leaves the stamp unwritten, so the gate keeps asking.
-Environment: REVIEW_CODEX_ARGS (default "-p openai", the owner's gateway profile), REVIEW_TIMEOUT seconds (default 900).
+A failed lens leaves the stamp unwritten, so the gate keeps asking. A Claude lens killed at the time limit keeps
+what it wrote in <lens>.md under a PARTIAL line, and meta.json marks it timed_out.
+Environment: REVIEW_CODEX_ARGS (default "-p openai", the owner's gateway profile), REVIEW_TIMEOUT seconds
+(default: grows with the diff's size, see time_limit).
 """
-import hashlib, json, os, shlex, subprocess, sys, time
+import hashlib, json, os, shlex, signal, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -68,6 +70,15 @@ def fingerprint(diff):
     return hashlib.sha256(diff.encode()).hexdigest()
 
 
+def time_limit(diff):
+    """Seconds each batch of lenses may run (Codex, then the Claude fallback, each get it). One skeptic took about
+    33 minutes on a 144 KB diff (issue #398), about 14 s per KB; 20 s per KB gives that case 1.5x headroom. The floor
+    is the old fixed limit. The ceiling caps a batch at an hour; a Claude lens cut there keeps its partial output."""
+    if os.environ.get("REVIEW_TIMEOUT"):
+        return float(os.environ["REVIEW_TIMEOUT"])
+    return min(3600.0, max(900.0, 20 * len(diff.encode()) / 1024))
+
+
 def lenses_for(lines, files):
     if lines < 50 and files <= 2:
         return LENSES[:1]
@@ -95,38 +106,87 @@ def start(cli, lens, text, folder, cwd):
     out = folder / f"{lens}.md"
     env = {**os.environ, GUARD: "1"}
     log = open(folder / f"{lens}.{cli}.log", "w")
+    stream = None
     if cli == "codex":
         extra = shlex.split(os.environ.get("REVIEW_CODEX_ARGS", "-p openai"))
         argv = ["codex", "exec", *extra, "-s", "read-only", "--skip-git-repo-check", "-C", cwd, "-o", str(out), text]
         stdout = log
     else:
-        argv = ["claude", "-p", "--tools", "Read,Grep,Glob", "--permission-mode", "dontAsk",
-                "--no-session-persistence", text]
-        stdout = open(out, "w")
+        # Text output arrives only when claude exits, so a kill would leave nothing; stream-json flushes each message.
+        stream = folder / f"{lens}.claude.jsonl"
+        argv = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--tools", "Read,Grep,Glob",
+                "--permission-mode", "dontAsk", "--no-session-persistence",
+                text + "\nWrite each finding once, in its own message, as soon as you have checked it. Do not repeat them in a "
+                "closing list."]
+        stdout = open(stream, "w")
     try:
-        proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=log)
+        # Its own session, so a timeout kills the lens and every tool process it started (killpg in wait_all).
+        proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=log,
+                                start_new_session=True)
     except OSError as e:  # CLI not installed: a failed lens, not a crash
         log.write(f"{e}\n")
         proc = None
-    return proc, (log, stdout), out
+    return proc, (log, stdout), out, stream
 
 
-def wait_all(runs):
-    """Wait for {lens: (proc, sink, out)} and return {lens: True when it exited 0 and wrote a non-empty file}."""
-    limit = float(os.environ.get("REVIEW_TIMEOUT", "900"))
+def claude_review(stream):
+    """The review in claude's stream-json: its final result, or every text it wrote before it was killed."""
+    texts, result = [], None
+    for line in stream.read_text().splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:  # a kill can cut the last line
+            continue
+        if event.get("type") == "assistant":
+            texts += [b.get("text", "") for b in event.get("message", {}).get("content", []) if b.get("type") == "text"]
+        elif event.get("type") == "result" and isinstance(event.get("result"), str):
+            result = event["result"]
+    if result is None:
+        return "\n\n".join(texts)
+    # The findings are the streamed messages (the prompt asks for each once); the result is added unless it repeats one.
+    kept = [t for t in texts if t.strip()]
+    return "\n\n".join(kept + ([result] if result.strip() and result.strip() not in (k.strip() for k in kept) else []))
+
+
+def kill_group(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def wait_all(runs, limit):
+    """Wait for {lens: start(...)} and return {lens: (ok, timed_out)}. ok: it exited 0 and wrote a non-empty file.
+
+    Each lens runs in its own session, so Ctrl-C does not reach it; on any exit from here (an interrupt included),
+    every lens group still running is killed."""
+    try:
+        return _wait_all(runs, limit)
+    finally:
+        for proc, *_ in runs.values():
+            if proc and proc.poll() is None:
+                kill_group(proc)
+
+
+def _wait_all(runs, limit):
     deadline = time.monotonic() + limit
     done = {}
-    for lens, (proc, sinks, out) in runs.items():
-        code = None
+    for lens, (proc, sinks, out, stream) in runs.items():
+        code, timed_out = None, False
         if proc:
             try:
                 code = proc.wait(timeout=max(1, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
-                proc.kill(); proc.wait()
+                kill_group(proc)
+                proc.wait()
+                timed_out = True
                 sinks[0].write(f"timed out after {limit:.0f}s\n")
         for s in set(sinks):
             s.close()
-        done[lens] = code == 0 and out.exists() and out.read_text().strip() != ""
+        if stream:
+            head = f"PARTIAL: this lens timed out after {limit:.0f}s; the review below is incomplete.\n\n"
+            out.write_text((head if timed_out else "") + claude_review(stream))
+        done[lens] = (code == 0 and out.exists() and out.read_text().strip() != "", timed_out)
     return done
 
 
@@ -145,13 +205,15 @@ def run(intent):
     lenses = lenses_for(lines, files)
     texts = {lens: prompt(lens, intent, folder, lines, files) for lens in lenses}
     used = dict.fromkeys(lenses, "codex")
-    ok = wait_all({lens: start("codex", lens, texts[lens], folder, cwd) for lens in lenses})
-    retry = [lens for lens in lenses if not ok[lens]]
+    limit = time_limit(diff)
+    result = wait_all({lens: start("codex", lens, texts[lens], folder, cwd) for lens in lenses}, limit)
+    retry = [lens for lens in lenses if not result[lens][0]]
     if retry:
         used.update(dict.fromkeys(retry, "claude"))
-        ok.update(wait_all({lens: start("claude", lens, texts[lens], folder, cwd) for lens in retry}))
-    meta = {"intent": intent, "base": base, "lines": lines, "files": files,
-            "reviewers": {lens: {"cli": used[lens], "ok": ok[lens]} for lens in lenses}}
+        result.update(wait_all({lens: start("claude", lens, texts[lens], folder, cwd) for lens in retry}, limit))
+    ok = {lens: result[lens][0] for lens in lenses}
+    meta = {"intent": intent, "base": base, "lines": lines, "files": files, "time_limit": limit,
+            "reviewers": {lens: {"cli": used[lens], "ok": ok[lens], "timed_out": result[lens][1]} for lens in lenses}}
     (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     if all(ok.values()):
         stamp, tmp = stamp_path(cwd), stamp_path(cwd).with_suffix(".tmp")
@@ -159,7 +221,8 @@ def run(intent):
         tmp.replace(stamp)
     print(folder)
     for lens in lenses:
-        print(f"  {lens}: {used[lens]} {'ok' if ok[lens] else 'FAILED (no output)'}")
+        state = "ok" if ok[lens] else "TIMED OUT (partial)" if result[lens][1] else "FAILED (no output)"
+        print(f"  {lens}: {used[lens]} {state}")
     return 0 if all(ok.values()) else 1
 
 
