@@ -1595,6 +1595,8 @@ class Engine:
             state.append_event(run_dir, "run_aborted", reason=routing.reason)
         elif routing.action == "wait":
             self._wait_for_infra(run, run_dir, lock, stage.id, FactoryError("git.network", routing.reason), result)
+        # Written after the resets: a crash inside one leaves the run at the failed stage, so the next pass routes again
+        # from the start and never joins a branch a half-done reset deleted (#414).
         state.write_run(run_dir, run, lock=lock)
         result.routed_to = routing.goto
         return result
