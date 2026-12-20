@@ -599,33 +599,57 @@ def read_git(repo, base):
     }
 
 
-def _names_branch(path, branch):
-    """Whether any entry of a transcript says it ran on `branch`. Read in binary chunks: the store can hold a gigabyte."""
+def _project_dir(root, sessions_root):
+    return sessions_root / re.sub(r"[/.]", "-", str(root))
+
+
+def _scan(path, branch):
+    """The first `cwd` a transcript records, and whether any entry says it ran on `branch`. Read in binary chunks, since
+    the store can hold a gigabyte; the scan stops once it has both answers."""
     needles = (f'"gitBranch":"{branch}"'.encode(), f'"gitBranch": "{branch}"'.encode())
-    keep = max(len(n) for n in needles)
-    tail = b""
+    cwd, named = None, False
     with open(path, "rb") as f:
-        while chunk := f.read(1 << 20):
-            window = tail + chunk
-            if any(n in window for n in needles):
-                return True
-            tail = window[-keep:]
-    return False
+        for raw in f:
+            if cwd is None and b'"cwd"' in raw:
+                m = re.search(rb'"cwd": ?"((?:[^"\\]|\\.)*)"', raw)
+                if m:
+                    cwd = json.loads(b'"' + m[1] + b'"')
+            if not named and any(n in raw for n in needles):
+                named = True
+            if named and cwd is not None:
+                break
+    return cwd, named
+
+
+def _git_common_dir(path):
+    r = subprocess.run(["git", "-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                       capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
 
 
 _SESSION_PREFIX = re.compile(r"(?:session-)?([0-9a-f]{8}(?:-[0-9a-f-]*)?)")
 
 
 def find_sessions(root, branch, agent_runs, sessions_root):
-    """Transcripts for this branch (#403): every session in any project folder with an entry on it, since a session run
-    from the main checkout or another worktree is kept under that folder, and every session an Agent-Run trailer names
-    by its id or an id prefix of at least 8 characters (`session-20389553`). A trailer that is a label matches nothing.
-    An orchestrator that worked on this branch from another checkout is found only through its trailer."""
-    found = {}
+    """Transcripts for this branch (#403). A session with an entry on the branch counts when it ran in this repo: from
+    this worktree's own project folder, as before, or from any folder whose recorded `cwd` git still places in this
+    repo (the main checkout, another worktree). Another repo's `main` or `fix/typo` is not this branch. A session whose
+    checkout is gone is found only through its Agent-Run trailer, which names it by id or by an id prefix of at least
+    8 hex characters (`session-20389553`); a trailer that is a label matches nothing."""
+    found, mine, seen = {}, _git_common_dir(str(root)), {}
+    own = _project_dir(root, sessions_root)
     transcripts = sorted(sessions_root.glob("*/*.jsonl"))
     for p in transcripts:
-        if _names_branch(p, branch):
+        cwd, named = _scan(p, branch)
+        if not named:
+            continue
+        if p.parent == own:
             found[p.stem] = p
+        elif cwd and mine:
+            if cwd not in seen:
+                seen[cwd] = _git_common_dir(cwd) if Path(cwd).is_dir() else None
+            if seen[cwd] == mine:
+                found[p.stem] = p
     for run in agent_runs:
         m = _SESSION_PREFIX.fullmatch(run)
         if m:
@@ -1086,6 +1110,7 @@ def main(argv=None):
         return 1
     rec = build_record(root, a.base, a.sessions_root)
     if not rec["sessions"]:
+        rec["no_session"] = True  # an unknown cost, not a zero one: facts() and the retro can leave it out
         print("task record: no session found for this branch (no transcript names it, and no Agent-Run trailer is a "
               "session id), so its time and tokens are 0", file=sys.stderr)
     if lost:
