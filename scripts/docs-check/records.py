@@ -78,7 +78,9 @@ for src in sorted((root / "docs/decision-pages").glob("*.json")):
             problems.append(f"{rec.name}: row for {d['id']} names none of its options {sorted(ids)}")
 
 tasks = (root / "docs/tasks.md").read_text(encoding="utf-8")
-merged = subprocess.run(["git", "-C", str(root), "log", "--first-parent", "--format=%s", "origin/main"],
+# Every merge in main's history, not only its first parents: an item merged into an integration branch reaches main
+# on the second parent of the batch merge (process spec, "Integration branch").
+merged = subprocess.run(["git", "-C", str(root), "log", "--format=%s", "origin/main"],
                         capture_output=True, text=True).stdout
 merged_prs = set(re.findall(r"Merge pull request #(\d+)\b", merged))
 for item in re.split(r"\n(?=\d+\. |\*\*)", tasks):
