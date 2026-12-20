@@ -60,6 +60,8 @@ Before you change a module, read the `## Contract` section and the scenarios of 
   - Ask the owner a question only about a reversible choice. Put the recommended option first.
   - If no answer comes, take the recommended option. Record that choice by the rules above.
   - If a choice is a stop trigger, do not wait in chat for an answer. Write its ADR. Park that piece of work. Continue the work that the stop trigger does not block.
+  - Before you park work or file an issue as a question for the owner, check the choice against the stop triggers. If no trigger applies, or one option avoids every trigger, decide it by the order above. Then work on it in the same session. An issue you raise is work you carry on, not a wait.
+- **`kiv` means the owner holds the issue.** The owner labels an issue `kiv` when its blocker is on the owner's side. Leave a `kiv` issue out of plans, batches and goals, and leave it as it is. When the owner removes the label, it is open work again.
 - **An ADR is a pending question.**
   - Keep only `proposed` ADRs in `docs/adr/`.
   - Name each ADR file `<date>-<slug>.md`.
