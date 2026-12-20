@@ -204,11 +204,12 @@ def run_step(tc: Toolchain, step: Literal["format", "format_check", "lint", "tes
     cmd = list(tc.commands.get(step) or [])
     if not cmd:
         return StepResult(step, 0, True, None, "", files or [])  # e.g. python build: nothing to run
+    # The wrapper runs in the profile's root, so `gradlew` is looked for there, not at the worktree root.
     for name in _programs(tc, cmd):
-        if find_tool(worktree, name) is None:
+        if find_tool(tc.root, name) is None:
             raise FactoryError("config.invalid", f"{tc.name}: the tool {name!r} for {step} is not installed",
                                hint=f"install {name} before the run; factory doctor reports this too")
-    cmd[0] = find_tool(worktree, cmd[0])
+    cmd[0] = find_tool(tc.root, cmd[0])
     # The step runs in its profile's root (module 17A `root`; the worktree when it names none). File arguments are repo
     # paths, so they are made relative to that folder. format_check takes the same list as lint, so a whole-tree
     # `format --check` cannot fail a task on files it did not change (#248).
@@ -434,7 +435,7 @@ def doctor_checks(worktree: Path, cfg: Config) -> list:
         if tc.root != worktree and tc.commands.get("test"):
             tools.add("python3")  # a root profile's test step runs through `_in_folder`'s `python3 -c` wrapper
         for tool in sorted(tools):
-            ok = find_tool(worktree, tool) is not None
+            ok = find_tool(tc.root, tool) is not None
             out.append(CheckResult(f"toolchain:{tc.name}:{tool}", ok, "installed" if ok else f"{tool} is not on PATH",
                                    "" if ok else f"install {tool}; the {tc.name} profile needs it"))
     return out

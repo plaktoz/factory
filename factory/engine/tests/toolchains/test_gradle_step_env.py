@@ -61,8 +61,28 @@ def test_a_gradle_build_tool_step_keeps_a_java_home_and_gradle_user_home_already
 
 
 def test_the_gradle_wrapper_passes_its_other_arguments_on_to_gradlew(tmp_path):
+    """Pass-through only. Gradle reads a file argument as a task name, so this is not a right way to lint files: that
+    gate defect is #409."""
     seen = _gradlew_env_seen(tmp_path, _gradle_variant()["lint"] + ["src/A.java"])
     assert seen["args"] == ["--no-daemon", "checkstyleMain", "src/A.java"]
+
+
+@pytest.mark.parametrize("step", BUILD_TOOL_STEPS)
+def test_a_gradle_wrapper_leaves_java_home_unset_when_the_default_jdk_folder_is_missing(tmp_path, step):
+    """On Linux, or a Mac with no Homebrew JDK, a JAVA_HOME pointing nowhere would break a `java` that PATH finds. The
+    wrapper's code runs with `os.path.isdir` answering no for the Homebrew folder."""
+    for code in (_gradle_variant()[step][2], _gradle_variant()["test"][2]):
+        seen = tmp_path / "seen.json"
+        prelude = ("import os, json, subprocess\n"
+                   "real_isdir = os.path.isdir\n"
+                   f"os.path.isdir = lambda p: False if p == {HOMEBREW_JDK!r} else real_isdir(p)\n"
+                   "subprocess.call = lambda a, env=None: json.dump({'JAVA_HOME': env.get('JAVA_HOME')}, "
+                   f"open({str(seen)!r}, 'w')) or 0\n")
+        env = {k: v for k, v in os.environ.items() if k not in ("JAVA_HOME", "GRADLE_USER_HOME")}
+        env["FACTORY_TASK_DIR"] = str(tmp_path)
+        r = subprocess.run(["python3", "-c", prelude + code, "x"], cwd=tmp_path, env=env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        assert json.loads(seen.read_text())["JAVA_HOME"] is None
 
 
 @pytest.mark.parametrize("step", BUILD_TOOL_STEPS)
@@ -104,3 +124,18 @@ def test_a_gradle_step_with_no_wrapper_in_the_repo_fails_fast_naming_gradlew(tmp
     with pytest.raises(FactoryError) as e:
         toolchains.run_step(toolchains.detect(wt, CFG)[0], "lint", wt, files=None, log=tmp_path / "step.log")
     assert e.value.code == "config.invalid" and "'gradlew'" in e.value.message
+
+
+def test_a_gradle_step_in_a_profile_root_needs_gradlew_in_that_root_not_at_the_repo_root(tmp_path):
+    wt = fixture(tmp_path, {"app/build.gradle": "", "gradlew": "#!/bin/sh\n", "app/src/A.java": "class A{}\n"})
+    d = wt / ".factory" / "config" / "languages"
+    d.mkdir(parents=True)
+    (d / "app-java.yaml").write_text((KIT / "java.yaml").read_text().replace("name: java", "name: app-java", 1)
+                                     .replace("detect:", "root: app\ndetect:", 1))
+    [tc] = [t for t in toolchains.detect(wt, CFG) if t.name == "app-java"]
+    assert tc.root == wt / "app"
+    with pytest.raises(FactoryError) as e:
+        toolchains.run_step(tc, "lint", wt, files=None, log=tmp_path / "step.log")
+    assert e.value.code == "config.invalid" and "'gradlew'" in e.value.message
+    (wt / "app" / "gradlew").write_text("#!/bin/sh\n")
+    assert toolchains.find_tool(tc.root, "gradlew") == str(wt / "app" / "gradlew")
