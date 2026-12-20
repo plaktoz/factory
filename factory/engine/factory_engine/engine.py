@@ -50,6 +50,7 @@ ENDED: frozenset[str] = frozenset({"done", "failed", "aborted"})
 PARKED: frozenset[str] = frozenset({"awaiting_approval", "blocked", "retrying"})
 # The delivery operations a retrying run can wait on (module 8: the name is the first words of infra_wait.last_error).
 DELIVER, REVIEWERS = "deliver", "request reviewers"
+CHECK_FAILED = "gate.exit_code"  # a `cmd` task's non-zero exit: a check failure (D2), the code cmd_gate_result gives it
 FEEDBACK = "feedback write"  # a rework's feedback record could not be written to disk (module 8, "Errors")
 # The same write for a red-CI rework: its route came from reading the pull request, so the next pass reads it again.
 FEEDBACK_CI = "feedback write (red CI)"
@@ -679,10 +680,35 @@ class Engine:
         return all(self._status_of(run_dir, s.id) == "done" for s in self._specs(stage, run_dir, run))
 
     def _after_tasks(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, result: TickResult) -> TickResult:
-        """A task that failed for good blocks the run: when retries run out the run is blocked (module 8)."""
-        if any(self._status_of(run_dir, s.id) == "failed" for s in self._specs(stage, run_dir, run)):
-            return self._apply(run, run_dir, lock, wf, stage, rework.route(run, wf, stage, "human"), result)
-        return result
+        """A task that failed for good blocks the run: when retries run out the run is blocked (module 8). A `cmd` task
+        that failed its check (D2) instead routes through the stage's `on_fail`, as a failed gate does, when every failed
+        task of the stage is such a check."""
+        failed = [s for s in self._specs(stage, run_dir, run) if self._status_of(run_dir, s.id) == "failed"]
+        if not failed:
+            return result
+        checks = [(s.id, self._failed_check(run, run_dir, stage, s)) for s in failed]
+        if stage.on_fail is not None and all(check is not None for _, check in checks):
+            task_id, check = checks[0]
+            return self._route_gate_failure(run, run_dir, lock, wf, stage, task_id, check, result)
+        return self._apply(run, run_dir, lock, wf, stage, rework.route(run, wf, stage, "human"), result)
+
+    def _failed_check(self, run: Run, run_dir: Path, stage: Stage, spec: TaskSpec) -> GateResult | None:
+        """The check failure of a failed `cmd` task's last attempt, rebuilt by `gates.cmd_gate_result` from the exit code
+        its `task_gate_failed` event holds, its worker.log and its JUnit file, so `failed_tests` and `classnames` are
+        filled. None when the attempt failed as a worker error."""
+        ts = state.read_task(run_dir, spec.id)
+        event = next((e for e in reversed(state.read_events(run_dir)) if e.type == "task_gate_failed"
+                      and e.data.get("task_id") == spec.id and e.data.get("attempt") == ts.attempt
+                      and e.data.get("code") == CHECK_FAILED), None)
+        if event is None or spec.cmd is None:
+            return None
+        log = run_dir / "tasks" / spec.id / "worker.log"
+        artifact = run_dir / "tasks" / spec.id / "work" / (spec.out or "artifact.json")
+        ctx = GateContext(run=run, stage=stage.id, task_id=spec.id, worktree=ts.worktree or run.worktree,
+                          task_dir=artifact.parent, artifact=artifact if artifact.is_file() else None,
+                          task_base=ts.task_base, scope=list(spec.scope), deny=list(spec.deny), cfg=self.cfg)
+        return gates.cmd_gate_result(list(spec.cmd), event.data["exit_code"],
+                                     log.read_text(errors="replace") if log.is_file() else "", ctx)
 
     # ---- tasks -----------------------------------------------------------------------------------------------------
 
@@ -800,8 +826,9 @@ class Engine:
         state.write_task(run_dir, ts, lock=lock)
         state.append_event(run_dir, "task_created", task_id=spec.id, stage=stage.id, skipped=True)
 
-    def _was_skipped(self, run_dir: Path, task_id: str) -> bool:
-        """A skipped task is `done` with no worktree (`_skip_task`), so it never made a branch. Every task that ran has one."""
+    def _has_no_branch(self, run_dir: Path, task_id: str) -> bool:
+        """A task that is `done` with no worktree has no branch to join: it was skipped (`_skip_task`), or its work is
+        already on the run branch (`_reset_owners`). Every other task that ran has one."""
         ts = state.read_task(run_dir, task_id) if (run_dir / "tasks" / task_id / "task.json").is_file() else None
         return ts is not None and ts.status == "done" and ts.worktree is None
 
@@ -811,7 +838,7 @@ class Engine:
         by_id = {s.id: s for s in self._specs(stage, run_dir, run)}
         out: list[str] = []
         for n in spec.needs:
-            found = ([f"{run.run_id}--{n}"] if not self._was_skipped(run_dir, n)
+            found = ([f"{run.run_id}--{n}"] if not self._has_no_branch(run_dir, n)
                      else self._base_branches(run, run_dir, stage, by_id[n]) if n in by_id and by_id[n].needs else [])
             out += [b for b in found if b not in out]
         return out or [self._run_ref(run)]
@@ -1092,12 +1119,33 @@ class Engine:
                 ts.checkpoints += 1
 
     def _after_failed_attempt(self, run_dir: Path, ts: TaskState, spec: TaskSpec, outcome: AttemptResult) -> None:
-        """A worker error starts a new attempt from the last checkpoint, up to `retries` (module 8)."""
+        """A worker error starts a new attempt from the last checkpoint, up to `retries` (module 8). A `cmd` task that
+        exited non-zero on a stage with `on_fail` failed its check (D2): it is not retried, and `_after_tasks` routes it."""
         self._reset_to_checkpoint(run_dir, ts, spec.id)
-        if rework.classify(outcome) == "task_retry" and rework.may_retry(ts.attempt, spec.retries):
+        if self._is_check_failure(run_dir, spec, outcome) and self._has_on_fail(run_dir, ts.stage):
+            ts.status = "failed"
+            state.append_event(run_dir, "task_gate_failed", task_id=spec.id, attempt=ts.attempt, code=CHECK_FAILED,
+                               exit_code=outcome.exit_code,
+                               gate=gates.gate_name(GateSpec("cmd", list(spec.cmd or []), None, None, {})))
+        elif rework.classify(outcome) == "task_retry" and rework.may_retry(ts.attempt, spec.retries):
             ts.status = "pending"
         else:
             ts.status = "failed"
+
+    def _has_on_fail(self, run_dir: Path, stage_id: str) -> bool:
+        run = state.read_run(run_dir)
+        stage = next((s for s in self._load(run.workflow or TRIAGE, run).stages if s.id == stage_id), None)
+        return stage is not None and stage.on_fail is not None
+
+    @staticmethod
+    def _is_check_failure(run_dir: Path, spec: TaskSpec, outcome: AttemptResult) -> bool:
+        """D2: a `cmd` task's non-zero exit is a check failure. A missing binary, a timeout or a kill is not: the command
+        did not run to a result. srt starts the command through a shell, so a missing program is exit 127 with "command
+        not found", as `gates._adapter_runner` reads it."""
+        if spec.cmd is None or outcome.exit != "failed" or outcome.error_kind is not None or not outcome.exit_code:
+            return False
+        log = run_dir / "tasks" / spec.id / "worker.log"
+        return not (outcome.exit_code == 127 and log.is_file() and "command not found" in log.read_text(errors="replace"))
 
     def _reset_to_checkpoint(self, run_dir: Path, ts: TaskState, task_id: str) -> None:
         """Put the task worktree back at its last checkpoint. The discarded diff is saved first (module 6B recovery)."""
@@ -1178,7 +1226,7 @@ class Engine:
     def _join_and_gate(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, result: TickResult) -> TickResult:
         specs = self._specs(stage, run_dir, run)
         branches = [TaskBranch(s.id, f"{run.run_id}--{s.id}", state.read_task(run_dir, s.id).task_base or run.run_id)
-                    for s in specs if not self._was_skipped(run_dir, s.id)]
+                    for s in specs if not self._has_no_branch(run_dir, s.id)]
         pre_join = gitops.git(run.worktree, "rev-parse", "HEAD").stdout.strip()
         join = gitops.join(run.worktree, branches, regenerate=wf.regenerate_at_join, join_cmd=wf.join_cmd)
         if not join.ok:
@@ -1203,22 +1251,7 @@ class Engine:
             # A failed gate undoes the join: the run branch goes back to where it was, so the rework starts clean.
             # Unspecified in modules 6 to 8; recorded as a decision in the module 6 file.
             gitops.git(run.worktree, "reset", "--hard", pre_join, check=False)
-            # G4 runs before routing, so an unowned file blocks the run without counting a loop.
-            if stage.on_fail and stage.on_fail.route == "owning-tracks":
-                # G4: a file no task's scope covers has no owner. No track can fix it, so the run is blocked for the owner
-                # with the file named, and is never routed back to a stage.
-                unowned = self._unowned_files(run, run_dir, stage, task_id, failed)
-                if unowned:
-                    return self._block_for_owner(run, run_dir, lock, wf, stage, unowned, result)
-            owners = self._owning_tasks(run, run_dir, wf, stage, task_id, failed) if stage.on_fail and stage.on_fail.route == "owning-tracks" else None
-            # G6: a failure with one owning track counts that track's loops. A failure shared by several owners keeps the edge's loop.
-            one_owner = owners[0] if owners and len(owners) == 1 else None
-            routing = rework.route(run, wf, stage, rework.classify(failed), track=one_owner)
-            if routing.action == "retry_task":
-                return self._retry_after_gate(run, run_dir, lock, wf, stage, task_id, failed, result)
-            return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
-                from_stage=stage.id, to_stage=routing.goto, result=failed, loop=routing.loop, max_loops=routing.max),
-                owners=owners)
+            return self._route_gate_failure(run, run_dir, lock, wf, stage, task_id, failed, result)
         housekeeping.cleanup_after_join(self.repo, self.cfg, run, [s.id for s in specs])
         if stage.approval == "human":
             # The join and the gates passed. The owner now decides, through the stage's human stop (E1).
@@ -1231,6 +1264,27 @@ class Engine:
         result.finished.append(stage.id)
         return result
 
+    def _route_gate_failure(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, task_id: str,
+                            failed: GateResult, result: TickResult) -> TickResult:
+        """Route a failed check of `task_id`: a stage gate, or a `cmd` task's non-zero exit (D2)."""
+        owners = None
+        kind = rework.classify(failed)
+        # Only a rework has an owner: an artifact gate's failure (`task_retry`) is the failing task's own, retried below.
+        if kind == "rework" and stage.on_fail and stage.on_fail.route == "owning-tracks":
+            owners, unowned = self._owners(run, run_dir, wf, stage, task_id, failed)
+            # G4 runs before routing: a file or test no track owns blocks the run for the owner, with it named, and
+            # counts no loop. No track can fix it, so it is never routed back to a stage.
+            if unowned:
+                return self._block_for_owner(run, run_dir, lock, wf, stage, unowned, result)
+        # G6: a failure with one owning track counts that track's loops. A failure shared by several owners keeps the edge's loop.
+        one_owner = owners[0] if owners and len(owners) == 1 else None
+        routing = rework.route(run, wf, stage, kind, track=one_owner)
+        if routing.action == "retry_task":
+            return self._retry_after_gate(run, run_dir, lock, wf, stage, task_id, failed, result)
+        return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
+            from_stage=stage.id, to_stage=routing.goto, result=failed, loop=routing.loop, max_loops=routing.max),
+            owners=owners)
+
     def _tick_passed_tracks(self, run: Run, run_dir: Path, specs: list[TaskSpec]) -> None:
         """E13's engine call (Q23): the join of a tracks stage has passed, so each track's lines are ticked in the approved
         tasks.md of the run's worktree. Only the engine writes tasks.md; a worker never does."""
@@ -1240,7 +1294,7 @@ class Engine:
         if not plan.is_file():
             return
         for spec in specs:
-            if self._was_skipped(run_dir, spec.id):
+            if self._has_no_branch(run_dir, spec.id):
                 continue
             tick_track_on_pass(plan, spec.id)
         state.append_event(run_dir, "tracks_ticked", tracks=[s.id for s in specs])
@@ -1268,7 +1322,7 @@ class Engine:
         """The stage's gates run once for each task, each with that task's own scope, deny paths, base and artifact
         (the checks read them). Returns the first failure with the task it gated, or None when every gate passed."""
         for spec in specs:
-            if self._was_skipped(run_dir, spec.id):
+            if self._has_no_branch(run_dir, spec.id):
                 continue  # a skipped task wrote no artifact on purpose, so no gate applies to it
             ts = state.read_task(run_dir, spec.id)
             artifact = run_dir / "tasks" / spec.id / "work" / (spec.out or "artifact.json")
@@ -1308,18 +1362,67 @@ class Engine:
         state.write_run(run_dir, run, lock=lock)
         return result
 
-    def _unowned_files(self, run: Run, run_dir: Path, stage: Stage, task_id: str, failed) -> list[str]:
-        """G4: the files a failure names that no task of the stage owns. A file's owner is a task whose scope covers it
-        (rework.owning_tracks_for). The files come from a scope-diff failure's changed files and a review's findings."""
+    def _owners(self, run: Run, run_dir: Path, wf: Workflow, stage: Stage, task_id: str,
+                failed: GateResult) -> tuple[list[str], list[str]]:
+        """E14, G1 and G4 on a `route: owning-tracks` edge: the tracks of the stage the edge goes back to that own the
+        failure, and what no track owns. A track owns what its scope matches (`rework.owning_tracks_for`).
+
+        A gate of the edge's own stage runs once per task, with that task's scope, so the failing task owns it (E14). A
+        failure from a later stage names no track: a failed test is placed by its test file (G1, `_test_owners`), and any
+        other failure by the files it names (a review finding's file, a scope-diff path). A file or a test that no track
+        owns is returned as unowned, and the run blocks for the owner (G4)."""
+        target = self._stage_of(wf, stage.on_fail.goto)
+        tracks = {s.id: list(s.scope) for s in self._frozen_specs(target, run_dir, run)}
+        details = failed.details or {}
+        if details.get("failed_tests") and target.id != stage.id:
+            return self._test_owners(run, task_id, details, tracks)
         # A scope-diff failure names its violating paths under "files" (gitops.check_scope_diff); a cmd failure names
         # git's changed files under "changed_files" (gates.cmd_gate_result). Each is the file list G4 routes.
-        details = failed.details or {}
         files = list(details.get("files", [])) + list(details.get("changed_files", []))
         files += [f["file"] for f in details.get("findings", []) if isinstance(f, dict) and f.get("file")]
-        if not files:
-            return []
-        tracks = {s.id: list(s.scope) for s in self._specs(stage, run_dir, run)}
-        return rework.route_owning_tracks(files, tracks)["blocked"]
+        routed = rework.route_owning_tracks(files, tracks)
+        if target.id == stage.id:
+            return [task_id], routed["blocked"]
+        owners = [t for t in tracks if t in routed["routed"]]
+        if not owners and not routed["blocked"]:
+            return [], [f"{task_id}: {failed.gate} names no file or test"]
+        return owners, routed["blocked"]
+
+    def _test_owners(self, run: Run, task_id: str, details: dict,
+                     tracks: dict[str, list[str]]) -> tuple[list[str], list[str]]:
+        """G1 (feature-openspec.md 4B.4.a), in two steps. By language: a failed test of a language task (`test-python`)
+        belongs to the one track whose own change touched that language, when only one did. Otherwise by test file: the
+        language profile turns each failed test's JUnit classname into its test file, and the track whose scope holds
+        that file owns the test; the failing task's own profile is tried first. A test neither step places is unowned
+        (G4 row 6), named by its test file when it has one."""
+        by_language = [t for t in tracks if task_id in {s.id for s in toolchains.language_tasks(
+            run.worktree, self.cfg, "test", self._joined_files(run, t))}]
+        if len(by_language) == 1:
+            return by_language, []
+        profiles = sorted((p for p in toolchains._profiles(run.worktree) if p.get("test_file")),
+                          key=lambda p: f"test-{p['name']}" != task_id)
+        classnames = details.get("classnames") or {}
+
+        def test_file(classname: str) -> str | None:
+            for profile in profiles:
+                path = toolchains.test_file_for(profile, classname)
+                if path:
+                    root = toolchains.profile_root(profile, run.worktree).relative_to(run.worktree).as_posix()
+                    return path if root == "." else f"{root}/{path}"
+            return None
+
+        owned = rework.owning_tracks_for_tests(classnames, test_file, tracks)
+        placed = {name for names in owned.values() for name in names}
+        unowned = [test_file(classnames.get(name, "")) or name for name in details["failed_tests"] if name not in placed]
+        return [t for t in tracks if t in owned], list(dict.fromkeys(unowned))
+
+    @staticmethod
+    def _joined_files(run: Run, track: str) -> list[str]:
+        """The files a track's own change touched, read from its join commits on the run branch (`gitops.join` writes
+        one per task and loop), since the track's branch is gone once its stage has joined."""
+        out = gitops.git(run.worktree, "log", "--format=", "--name-only", "--fixed-strings",
+                         f"--grep=task({track}): joined from ", "HEAD").stdout
+        return list(dict.fromkeys(line for line in out.splitlines() if line))
 
     def _block_for_owner(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, unowned: list[str],
                          result: TickResult) -> TickResult:
@@ -1329,16 +1432,6 @@ class Engine:
         command = f'factory retry {run.run_id}'
         routing = rework.block(run, stage.id, reason, self.clock.now(), code="gate.no_owner", command=command)
         return self._apply(run, run_dir, lock, wf, stage, routing, result)
-
-    def _owning_tasks(self, run: Run, run_dir: Path, wf: Workflow, stage: Stage, task_id: str, failed) -> list[str]:
-        """E14 (owner rule): the task whose gate failed owns the failure. A per-task gate (scope-diff, lint-clean) runs with
-        that task's own scope, so the failing task is the owner. A failure with no task (a stage gate) has no owner here and
-        gives the whole stage, so nothing is silently skipped. G1, a test failure routed by its classname, is not wired
-        (issue #357): `rework.owning_tracks_for_tests` and `toolchains.test_file_for` are built, and no engine path calls
-        them, because every gate here runs for one task."""
-        if task_id:
-            return [task_id]
-        return [s.id for s in self._specs(stage, run_dir, run)]
 
     def _tasks_of(self, wf: Workflow, stage_id: str, run_dir: Path, run: Run) -> list[str]:
         """The task ids of a stage a route goes back to, read without freezing a list it has not frozen yet: the route
@@ -1466,7 +1559,8 @@ class Engine:
         if routing.action == "goto":
             run.stage, run.status = routing.goto, "running"
             if owners is not None:
-                self._reset_owners(run, run_dir, wf, routing.goto, owners)   # E15: only the routed tracks start again
+                self._reset_owners(run, run_dir, lock, wf, stage, routing.goto, owners)   # E15: only the routed tracks rerun
+                self._reset_tasks(run, run_dir, wf, [s for s in routing.reset if s != routing.goto])
             else:
                 self._reset_tasks(run, run_dir, wf, routing.reset)
         elif routing.action == "blocked":
@@ -1492,10 +1586,16 @@ class Engine:
         decisions.clear_answered_blocked(run_dir, run.stage, visit)
         decisions.request(run_dir, run.stage, visit, kind="blocked")
 
-    def _reset_owners(self, run: Run, run_dir: Path, wf: Workflow, stage_id: str, owners: list[str]) -> None:
+    def _reset_owners(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, failed: Stage, stage_id: str,
+                      owners: list[str]) -> None:
         """E15 (feature-openspec.md 4B.4): reset the owning tasks of the target stage and every task that needs one of
         them, through the chain of `needs` (`rework.tracks_to_rerun`, issue #353): each starts from its dependency's branch,
-        so keeping it would join work built on the owner's old branch. Every other task keeps its work."""
+        so keeping it would join work built on the owner's old branch. Every other task keeps its work.
+
+        When a later stage failed, the target stage's join had passed: its work is on the run branch and its task
+        branches are gone (`cleanup_after_join`). A kept task then has no branch left to join, so it is recorded as such
+        and the rejoin applies only the reruns. When the target stage's own gate failed, its join was undone and a kept
+        task joins again from its branch."""
         stage = next(s for s in wf.stages if s.id == stage_id)
         specs = self._frozen_specs(stage, run_dir, run)
         rerun = set(rework.tracks_to_rerun(owners, {s.id: list(s.needs) for s in specs}))
@@ -1504,6 +1604,10 @@ class Engine:
             if spec.id in rerun:
                 needs[spec.id] = list(spec.needs)
                 (run_dir / "tasks" / spec.id / "task.json").unlink(missing_ok=True)
+            elif failed.id != stage_id and (run_dir / "tasks" / spec.id / "task.json").is_file():
+                ts = state.read_task(run_dir, spec.id)
+                ts.worktree = None
+                state.write_task(run_dir, ts, lock=lock)
         if needs and wf.name != TRIAGE:
             # The owners' old worktrees and branches go, as in a whole-stage reset, so a rerun starts from the run branch.
             gitops.delete_chained_branches(self.repo, self.run_id_of(run_dir), needs)

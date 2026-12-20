@@ -5,6 +5,7 @@ the stage's {schema: test-report} gate reads them. A changed file no test task c
 import json
 import os
 import stat
+from pathlib import Path
 
 import pytest
 
@@ -54,7 +55,7 @@ def _shipped_feature_implement_and_verify() -> str:
     doc["defaults"] = {**doc["defaults"], "retries": 0, "max_restarts": 0, "timeout_minutes": 5}
     doc["stages"] = [s for s in doc["stages"] if s["id"] in ("implement", "verify")]
     doc["stages"][0]["needs"] = []
-    for task in doc["stages"][0]["tasks"]:   # YAML 1.1 reads `off` as false; the schema wants the string back
+    for task in doc["stages"][0].get("tasks", []):   # YAML 1.1 reads `off` as false; the schema wants the string back
         task["helpers"]["mode"] = "off"
     return yaml.safe_dump(doc, sort_keys=False)
 

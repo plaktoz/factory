@@ -42,9 +42,10 @@ def _run(new_run, engine, repo, tasks_yaml, ids, before=None):
     reset_calls = []
     real_reset = eng._reset_owners
 
-    def spy(run, run_dir_, wf, stage_id, owners):
+    def spy(run, run_dir_, *args):
+        owners = args[-1]
         before = {t: (run_dir_ / "tasks" / t / "task.json").is_file() for t in ids}
-        real_reset(run, run_dir_, wf, stage_id, owners)
+        real_reset(run, run_dir_, *args)
         after = {t: (run_dir_ / "tasks" / t / "task.json").is_file() for t in ids}
         reset_calls.append((owners, before, after))
 

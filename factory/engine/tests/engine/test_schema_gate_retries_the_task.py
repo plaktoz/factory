@@ -121,3 +121,20 @@ def test_a_skipped_task_in_a_schema_gated_stage_is_not_gated_and_does_not_crash_
     assert result.runs["bump-q1w2e"] != "blocked"
     assert not _events(run_dir, "gate_failed")
     assert next(s for s in state.read_run(run_dir).stages if s.id == "root-cause").status == "done"
+
+
+def test_on_an_owning_tracks_edge_a_bad_artifact_is_still_retried_not_routed_to_an_owner(new_run, engine, repo):
+    """A schema failure is the task's own worker error, so a later stage's `route: owning-tracks` edge does not look
+    for an owning track (it would find none and block); the task gets a new attempt."""
+    run_dir, eng, worker, writes = _setup(new_run, engine, repo, retries=2, attempts=2)
+    (repo / ".factory" / "config" / "workflows" / "chore.yaml").write_text(
+        WORKFLOW.replace("RETRIES", "2").replace("  - id: root-cause\n", "  - id: build\n"
+            "    tasks: [{id: a, skill: implement, scope: [\"services/**\"], out: a.json}]\n  - id: root-cause\n    needs: [build]\n")
+        + "    on_fail: {goto: build, max: 1, route: owning-tracks}\n")
+    worker.script["a"] = [ok(run_dir / "tasks" / "a" / "work" / "a.json")]
+    writes["a"] = {"a.json": "{}"}
+    eng.tick("bump-q1w2e")                      # triage
+    eng.tick("bump-q1w2e")                      # build, then cause attempt 1 writes BAD
+    eng.tick("bump-q1w2e")
+    assert state.read_run(run_dir).status != "blocked", state.read_run(run_dir).attention
+    assert state.read_task(run_dir, "cause").status == "pending"
