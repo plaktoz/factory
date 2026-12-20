@@ -38,10 +38,9 @@ def issue(number, created="2026-12-01T09:00:00Z"):
     return {"number": number, "createdAt": created}
 
 
-def row(number, title, merged="2026-12-05T10:00:00Z", updated=None, base="main", sha="0" * 40):
+def row(number, title, merged="2026-12-05T10:00:00Z", updated=None):
     """One pull request as the REST list prints it (closed; `merged` None when closed unmerged)."""
-    return {"number": number, "title": title, "merged_at": merged, "updated_at": updated or merged or "2026-12-05T10:00:00Z",
-            "base": {"ref": base}, "merge_commit_sha": sha}
+    return {"number": number, "title": title, "merged_at": merged, "updated_at": updated or merged or "2026-12-05T10:00:00Z"}
 
 
 def fake_gh(issues, pages, asked=None):
@@ -183,60 +182,12 @@ def test_gh_missing_or_printing_non_json_is_a_reason_not_a_crash(monkeypatch):
     assert issue_close._gh(["issue", "list"], ".") == (None, "JSONDecodeError")
 
 
-def _main_with_a_batch(tmp_path, merged_into_main):
-    """A repo whose origin/main holds an item's merge commit only when the batch was merged; returns (repo, sha)."""
-    import subprocess
-    def git(*a):
-        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True,
-                              capture_output=True, text=True).stdout.strip()
-    git("init", "-q", "-b", "main"); git("commit", "-q", "--allow-empty", "-m", "base")
-    git("checkout", "-q", "-b", "integration-2026-12-20"); git("checkout", "-q", "-b", "item", "main")
-    git("commit", "-q", "--allow-empty", "-m", "item")
-    git("checkout", "-q", "integration-2026-12-20"); git("merge", "-q", "--no-ff", "-m", "Merge pull request #9", "item")
-    sha = git("rev-parse", "HEAD")
-    git("checkout", "-q", "main")
-    if merged_into_main:
-        git("merge", "-q", "--no-ff", "-m", "Merge pull request #10", "integration-2026-12-20")
-    git("update-ref", "refs/remotes/origin/main", "HEAD")
-    return str(tmp_path), sha
-
-
-def test_an_item_into_an_integration_branch_counts_once_its_batch_is_in_main(tmp_path, monkeypatch):
-    root, sha = _main_with_a_batch(tmp_path, merged_into_main=True)
-    rows = [row(9, "Change the gate (#3)", base="integration-2026-12-20", sha=sha)]
-    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(3)], [rows]))
-    merged, open_issues = issue_close.fetch(root)[0]
-    assert [p["number"] for p in merged] == [9]
-    assert issue_close.open_issue_problems(merged, open_issues)
-
-
-def test_an_item_whose_batch_is_still_open_is_not_yet_merged_into_main(tmp_path, monkeypatch):
-    root, sha = _main_with_a_batch(tmp_path, merged_into_main=False)
-    rows = [row(9, "Change the gate (#3)", base="integration-2026-12-20", sha=sha)]
-    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(3)], [rows]))
-    assert issue_close.fetch(root)[0][0] == []
-
-
-def test_an_item_whose_merge_commit_is_not_in_the_clone_is_not_merged_and_not_an_error(tmp_path, monkeypatch):
-    root, _ = _main_with_a_batch(tmp_path, merged_into_main=True)
-    rows = [row(9, "Change the gate (#3)", base="integration-2026-12-20", sha="f" * 40)]
-    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(3)], [rows]))
-    assert issue_close.fetch(root) == (([], {3}), None)
-
-
-def test_a_pull_request_into_another_branch_is_not_read_as_merged_into_main(tmp_path, monkeypatch):
-    root, sha = _main_with_a_batch(tmp_path, merged_into_main=True)
-    rows = [row(9, "Release work (#3)", base="release-1", sha=sha)]
-    monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(3)], [rows]))
-    assert issue_close.fetch(root)[0][0] == []
-
-
 def test_the_pull_requests_are_read_from_the_live_list_not_the_search_index(monkeypatch):
     asked = []
     monkeypatch.setattr(issue_close, "_gh", fake_gh([issue(1)], [[]], asked))
     issue_close.fetch(".")
     api = [a for a in asked if a[0] == "api"]
-    assert api and "/pulls?" in api[0][1] and "sort=updated" in api[0][1] and "base=" not in api[0][1]
+    assert api and "/pulls?" in api[0][1] and "sort=updated" in api[0][1] and "base=main" in api[0][1]
 
 
 def test_a_pull_request_merged_before_the_rule_stays_exempt_when_it_is_updated_later(monkeypatch):
