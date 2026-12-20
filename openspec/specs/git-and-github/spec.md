@@ -269,7 +269,7 @@ def create_delivery_branch(worktree: Path, run_id: str) -> None                 
 def checkpoint(worktree: Path, task_id: str, n: int) -> str | None   # sha, or None if no change; commits with --no-verify and never formats
 def changed_files(worktree: Path, base_ref: str) -> list[str]
 def join_subject(task_id: str, branch: str) -> str                 # "task(<task_id>): joined from <branch>", the join commit's subject
-def join_commits(repo: Path, *revs: str) -> list[JoinCommit]       # join commits reachable from revs, newest first: task_id, branch, files, sha
+def join_commits(repo: Path, *revs: str, branch: str | None = None) -> list[JoinCommit]   # join commits reachable from revs, newest first: task_id, branch, files, sha; with branch, only its commits and no files
 def join(run_worktree: Path, tasks: list[TaskBranch], *, regenerate: list[str],   # TaskBranch: branch, task_base, in needs order
          join_cmd: list[str] | None) -> JoinResult                 # ok, or conflict with files; worktree reset on conflict;
                                                             # repo hooks run on each task commit, failure -> hook_failed with hook_output;

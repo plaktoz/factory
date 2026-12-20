@@ -176,6 +176,18 @@ def test_the_join_subject_is_read_back_with_each_tasks_files_and_a_rewritten_sub
     assert [c.task_id for c in gitops.join_commits(rw, "HEAD")] == ["a"]
 
 
+def test_join_commits_for_one_branch_returns_only_its_commits_and_no_files(repo, cfg):
+    """gc asks of one task branch whether it was joined, over every ref (#412 review). The branch filter returns that
+    branch's join commits only, not one of a branch whose name it is a prefix of, and lists no files."""
+    rw = start_run(repo, cfg)
+    a = make_task(repo, cfg, "run-1", "a", {"services/api.py": "x = 'a'\n"})
+    ab = make_task(repo, cfg, "run-1", "ab", {"web/app.js": "y = 'ab'\n"})
+    assert gitops.join(rw, [a, ab], regenerate=[], join_cmd=None).ok
+    [found] = gitops.join_commits(rw, "--all", branch="run-1--a")
+    assert (found.task_id, found.branch, found.files) == ("a", "run-1--a", [])
+    assert gitops.join_commits(rw, "--all", branch="run-1--c") == []
+
+
 def test_a_join_repeated_after_a_crash_commits_nothing_twice_and_returns_the_same_commits(repo, cfg):
     """#431: the engine died after the join and before run.json moved the stage on, so the next pass joins again with
     the task branches still there. The second join applies nothing twice, reports no hook failure, and returns the

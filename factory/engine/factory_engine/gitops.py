@@ -228,17 +228,19 @@ class JoinCommit(NamedTuple):
     sha: str
 
 
-def join_commits(repo: Path, *revs: str) -> list[JoinCommit]:
+def join_commits(repo: Path, *revs: str, branch: str | None = None) -> list[JoinCommit]:
     """Each join commit reachable from `revs`, newest first, with the files it changed. Another commit, or one whose
-    subject a hook rewrote, is not one."""
-    out = git(repo, "log", "--fixed-strings", "--grep=): joined from ", "--format=%x00%H %s", "--name-only",
-              *revs).stdout
+    subject a hook rewrote, is not one. With `branch`, only that branch's join commits, and with no files: git then
+    greps for that one subject's tail and lists no paths, so a read over `--all` stays cheap."""
+    tail = "): joined from " + (branch or "")
+    names = [] if branch else ["--name-only"]
+    out = git(repo, "log", "--fixed-strings", f"--grep={tail}", "--format=%x00%H %s", *names, *revs).stdout
     found = []
     for block in out.split("\0")[1:]:
         head, *files = block.strip("\n").split("\n")
         sha, _, subject = head.partition(" ")
         m = _JOIN_SUBJECT.fullmatch(subject)
-        if m:
+        if m and branch in (None, m["branch"]):
             found.append(JoinCommit(m["task"], m["branch"], [f for f in files if f], sha))
     return found
 
@@ -298,8 +300,8 @@ def _joined_commit(run_worktree: Path, task: TaskBranch) -> str | None:
     from the run branch, so an earlier loop's join commit is on it and does not count."""
     if not _has_ref(run_worktree, task.branch):
         return None  # _task_diff raises: nothing on the run branch can say which loop's commit it would be
-    return next((c.sha for c in join_commits(run_worktree, "HEAD", f"^{task.branch}")
-                 if c.task_id == task.task_id and c.branch == task.branch), None)
+    return next((c.sha for c in join_commits(run_worktree, "HEAD", f"^{task.branch}", branch=task.branch)
+                 if c.task_id == task.task_id), None)
 
 
 def _hook_output(r: subprocess.CompletedProcess) -> str:
