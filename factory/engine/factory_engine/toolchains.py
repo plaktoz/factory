@@ -204,11 +204,11 @@ def run_step(tc: Toolchain, step: Literal["format", "format_check", "lint", "tes
     cmd = list(tc.commands.get(step) or [])
     if not cmd:
         return StepResult(step, 0, True, None, "", files or [])  # e.g. python build: nothing to run
-    tool = find_tool(worktree, cmd[0])
-    if tool is None:
-        raise FactoryError("config.invalid", f"{tc.name}: the tool {cmd[0]!r} for {step} is not installed",
-                           hint=f"install {cmd[0]} before the run; factory doctor reports this too")
-    cmd[0] = tool
+    for name in _programs(tc, cmd):
+        if find_tool(worktree, name) is None:
+            raise FactoryError("config.invalid", f"{tc.name}: the tool {name!r} for {step} is not installed",
+                               hint=f"install {name} before the run; factory doctor reports this too")
+    cmd[0] = find_tool(worktree, cmd[0])
     # The step runs in its profile's root (module 17A `root`; the worktree when it names none). File arguments are repo
     # paths, so they are made relative to that folder. format_check takes the same list as lint, so a whole-tree
     # `format --check` cannot fail a task on files it did not change (#248).
@@ -217,12 +217,14 @@ def run_step(tc: Toolchain, step: Literal["format", "format_check", "lint", "tes
     args = cmd + (rel if step in ("format", "format_check", "lint") and files else [])
     # Under srt, like every cmd task and gate command (module 9; owner answer 2026-11-22), with this step's own network
     # allowance: its hosts, Mach services and local-port grant (#255; #354, the grant was dropped here). The environment
-    # is the minimal base the adapters use. No cache variables are set, so a tool uses its usual
-    # cache, which srt lets it read; a tool that must write its cache (Gradle's lock) needs its own set-up (#373).
+    # is the minimal base the adapters use, plus FACTORY_TASK_DIR: the step's own folder, which srt lets it write and
+    # which is removed when the step ends. No cache variables are set, so a tool uses its usual cache, which srt lets it
+    # read; a tool that must write its cache (Gradle's lock) puts it under FACTORY_TASK_DIR in its wrapper (#373).
     net = tc.network.get(step, StepNetwork())
     wrapped, folder = _sandboxed(worktree, args, net.allow, net.mach, net.local_binding)
     try:
-        r = subprocess.run(wrapped, cwd=run_in, capture_output=True, text=True, env=_base_env())
+        r = subprocess.run(wrapped, cwd=run_in, capture_output=True, text=True,
+                           env={**_base_env(), "FACTORY_TASK_DIR": str(folder)})
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -233,6 +235,12 @@ def run_step(tc: Toolchain, step: Literal["format", "format_check", "lint", "tes
 
 # Formatters that format a whole project and read a file name as something else (a Maven phase, a solution path).
 _WHOLE_PROJECT_FORMATTERS = frozenset({"mvn", "gradlew", "dotnet"})
+
+
+def _programs(tc: Toolchain, cmd: list[str]) -> list[str]:
+    """The programs a step starts: its argv[0], and for a `python3` wrapper the tools the profile names (`gradlew`), so a
+    missing wrapper fails fast with the name a person installs and a wrapped formatter is still known by its tool."""
+    return [cmd[0], *tc.tools] if cmd[0] == "python3" else [cmd[0]]
 
 
 def format_changed_files(worktree: Path, cfg: Config, changed: list[str], *, log_dir: Path) -> list[StepResult]:
@@ -246,7 +254,7 @@ def format_changed_files(worktree: Path, cfg: Config, changed: list[str], *, log
         mine = _under(tc, worktree, present)
         if not mine or "format" not in tc.commands:
             continue
-        whole = tc.commands["format"][0] in _WHOLE_PROJECT_FORMATTERS
+        whole = not _WHOLE_PROJECT_FORMATTERS.isdisjoint(_programs(tc, tc.commands["format"]))
         results.append(run_step(tc, "format", worktree, files=None if whole else mine,
                                 log=log_dir / f"format-{tc.name}.log"))
     return results

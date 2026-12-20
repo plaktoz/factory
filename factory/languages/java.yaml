@@ -120,9 +120,31 @@ variants:
     tools: [mvn]
   gradle:
     when: {any_file: [build.gradle, build.gradle.kts]}
-    format:       [gradlew, spotlessApply]
-    format_check: [gradlew, spotlessCheck]
-    lint:         [gradlew, checkstyleMain]
+    # The format, format_check, lint and build steps run gradlew through one wrapper, with the same JAVA_HOME and
+    # GRADLE_USER_HOME set-up as the test step below (#373). Under srt, Gradle cannot write ~/.gradle and the macOS
+    # `java` stub finds no runtime. Each step gets FACTORY_TASK_DIR, a folder it may write (run_step, module 17A). Set
+    # values are kept. The wrapper passes its other arguments (the Gradle task, then any file arguments) to gradlew, and
+    # gradlew keeps its exit code.
+    format:
+      - python3
+      - -c
+      - &gradlew_env |
+        import os, subprocess, sys
+        d = os.environ.get("FACTORY_TASK_DIR")
+        if not d:
+            sys.stderr.write("FACTORY_TASK_DIR is not set\n")
+            sys.exit(2)
+        env = dict(os.environ)
+        env.setdefault("GRADLE_USER_HOME", os.path.join(d, "cache", "gradle"))
+        env.setdefault("JAVA_HOME", "/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home")
+        try:
+            sys.exit(subprocess.call(["./gradlew", "--no-daemon", *sys.argv[1:]], env=env))
+        except FileNotFoundError:
+            sys.stderr.write("gradlew: command not found\n")
+            sys.exit(127)
+      - spotlessApply
+    format_check: [python3, -c, *gradlew_env, spotlessCheck]
+    lint:         [python3, -c, *gradlew_env, checkstyleMain]
     # A JUnit report, as the Maven step (module 17A). Gradle writes TEST-*.xml under build/test-results/test (Gradle 9.9.2,
     # a temp project, 2026-11-26). `cleanTest` forces the run: an up-to-date `test` task writes no new report. The
     # reports this run wrote are copied into FACTORY_TASK_DIR/test.junit.xml, the file the engine waits for (module 9).
@@ -177,17 +199,21 @@ variants:
     # The format, lint and build steps need the same hosts and the same grant, plus plugins.gradle.org, which serves the
     # spotless and checkstyle plugins (2026-11-29, JDK 21, Spotless 6.25.0, checkstyle 10.18.2): without it Gradle cannot
     # resolve `com.diffplug.spotless`; without local_binding each fails `SocketException: Operation not permitted`.
-    # Re-measured 2026-12-20 (Gradle 8.10.2) through run_step, which now passes local_binding (#354): spotlessApply then
-    # also needs plugins-artifacts.gradle.org, and the step gets no JAVA_HOME or GRADLE_USER_HOME. Both are issue #373.
+    # The portal redirects each plugin download to plugins-artifacts.gradle.org (303 See Other), so the four steps name
+    # that host too (owner decision 2026-12-20, gradle-plugin-artifacts-host, #373). Measured 2026-12-20 (srt 0.0.83,
+    # Gradle 9.9.2, Spotless 6.25.0, JDK 21) through run_step: without it spotlessApply fails `Could not GET
+    # 'https://plugins-artifacts.gradle.org/...'`; with it the step exits 0. The test step keeps its four hosts: a project
+    # with a portal plugin names both portal hosts in a repo-level override.
     network:
       test:
         allow: [services.gradle.org, github.com, release-assets.githubusercontent.com, repo.maven.apache.org]
         local_binding: true
       format: &gradle_build_net
-        allow: [services.gradle.org, github.com, release-assets.githubusercontent.com, repo.maven.apache.org, plugins.gradle.org]
+        allow: [services.gradle.org, github.com, release-assets.githubusercontent.com, repo.maven.apache.org, plugins.gradle.org,
+                plugins-artifacts.gradle.org]
         local_binding: true
       format_check: *gradle_build_net
       lint: *gradle_build_net
       build: *gradle_build_net
-    build:        [gradlew, assemble]
+    build:        [python3, -c, *gradlew_env, assemble]
     tools: [gradlew]

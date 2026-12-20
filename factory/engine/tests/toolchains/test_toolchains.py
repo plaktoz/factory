@@ -298,7 +298,8 @@ def test_a_gradle_wrapper_in_the_repo_is_found_and_formatting_runs_it(tmp_path, 
     srt_dir = os.path.dirname(sandbox.srt_bin() or "/usr/bin/false")
     monkeypatch.setenv("PATH", f"{srt_dir}{os.pathsep}/usr/bin:/bin")
     [r] = toolchains.format_changed_files(w, CFG, ["src/A.java"], log_dir=tmp_path / "logs")
-    assert r.ok and (w / "gradle.args").read_text().strip() == "spotlessApply"
+    assert r.ok, r.output_tail
+    assert (w / "gradle.args").read_text().strip() == "--no-daemon spotlessApply"
     assert [c.ok for c in toolchains.doctor_checks(w, CFG) if c.name.endswith(":gradlew")] == [True]
 
 
