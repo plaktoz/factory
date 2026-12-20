@@ -33,7 +33,8 @@ stages:
     needs: [implement]
     tasks_from: languages
     gate: [{schema: test-report}]
-    on_fail: {goto: implement, max: 2}
+    # A failed test goes back only to the track whose scope holds its test file (G1, decision g1-wired).
+    on_fail: {goto: implement, max: 2, route: owning-tracks}
   - id: review
     needs: [verify]
     tasks:

@@ -1,7 +1,8 @@
 # The one-shot feature workflow (decided by the owner on 2026-12-03). Triage picks it, instead of `feature`, for a
 # feature request that names no runbook (its `runbooks` list is empty). The type stays `feature`.
 # It has no `plan` stage and no approval stop: `spec` validates the change the request names, and `implement` runs
-# once, after it. Every other stage is the same as in feature.yaml; keep the two files in step.
+# once, after it. Every other stage is the same as in feature.yaml; keep the two files in step. One difference: verify's
+# on_fail has no `route: owning-tracks`, because `implement` here is one task, so a failed test has no track to choose.
 name: feature-oneshot
 type: feature
 sink: pull_request

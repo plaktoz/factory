@@ -43,8 +43,9 @@ def test_a_failed_gate_on_an_owning_tracks_edge_routes_to_the_owner_and_counts_i
 
 
 def test_a_failed_test_in_verify_reruns_every_track_of_the_stage_it_goes_back_to(new_run, engine, repo):
-    """#357, the edge case: G1 is not wired, so a failed test whose JUnit report names a classname goes back to the whole
-    stage, as a plain `goto` from verify does (the shipped feature.yaml's edge). Both tracks rerun; neither keeps its work."""
+    """An edge with no `route` sends a failed test to every task of the stage it goes back to, even when its JUnit
+    classname maps into one track's scope: G1 routes by owner only on `route: owning-tracks` (decision `g1-wired`).
+    Both tracks rerun; neither keeps its work."""
     from factory_engine import gates
     run_dir = new_run()
     work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
@@ -84,7 +85,7 @@ def test_a_failed_test_in_verify_reruns_every_track_of_the_stage_it_goes_back_to
     assert starts.count("backend") == 2 and starts.count("frontend") == 2, starts
     assert state.read_run(run_dir).loops.get("verify->build", 0) == 1
     # Both tracks got the feedback record. Its failed test comes from the JUnit report (the command printed only
-    # "1 failed"), the report whose classname maps into backend's scope: the route still went to the whole stage.
+    # "1 failed"), the report whose classname maps into backend's scope: with no `route` it went to the whole stage.
     for track in ("backend", "frontend"):
         records = list((run_dir / "tasks" / track / "feedback").glob("*-verify-to-build.json"))
         assert len(records) == 1, (track, records)

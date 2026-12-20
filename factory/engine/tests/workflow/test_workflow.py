@@ -707,11 +707,18 @@ def test_feature_oneshot_keeps_security_required_and_archive_last(repo):
 
 
 def test_feature_oneshot_is_feature_without_its_plan_stage(repo):
-    """The two files differ only where the one-shot path says they do: no `plan`, and `implement` waits on `spec`."""
+    """The two files differ only where the one-shot path says they do: no `plan`, `implement` waits on `spec`, and
+    `verify` has no `route`, because one-shot's `implement` is one task, so there is no track to route a test to (G1)."""
+    import dataclasses
     full, one = load_workflow(repo, CFG, "feature"), load_workflow(repo, CFG, "feature-oneshot")
     assert full.policy == one.policy and full.defaults == one.defaults and full.sink == one.sink
     assert [s.id for s in one.stages] == [s.id for s in full.stages if s.id != "plan"]
-    assert [s for s in one.stages if s.id != "implement"] == [s for s in full.stages if s.id not in ("plan", "implement")]
+    unrouted = lambda s: (dataclasses.replace(s, on_fail=dataclasses.replace(s.on_fail, route=None))  # noqa: E731
+                          if s.id == "verify" else s)
+    assert ([s for s in one.stages if s.id != "implement"]
+            == [unrouted(s) for s in full.stages if s.id not in ("plan", "implement")])
+    assert next(s for s in full.stages if s.id == "verify").on_fail.route == "owning-tracks"
+    assert next(s for s in one.stages if s.id == "verify").on_fail.route is None
 
 
 # ---- E16: a failure edge may name a route (feature-openspec.md section 4B.4, G3, owner 2026-12-02) ---------------
