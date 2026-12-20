@@ -231,3 +231,13 @@ def test_the_item_failure_does_not_print_the_line_step_7_reads_as_low_risk(tmp_p
     git = _batch(tmp_path)
     _item(tmp_path, git, "origin/main", "x.py")
     assert "0 paths need the owner" not in _run(tmp_path, *BATCH, "--item").stdout
+
+
+def test_a_catch_up_may_carry_its_own_cost_file(tmp_path):
+    git = _batch(tmp_path)
+    _main_moves_and_a_catch_up(tmp_path, git)
+    (tmp_path / "docs" / "retro").mkdir(parents=True)
+    (tmp_path / "docs" / "retro" / "catch-up.json").write_text("{}\n"); git("add", "."); git("commit", "-q", "-m", "cost")
+    p = _run(tmp_path, *BATCH, "--item")
+    assert p.returncode == 0, p.stdout
+    assert "catch-up" in p.stdout

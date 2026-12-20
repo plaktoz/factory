@@ -64,10 +64,14 @@ def changed_paths(base: str, head: str = "HEAD") -> list[str] | None:
 
 
 def is_catch_up(batch: str, head: str) -> bool:
-    """`head` changes nothing but bring `origin/main` into `batch`: its tree is the clean merge of the two."""
+    """`head` only brings `origin/main` into `batch`: its tree is the clean merge of the two, apart from its own cost
+    file under `docs/retro/` (every pull request keeps one, process row `2026-12-19-trim-agents-md D4`)."""
     merged = subprocess.run(["git", "merge-tree", "--write-tree", batch, "origin/main"], capture_output=True, text=True)
-    tree = subprocess.run(["git", "rev-parse", f"{head}^{{tree}}"], capture_output=True, text=True)
-    return not merged.returncode and not tree.returncode and merged.stdout.split()[0] == tree.stdout.strip()
+    if merged.returncode:
+        return False
+    extra = subprocess.run(["git", "diff", "--name-only", "-z", merged.stdout.split()[0], head, "--", ".",
+                            ":(exclude)docs/retro/"], capture_output=True, text=True)
+    return not extra.returncode and not extra.stdout
 
 
 def main(argv: list[str]) -> int:
