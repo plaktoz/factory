@@ -319,16 +319,22 @@ _GENERIC = re.compile(r"^(?P<file>[^:\s]+\.[A-Za-z]+):(?P<line>\d+)(?::\d+)?:\s*
 # ` --> file:line:col` line. The code is the rule; a format violation has no code, so its rule is `unformatted`.
 _RUFF_BLOCK_HEAD = re.compile(r"^(?P<rule>[A-Z]+\d+|unformatted)(?:\s+\[\*\])?:?\s+(?P<msg>.*)$")
 _RUFF_BLOCK_LOC = re.compile(r"^\s*-->\s+(?P<file>[^:\s]+):(?P<line>\d+)(?::\d+)?\s*$")
+# Gradle's checkstyle plugin (#430): `[ant:checkstyle] [ERROR] /abs/A.java:4:24: message [Rule]`.
+_CHECKSTYLE = re.compile(r"^\[ant:checkstyle\] \[(?:ERROR|WARN)\] (?P<file>[^:]+):(?P<line>\d+)(?::\d+)?: (?P<msg>.*) \[(?P<rule>\w+)\]$")
 
 
 def parse_findings(tc: Toolchain, output: str) -> list[Finding]:
     """file, line, rule and message from a lint tool's output (module 17A). Recognises the ruff forms: the one-line
     `file:line:col: RULE message` and the default block, a `RULE message` line followed by ` --> file:line:col`
-    (`format --check` uses `unformatted:` for its rule). Other tools use the generic `file:line: message` form with rule
-    `lint`."""
+    (`format --check` uses `unformatted:` for its rule), and Gradle's checkstyle form, whose absolute path is made
+    relative to the profile root. Other tools use the generic `file:line: message` form with rule `lint`."""
     out: list[Finding] = []
     lines = output.splitlines()
     for i, line in enumerate(lines):
+        c = _CHECKSTYLE.match(line)
+        if c:
+            out.append(Finding(_root_relative(tc, c["file"]), int(c["line"]), c["rule"], c["msg"]))
+            continue
         m = _RUFF.match(line)
         if m:
             out.append(Finding(m["file"], int(m["line"]), m["rule"], m["msg"]))
@@ -342,6 +348,17 @@ def parse_findings(tc: Toolchain, output: str) -> list[Finding]:
         if g:
             out.append(Finding(g["file"], int(g["line"]), "lint", g["msg"].strip()))
     return out
+
+
+def _root_relative(tc: Toolchain, file: str) -> str:
+    """A tool's absolute path as the root-relative name the ruff forms already give; a path outside the root as is."""
+    p = Path(file)
+    if not p.is_absolute():
+        return file
+    for root in (tc.root, tc.root.resolve()):  # Gradle prints the real path; the root may sit under a symlink
+        if p.is_relative_to(root):
+            return p.relative_to(root).as_posix()
+    return file
 
 
 def check_lint_clean(spec: GateSpec, ctx: GateContext) -> GateResult:
