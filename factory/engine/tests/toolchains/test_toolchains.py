@@ -512,6 +512,29 @@ def test_parse_findings_reads_the_default_ruff_block_form(tmp_path):
     assert [(x.file, x.line, x.rule, x.message) for x in f] == [("app.py", 1, "F401", "`os` imported but unused")]
 
 
+def test_parse_findings_reads_gradle_checkstyle_with_its_path_made_relative_to_the_root(tmp_path):
+    """#430: Gradle's checkstyle names an absolute path and puts the rule last, in brackets."""
+    tc = toolchains.Toolchain("java", "gradle", [], {}, tmp_path)
+    out = (f"> Task :checkstyleMain\n[ant:checkstyle] [ERROR] {tmp_path}/src/main/java/A.java:4:24: "
+           "Must have at least one statement. [EmptyBlock]\n[ant:checkstyle] [WARN] /elsewhere/B.java:7: Line is longer "
+           "than 100 characters (found 120). [LineLength]\n")
+    f = toolchains.parse_findings(tc, out)
+    assert [(x.file, x.line, x.rule, x.message) for x in f] == [
+        ("src/main/java/A.java", 4, "EmptyBlock", "Must have at least one statement."),
+        ("/elsewhere/B.java", 7, "LineLength", "Line is longer than 100 characters (found 120)."),
+    ]
+
+
+def test_parse_findings_makes_a_checkstyle_path_relative_when_the_root_is_reached_through_a_symlink(tmp_path):
+    """#430: Gradle prints the real path. A root reached through a link (macOS /var is /private/var) still matches."""
+    real = tmp_path / "real"
+    (real / "src").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(real)
+    tc = toolchains.Toolchain("java", "gradle", [], {}, tmp_path / "link")
+    out = f"[ant:checkstyle] [ERROR] {real.resolve()}/src/A.java:3: Missing a Javadoc comment. [MissingJavadocType]\n"
+    assert [(x.file, x.line) for x in toolchains.parse_findings(tc, out)] == [("src/A.java", 3)]
+
+
 def test_parse_findings_reads_the_format_check_unformatted_form(tmp_path):
     tc = toolchains.Toolchain("python", "ruff", [], {}, tmp_path)
     out = "unformatted: File would be reformatted\n --> fmt.py:1:2\n  |\n  - x=1\n1 + x = 1\n\n1 file would be reformatted\n"
