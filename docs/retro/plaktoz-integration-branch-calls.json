@@ -3,9 +3,10 @@
   "branch": "plaktoz/integration-branch-calls",
   "base": "origin/main",
   "sessions": [
-    "4c53a549-cda0-459f-bc64-1e4b50d8f2ca"
+    "4c53a549-cda0-459f-bc64-1e4b50d8f2ca",
+    "c2dac8db-4858-4d10-949e-78c892745023"
   ],
-  "commits": 4,
+  "commits": 5,
   "lines": {
     "product": 0,
     "spec": 13,
@@ -16,25 +17,25 @@
     "4c53a549-cda0-459f-bc64-1e4b50d8f2ca"
   ],
   "time": {
-    "wall_s": 883.7,
+    "wall_s": 991.1,
     "buckets": {
-      "agent_think": 1.0,
-      "think_reply": 463.4,
+      "agent_think": 2.0,
+      "think_reply": 536.3,
+      "github": 56.7,
+      "investigate": 46.0,
+      "commit_hooks": 8.7,
       "decision_pages": 0.4,
-      "investigate": 43.5,
-      "github": 41.5,
-      "mixed_shell": 39.5,
+      "mixed_shell": 53.6,
       "records_checks": 34.0,
-      "commit_hooks": 7.0,
       "wait_machine": 253.5
     }
   },
   "tokens": {
     "main": {
-      "input": 70,
-      "output": 50456,
-      "cache_creation": 92269,
-      "cache_read": 2910802
+      "input": 84,
+      "output": 54054,
+      "cache_creation": 119343,
+      "cache_read": 3495005
     },
     "subagent": {
       "input": 0,
@@ -43,17 +44,21 @@
       "cache_read": 0
     },
     "by_activity": {
+      "github": {
+        "new": 56042,
+        "reread": 770110
+      },
+      "investigate": {
+        "new": 42678,
+        "reread": 1016391
+      },
+      "commit_hooks": {
+        "new": 2107,
+        "reread": 150743
+      },
       "decision_pages": {
         "new": 22602,
         "reread": 23517
-      },
-      "investigate": {
-        "new": 40215,
-        "reread": 853691
-      },
-      "github": {
-        "new": 31789,
-        "reread": 630765
       },
       "mixed_shell": {
         "new": 18491,
@@ -63,19 +68,15 @@
         "new": 26691,
         "reread": 510901
       },
-      "commit_hooks": {
-        "new": 1255,
-        "reread": 104091
-      },
       "think_reply": {
-        "new": 1752,
-        "reread": 214320
+        "new": 4870,
+        "reread": 449826
       }
     }
   },
   "prompts": {
-    "harness": 2,
-    "handoff": 1
+    "harness": 3,
+    "handoff": 2
   },
   "owner_decisions": [
     {
@@ -180,15 +181,15 @@
   "friction": {
     "tool_errors": 1,
     "interrupts": 0,
-    "secret_scans": 2,
+    "secret_scans": 3,
     "slow": []
   },
   "hooks": {
-    "SessionStart": 0.2,
-    "PreToolUse": 3.8,
-    "PostToolUse": 3.0,
-    "PostToolBatch": 2.9,
+    "SessionStart": 0.4,
+    "PreToolUse": 4.4,
+    "PostToolUse": 3.6,
+    "PostToolBatch": 3.3,
     "PostToolUseFailure": 0.1,
-    "Stop": 0.8
+    "Stop": 1.5
   }
 }
