@@ -1,0 +1,152 @@
+{
+  "task": "issue-408-plugin-timeout-flake",
+  "branch": "issue-408-plugin-timeout-flake",
+  "base": "origin/main",
+  "sessions": [
+    "75919a50-7d3d-406e-bb2d-a5cb64f3536b"
+  ],
+  "commits": 2,
+  "lines": {
+    "product": 20,
+    "spec": 0,
+    "process": 0
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "75919a50-7d3d-406e-bb2d-a5cb64f3536b"
+  ],
+  "time": {
+    "wall_s": 17030.2,
+    "buckets": {
+      "agent_think": 215.0,
+      "think_reply": 2030.3,
+      "github": 369.7,
+      "investigate": 1003.7,
+      "run_tests": 799.9,
+      "mixed_shell": 2093.8,
+      "records_checks": 53.5,
+      "delegate": 169.5,
+      "wait_reply": 51.4,
+      "edit_records": 3.5,
+      "commit_hooks": 100.5,
+      "wait_machine": 10002.2,
+      "build_product": 20.2,
+      "deliver_chain": 111.2,
+      "push_hooks": 5.5
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 746,
+      "output": 253816,
+      "cache_creation": 2597472,
+      "cache_read": 71035433
+    },
+    "subagent": {
+      "input": 1050,
+      "output": 1210802,
+      "cache_creation": 1750121,
+      "cache_read": 54004457
+    },
+    "by_activity": {
+      "github": {
+        "new": 707911,
+        "reread": 9750879
+      },
+      "investigate": {
+        "new": 3986280,
+        "reread": 69800367
+      },
+      "run_tests": {
+        "new": 671020,
+        "reread": 14227453
+      },
+      "mixed_shell": {
+        "new": 118760,
+        "reread": 11674387
+      },
+      "records_checks": {
+        "new": 112983,
+        "reread": 4003124
+      },
+      "delegate": {
+        "new": 34855,
+        "reread": 1976654
+      },
+      "think_reply": {
+        "new": 60191,
+        "reread": 5099616
+      },
+      "edit_records": {
+        "new": 4499,
+        "reread": 195799
+      },
+      "commit_hooks": {
+        "new": 35270,
+        "reread": 3961571
+      },
+      "build_product": {
+        "new": 46472,
+        "reread": 1326623
+      },
+      "deliver_chain": {
+        "new": 6873,
+        "reread": 1171699
+      },
+      "push_hooks": {
+        "new": 737,
+        "reread": 346803
+      },
+      "wait_machine": {
+        "new": 28156,
+        "reread": 1504915
+      }
+    }
+  },
+  "prompts": {
+    "harness": 15,
+    "instruction": 1,
+    "handoff": 2
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 5,
+    "interrupts": 0,
+    "secret_scans": 11,
+    "slow": [
+      [
+        196,
+        "cd /Users/tianhonglee/Developer/factory-review/factory/engin"
+      ],
+      [
+        289,
+        "cd /Users/tianhonglee/Developer/factory-review && for c in r"
+      ],
+      [
+        318,
+        "cd /Users/tianhonglee/Developer/factory-review && for b in i"
+      ],
+      [
+        120,
+        "git fetch -q origin && for d in factory-393 factory-396 fact"
+      ],
+      [
+        227,
+        "cd /Users/tianhonglee/Developer/factory-408/factory/engine &"
+      ],
+      [
+        397,
+        "cd /Users/tianhonglee/Developer/factory-review-1b/factory/en"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.3,
+    "PreToolUse": 39.6,
+    "PostToolUse": 29.2,
+    "PostToolBatch": 26.5,
+    "PostToolUseFailure": 0.2,
+    "Stop": 3.1
+  }
+}
