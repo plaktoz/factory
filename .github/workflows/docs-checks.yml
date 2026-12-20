@@ -1,5 +1,5 @@
 # The four docs checks (AGENTS.md, "Delivering"; openspec/specs/process/spec.md, D1 of 2026-11-24).
-# The four docs checks and the engine and launcher unit tiers (#380); the full suites are not run here. Settings (auto-merge, the required check on main)
+# The four docs checks, the engine and launcher unit tiers (#380) and the review skill's tests (#405); the full suites are not run here. Settings (auto-merge, the required check on main)
 # are the owner's and are not set by this file.
 name: docs-checks
 
@@ -45,6 +45,11 @@ jobs:
       - name: launcher unit tier
         working-directory: factory/launcher
         run: python -m pytest tests -m unit -q -p no:cacheprovider
+
+      # Issue #405: the review skill's tests are plain unittest, outside both pytest testpaths. They need only git;
+      # each test puts its own stub claude and codex on PATH.
+      - name: adversarial-review skill tests
+        run: python3 -I .claude/skills/adversarial-review/test_review.py
 
       - name: records
         # gh reads pull requests and issues for check 9; here gh is always logged in, so a skip fails the job (rerun a GitHub flake).
