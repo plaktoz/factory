@@ -12,13 +12,15 @@ That run is not a guarantee: GitHub can merge on an earlier green run, and a pul
 The owner chose to keep the session as the gate while sessions work under the owner's account (process row
 `2026-12-19-github-enforces-owner-only-merges`).
 
-Exits 1 when a path matches, 2 when git cannot list the paths. With `--item` (an item into `integration-*`) the
-answer flips: exit 0 when a path matches, since that is why the item is there, and exit 1 when none does, since a
-low-risk pull request goes to `main`. `--head` names the item's own commit, because CI checks out a merge ref that
-also holds the batch's earlier items.
+Exits 1 when a path matches, 2 when git cannot list the paths. `--item` is for a pull request into `integration-*`,
+with `--base` the integration branch, so only the commits it adds to the batch count: exit 0 when one of its paths
+matches or it is a catch-up (it only merges `origin/main` into the batch), exit 1 otherwise, since low-risk work goes
+to `main`. `--head` names the pull request's own commit, because CI checks out a merge ref. The process spec,
+"Integration branch", gives the route.
 
-    python3 -I scripts/docs-check/owner_merge.py --base origin/main [--head <rev>] [--item]   # the paths a branch changes
-    python3 -I scripts/docs-check/owner_merge.py --paths <path>...                            # named paths, for tests
+    python3 -I scripts/docs-check/owner_merge.py --base origin/main                     # the paths this branch changes
+    python3 -I scripts/docs-check/owner_merge.py --base origin/<integration> --head <rev> --item   # CI, for an item
+    python3 -I scripts/docs-check/owner_merge.py --paths <path>...                      # named paths, for tests
 """
 from __future__ import annotations
 
@@ -61,6 +63,13 @@ def changed_paths(base: str, head: str = "HEAD") -> list[str] | None:
     return [name for name in p.stdout.split("\0") if name]  # -z: no quoting, so an odd file name cannot slip past
 
 
+def is_catch_up(batch: str, head: str) -> bool:
+    """`head` changes nothing but bring `origin/main` into `batch`: its tree is the clean merge of the two."""
+    merged = subprocess.run(["git", "merge-tree", "--write-tree", batch, "origin/main"], capture_output=True, text=True)
+    tree = subprocess.run(["git", "rev-parse", f"{head}^{{tree}}"], capture_output=True, text=True)
+    return not merged.returncode and not tree.returncode and merged.stdout.split()[0] == tree.stdout.strip()
+
+
 def main(argv: list[str]) -> int:
     item = "--item" in argv
     argv = [a for a in argv if a != "--item"]
@@ -73,6 +82,9 @@ def main(argv: list[str]) -> int:
     else:
         print(__doc__)
         return 2
+    if item and paths and is_catch_up(argv[1], argv[3] if len(argv) == 4 else "HEAD"):
+        print("owner-merge: a catch-up: the head is the batch with origin/main merged in and nothing else")
+        return 0
     reasons = owner_reasons(paths)
     for reason in reasons:
         print(f"owner-merge: {reason}")
@@ -81,7 +93,7 @@ def main(argv: list[str]) -> int:
             print(f"owner-merge: {len(reasons)} path(s) need the owner, so this item belongs on an integration "
                   "branch; the owner reviews it in the batch")
             return 0
-        print("owner-merge: 0 paths need the owner, so this pull request goes to `main`, not an integration branch")
+        print("owner-merge: this pull request changes no owner-only path, so it goes to `main`, not an integration branch")
         return 1
     if reasons:
         print(f"owner-merge: {len(reasons)} path(s) need the owner to merge this pull request by hand. To merge it "
