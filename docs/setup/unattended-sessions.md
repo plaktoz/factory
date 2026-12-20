@@ -40,7 +40,7 @@ Checked 2026-12-19 on Claude Code 2.1.353 through the IBM gateway: the first wro
 
 ## Merging
 
-Main requires the `docs-checks` check and has "Allow auto-merge" on (checked 2026-12-19). A session turns on auto-merge for its own pull request unless `scripts/docs-check/owner_merge.py` names a path only you merge (`AGENTS.md` "Delivering", step 7, lists them). The session running the script is the gate. The `docs-checks` job reruns the base branch's copy while auto-merge is on, so a pull request that broke the rule shows a failed check; to merge one yourself, turn auto-merge off (`gh pr merge <n> --disable-auto`), push or re-run the check, then merge. To undo a merge, say "revert #<n>".
+Main requires the `docs-checks` check and has "Allow auto-merge" on (checked 2026-12-19). A session turns on auto-merge for its own pull request unless `scripts/docs-check/owner_merge.py` names a path only you merge (`AGENTS.md` "Delivering", step 7, lists them). Such a pull request goes to an integration branch instead (process spec, "Integration branch"). The session running the script is the gate. For a pull request into `main`, the `docs-checks` job reruns `main`'s copy while auto-merge is on, so a pull request that broke the rule shows a failed check; to merge one yourself, turn auto-merge off (`gh pr merge <n> --disable-auto`), push or re-run the check, then merge. To undo a merge, say "revert #<n>".
 
 ## Known limits
 
