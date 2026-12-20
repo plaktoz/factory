@@ -76,9 +76,7 @@ jobs:
           BASE: ${{ github.base_ref }}
         run: |
           case "$BASE" in integration-*)
-            if ! git show "origin/main:scripts/docs-check/owner_merge.py" > "${RUNNER_TEMP}/owner_merge.py"; then
-              echo "owner-merge: origin/main has no owner_merge.py, so this item waits for the owner"; exit 1
-            fi
+            git show "origin/main:scripts/docs-check/owner_merge.py" > "${RUNNER_TEMP}/owner_merge.py"
             exec python3 -I "${RUNNER_TEMP}/owner_merge.py" --item "origin/${BASE}" ;;
           esac
           auto=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '.auto_merge != null') || {

@@ -1,7 +1,8 @@
 """A pull request that changes what only the owner decides waits for the owner to merge it (AGENTS.md, "Delivering").
 
 Sessions turn on auto-merge for their own pull requests (process row 2026-12-19-unattended-sessions D4) unless this
-script names a path only the owner merges; those go to the integration branch (process spec, "Integration branch"). `owner_reasons` holds the list; every other document points here.
+script names a path only the owner merges; those go to the integration branch (process spec, "Integration branch").
+`owner_reasons` holds the list; every other document points here.
 
 A stop trigger that no path shows, such as a changed `Decisions` row, is the adversarial review's to catch.
 
@@ -116,19 +117,19 @@ def main(argv: list[str]) -> int:
     else:
         print(__doc__)
         return 2
-    item = argv[0] == "--item"
-    if item and not paths:
-        print("owner-merge: a catch-up: this pull request only brings origin/main into the batch")
-        return 0
     reasons = owner_reasons(paths)
     for reason in reasons:
         print(f"owner-merge: {reason}")
-    if item:
+    if argv[0] == "--item":
+        if not paths:
+            print("owner-merge: a catch-up: this pull request only brings origin/main into the batch")
+            return 0
         if reasons:
             print(f"owner-merge: {len(reasons)} path(s) need the owner, so this item belongs on an integration "
                   "branch; the owner reviews it in the batch")
             return 0
-        print("owner-merge: this pull request changes no owner-only path, so it goes to `main`, not an integration branch")
+        print("owner-merge: this pull request changes no owner-only path, so it goes to `main`, "
+              "not an integration branch")
         return 1
     if reasons:
         print(f"owner-merge: {len(reasons)} path(s) need the owner to merge this pull request by hand. To merge it "
