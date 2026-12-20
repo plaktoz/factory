@@ -167,3 +167,14 @@ def test_an_item_git_cannot_list_exits_2_not_0(tmp_path):
 def test_an_unknown_flag_exits_2(tmp_path):
     _repo(tmp_path)
     assert _run(tmp_path, "--base", "origin/main", "--itme").returncode == 2
+
+
+def test_a_catch_up_cut_from_the_batch_with_main_merged_in_passes_as_an_item(tmp_path):
+    """The batch catches up with main through a pull request into it, since the branch refuses a direct push."""
+    git = _item_on_a_batch(tmp_path)
+    git("checkout", "-q", "main")
+    (tmp_path / "y.py").write_text("y = 1\n"); git("add", "."); git("commit", "-q", "-m", "main moves on")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("checkout", "-q", "-b", "catch-up", "integration-2026-12-20")
+    git("merge", "-q", "--no-ff", "-m", "merge origin/main", "origin/main")
+    assert _run(tmp_path, "--base", "origin/main", "--item").returncode == 0

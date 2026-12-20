@@ -5,8 +5,10 @@ name: docs-checks
 
 on:
   pull_request:
-    # The default three, plus auto_merge_enabled, so the owner-merge step re-runs when auto-merge is turned on.
-    types: [opened, synchronize, reopened, auto_merge_enabled]
+    # The default three, plus auto_merge_enabled, so the owner-merge step re-runs when auto-merge is turned on, and
+    # edited, so it re-runs when a session moves the base to an integration branch. The job is never skipped on an
+    # edit: a skipped run counts as passing, so a title edit could turn a red check green.
+    types: [opened, synchronize, reopened, auto_merge_enabled, edited]
   push:
     branches: [main]
 
@@ -65,13 +67,23 @@ jobs:
       # still merge on an earlier green run, and a pull request can edit this file. The owner kept the session as the
       # gate (process row 2026-12-19-github-enforces-owner-only-merges). While auto-merge is off the step passes, so the owner's own
       # merge is not blocked.
+      # An item into integration-* (process spec, "Integration branch") is checked by main's copy against main, never
+      # the integration branch's, which an earlier item may have changed. It passes because it is flagged, and it is
+      # checked at its head sha, since the merge ref CI checks out also holds the batch's earlier items.
       - name: owner-merge
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          case "$BASE" in integration-*)
+            if ! git show "origin/main:scripts/docs-check/owner_merge.py" > "${RUNNER_TEMP}/owner_merge.py"; then
+              echo "owner-merge: origin/main has no owner_merge.py, so this item waits for the owner"; exit 1
+            fi
+            exec python3 -I "${RUNNER_TEMP}/owner_merge.py" --base origin/main --head "$HEAD_SHA" --item ;;
+          esac
           auto=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '.auto_merge != null') || {
             echo "owner-merge: could not read the pull request's auto-merge state"; exit 1; }
           if [ "$auto" = "true" ]; then
