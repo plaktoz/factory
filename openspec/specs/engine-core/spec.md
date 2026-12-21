@@ -543,12 +543,13 @@ flowchart LR
 
 | Group | Events |
 | --- | --- |
-| Run | `run_created`, `request_invalid`, `request_duplicate`, `run_done`, `run_failed`, `run_aborted`, `run_blocked`, `run_resumed`, `request_changed`, `infra_waiting`, `infra_recovered` |
-| Stage and task | `stage_started`, `stage_done`, `task_created`, `attempt_started`, `attempt_ended`, `checkpoint`, `task_interrupted`, `worker_killed`, `usage_unreadable` |
+| Run | `run_created`, `request_invalid`, `request_duplicate`, `run_done`, `run_failed`, `run_aborted`, `run_blocked`, `run_resumed`, `request_changed`, `infra_waiting`, `infra_recovered`, `run_recovered`, `source_told`, `source_tell_failed` |
+| Stage and task | `stage_started`, `stage_done`, `task_created`, `attempt_started`, `attempt_ended`, `checkpoint`, `task_interrupted`, `worker_killed`, `usage_unreadable`, `task_formatted`, `task_format_failed`, `task_gate_failed`, `tracks_ticked`, `verify_languages` |
 | Gates and rework | `gate_passed`, `gate_failed`, `gate_skipped`, `routed_back`, `run_retried`, `run_routed`, `merge_conflict` |
-| Human stops | `attention_requested`, `attention_cleared`, `decision_requested`, `decision_recorded`, `decision_approved`, `decision_rejected`, `decision_invalidated`, `decision_reopened` |
+| Human stops | `attention_requested`, `attention_cleared`, `decision_requested`, `decision_recorded`, `decision_approved`, `decision_rejected`, `decision_invalidated`, `decision_reopened`, `attention_notified`, `blocked_answer_started`, `blocked_answer_applied`, `blocked_answer_refused` |
 | Steering | `note_queued`, `note_delivered`, `worker_restarted`, `triage_answered` |
 | Delivery and cleanup | `pr_opened`, `merge_evaluated`, `merge_blocked`, `merged`, `sink_written`, `archived` |
+| Plugins | `hook_done`, `hook_failed`, `plugin_off` |
 | Snapshot | `run_snapshot` [snapshot-event] |
 
 `run_snapshot` is written after each change to a run and carries the whole run. It is the only event that does: the other events record what happened, and a rebuild uses the last `run_snapshot`, not the other events. Its payload is the whole run document under the key `run`; see **Run rebuild** above.
