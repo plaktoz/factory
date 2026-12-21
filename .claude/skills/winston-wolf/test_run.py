@@ -1,0 +1,130 @@
+"""Tests for run.sh. Run: python3 -I .claude/skills/winston-wolf/test_run.py
+
+Each test runs the script against a temporary git repo with stub suites and a recording notifier, with HOME in a
+temporary folder, so no real suite runs, nothing is sent and nothing outside the temporary folder changes.
+"""
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+RUN_SH = Path(__file__).with_name("run.sh")
+IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+# The stub stands in for a suite's virtual environment. It records where it runs and which code it can see.
+STUB = """#!/bin/sh
+{
+  echo "pwd=$PWD"
+  echo "pythonpath=$PYTHONPATH"
+  echo "marker=$(cat "$PWD/tests/marker")"
+} >> "$STUB_RECORD"
+exit 0
+"""
+
+
+def git(cwd, *args):
+    subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, env={**os.environ, **IDENT})
+
+
+class Box:
+    """A repo with an origin, stub suites, a recording notifier and an output folder."""
+
+    def __init__(self, tmp):
+        self.tmp = Path(tmp)
+        self.origin = self.tmp / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True)
+        self.repo = self.tmp / "repo"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.repo)], check=True, capture_output=True)
+        for part in ("engine", "launcher"):
+            py = self.repo / "factory" / part / ".venv" / "bin" / "python"
+            py.parent.mkdir(parents=True)
+            py.write_text(STUB)
+            py.chmod(0o755)
+            (self.repo / "factory" / part / "tests").mkdir()
+            (self.repo / "factory" / part / "tests" / "marker").write_text("committed")
+        skill = self.repo / ".claude" / "skills" / "winston-wolf"
+        skill.mkdir(parents=True)
+        (skill / "run.sh").write_text(RUN_SH.read_text())
+        (self.repo / ".gitignore").write_text(".venv/\n")
+        git(self.repo, "checkout", "-q", "-b", "main")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "seed")
+        git(self.repo, "push", "-q", "origin", "main")
+        self.home = self.tmp / "home"
+        notify = self.home / ".claude" / "channels" / "telegram" / "notify.sh"
+        notify.parent.mkdir(parents=True)
+        self.sent = self.tmp / "sent.txt"
+        notify.write_text(f'#!/bin/sh\necho "$1" >> "{self.sent}"\n')
+        notify.chmod(0o755)
+        self.out = self.tmp / "out"
+        self.record = self.tmp / "record.txt"
+
+    def run(self, **extra):
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "WOLF_REPO": str(self.repo),
+               "WOLF_OUT": str(self.out), "STUB_RECORD": str(self.record), **IDENT, **extra}
+        return subprocess.run(["bash", str(self.repo / ".claude/skills/winston-wolf/run.sh"), "run"],
+                              env=env, capture_output=True, text=True)
+
+    def messages(self):
+        return self.sent.read_text().splitlines() if self.sent.exists() else []
+
+    def recorded(self):
+        return self.record.read_text().splitlines() if self.record.exists() else []
+
+
+class RunTest(unittest.TestCase):
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.box = Box(self._dir.name)
+
+    def test_a_ref_that_does_not_exist_exits_non_zero_and_says_it_could_not_make_a_worktree(self):
+        r = self.box.run(WOLF_REF="nonexistent")
+        self.assertNotEqual(r.returncode, 0, r.stderr)
+        self.assertIn("winston-wolf: could not make a worktree", r.stderr)
+        self.assertEqual(self.box.messages(), ["winston-wolf: could not make a worktree"])
+        self.assertEqual(self.box.recorded(), [], "no suite should run on a bad ref")
+
+    def test_a_bad_ref_leaves_no_worktree_behind(self):
+        self.box.run(WOLF_REF="nonexistent")
+        listing = subprocess.run(["git", "-C", str(self.box.repo), "worktree", "list"], capture_output=True,
+                                 text=True, check=True).stdout
+        self.assertEqual(len(listing.splitlines()), 1, listing)
+
+    def test_the_suites_run_from_the_worktrees_code_not_an_edit_in_the_main_checkout(self):
+        # An uncommitted edit in the main checkout. origin/main still holds "committed".
+        (self.box.repo / "factory/engine/tests/marker").write_text("edited")
+        (self.box.repo / "factory/launcher/tests/marker").write_text("edited")
+        r = self.box.run()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = self.box.recorded()
+        self.assertTrue(lines, "the stub suites did not run, so the main checkout's venvs were not used")
+        self.assertEqual(set(l for l in lines if l.startswith("marker=")), {"marker=committed"})
+        repo = str(self.box.repo)
+        for l in lines:
+            if l.startswith("pwd="):
+                self.assertRegex(l, r"/wt/factory/(engine|launcher)$")
+                self.assertFalse(l[4:].startswith(repo), l)
+            if l.startswith("pythonpath="):
+                self.assertRegex(l, r"/wt/factory/engine(:.*/wt/factory/launcher)?$")
+                self.assertNotIn(repo, l)
+        log = next(self.box.out.glob("*.log")).read_text().splitlines()[0]
+        self.assertRegex(log, r"^origin/main [0-9a-f]+, ")
+        self.assertEqual(len(self.box.messages()), 1)
+        self.assertRegex(self.box.messages()[0], r"^winston-wolf: ok origin/main [0-9a-f]+ in \d+m$")
+
+    def test_a_fetch_that_fails_is_named_in_the_message_with_git_s_reason_and_in_the_log(self):
+        git(self.box.repo, "remote", "set-url", "origin", str(self.box.tmp / "no-such-origin.git"))
+        r = self.box.run()
+        self.assertNotEqual(r.returncode, 0)
+        msgs = self.box.messages()
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertTrue(msgs[0].startswith("winston-wolf: fetch of origin/main failed: "), msgs[0])
+        self.assertIn("no-such-origin", msgs[0])
+        self.assertIn("fetch of origin/main failed", r.stderr)
+        self.assertIn("fetch failed: ", next(self.box.out.glob("*.log")).read_text())
+        self.assertEqual(self.box.recorded(), [], "no suite should run on a stale ref")
+
+
+if __name__ == "__main__":
+    unittest.main()

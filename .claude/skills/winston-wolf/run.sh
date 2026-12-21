@@ -25,7 +25,9 @@ run() {
   fi
   echo $$ >"$OUT/lock/pid"
   tree="$(mktemp -d)"; trap cleanup EXIT
-  git -C "$REPO" fetch -q origin main || { echo "fetch failed" >"$log"; fail "fetch of origin/main failed"; return 1; }
+  # The reason goes in the message too: launchd.log is the only other place it shows, and nobody reads that on a red day.
+  local ferr; ferr="$(git -C "$REPO" fetch -q origin main 2>&1)" || {
+    echo "fetch failed: $ferr" >"$log"; fail "fetch of origin/main failed: $(printf '%s' "$ferr" | head -1 | cut -c1-160)"; return 1; }
   REF="${WOLF_REF:-origin/main}"; sha="$(git -C "$REPO" rev-parse --short "$REF")"
   git -C "$REPO" worktree add -q --detach "$tree/wt" "$REF" || { fail "could not make a worktree"; return 1; }
   local start; start=$(date +%s); : >"$log"; local bad=""
