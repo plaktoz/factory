@@ -27,6 +27,16 @@ def test_a_requirement_with_a_test_path_is_ticked():
         assert "ticked 1" in out and "open 0" in out, out
 
 
+def test_a_skill_test_file_is_a_test_path():
+    """A skill's own test file (`.claude/skills/<skill>/test_*.py`) is evidence, as CI runs every one of them."""
+    with tempfile.TemporaryDirectory() as t:
+        root = pathlib.Path(t)
+        spec(root, "x", "## Requirements\n\n### Requirement: A\nSHALL.\n\n#### Scenario: S\n"
+                        "- **Test:** .claude/skills/winston-wolf/test_run.py::test_a\n")
+        code, out = run(root)
+        assert "ticked 1" in out and "open 0" in out and code == 0, out
+
+
 def test_an_open_criterion_that_gives_its_reason_passes_the_check():
     """The source's rule: a criterion that cannot be ticked says why (`none, because ...`), and that passes."""
     with tempfile.TemporaryDirectory() as t:
