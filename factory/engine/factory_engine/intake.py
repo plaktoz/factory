@@ -248,19 +248,34 @@ def _set_front_matter(path: Path, updates: dict[str, str | None]) -> None:
         path.write_text(new)
 
 
-def _move_processed(repo: Path, source: Source, report: SyncReport) -> None:
-    """Move a markdown request, or its folder, to `.factory/inbox/processed/` once a run holds it. A move that fails
-    is reported and left for the next sync, which finds the run by its body hash and creates nothing."""
+def _processed_target(repo: Path, source: Source) -> Path:
+    """Where a markdown request, or its folder, goes in `.factory/inbox/processed/`: its own name, or `<stem>-<n>` when
+    that name is taken, so an older processed request is never overwritten."""
+    entry = repo / source.ref
+    processed = entry.parent / "processed"
+    target, n = processed / entry.name, 1
+    while target.exists():
+        n += 1
+        target = processed / f"{entry.stem}-{n}{entry.suffix}"
+    return target
+
+
+def _moved_files(repo: Path, source: Source, target: Path) -> list[Path]:
+    """The source's files as they are named once the entry is moved to `target`: the run records these, because
+    notify and the comment sink read and write the request file after intake has moved it."""
+    entry = repo / source.ref
+    return [target / f.relative_to(entry) if f != entry else target for f in source.files]
+
+
+def _move_processed(repo: Path, source: Source, report: SyncReport, target: Path | None = None) -> None:
+    """Move a markdown request, or its folder, to `target` in `.factory/inbox/processed/` once a run holds it. A move
+    that fails is reported and left for the next sync, which finds the run by its body hash and creates nothing."""
     if source.type != "markdown":
         return
     entry = repo / source.ref
-    processed = entry.parent / "processed"
     try:
-        processed.mkdir(exist_ok=True)
-        target, n = processed / entry.name, 1
-        while target.exists():
-            n += 1
-            target = processed / f"{entry.stem}-{n}{entry.suffix}"
+        target = target or _processed_target(repo, source)
+        target.parent.mkdir(exist_ok=True)
         os.rename(entry, target)
     except OSError:
         report.unmoved.append(source.ref)
@@ -381,7 +396,7 @@ def _id_taken(home: Path, repo: Path, cfg: Config, rid: str) -> bool:
 # --- creating runs ---
 
 def _create(repo: Path, cfg: Config, request: Request, tracker: TrackerAdapter | None,
-            home: Path, key: str) -> RunRef:
+            home: Path, key: str, *, status_source: Source | None = None) -> RunRef:
     request = replace(request, repo=repo.name)
     dup = _find_duplicate(home, key, request.source.ref, request.body_sha)
     if dup is not None:
@@ -390,7 +405,7 @@ def _create(repo: Path, cfg: Config, request: Request, tracker: TrackerAdapter |
     kit_hash = snapshot_kit(repo, _base_ref(repo, cfg), home)
     ref = state.init_run(home, repo, key, run_id, request, branch=None,
                          worktree=_reserved_worktree(repo, cfg, run_id), kit_hash=kit_hash)
-    _status_queued(request.source, tracker, run_id)
+    _status_queued(status_source or request.source, tracker, run_id)
     return ref
 
 
@@ -465,8 +480,12 @@ def sync(repo: Path, cfg: Config, tracker: TrackerAdapter) -> SyncReport:
                 _request_changed(run_dir, request.body_sha)
             report.changed.append(source.ref)
             continue
-        report.created.append(_create(repo, cfg, request, tracker, home, key))
-        _move_processed(repo, source, report)
+        target = _processed_target(repo, source) if source.type == "markdown" else None
+        if target is not None:
+            # The run records the file as it is named after the move; `_status_queued` still writes the inbox copy.
+            request = replace(request, source=replace(request.source, files=_moved_files(repo, source, target)))
+        report.created.append(_create(repo, cfg, request, tracker, home, key, status_source=source))
+        _move_processed(repo, source, report, target)
     return report
 
 

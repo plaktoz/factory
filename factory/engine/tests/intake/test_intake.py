@@ -672,3 +672,25 @@ def test_a_request_that_cannot_be_moved_is_reported_and_intake_does_not_loop_on_
     ref = ".factory/inbox/stuck.md"
     assert len(first.created) == 1 and first.unmoved == [ref]
     assert second.created == [] and second.unmoved == [ref] and len(runs_in(home)) == 1
+
+
+def test_a_moved_request_is_the_file_its_run_reads_and_writes(repo, cfg, tracker, home):
+    """Review of round 2: notify and the comment sink read `request.source.files`, so after the move the run must name
+    the file in `processed/`, not the inbox path it was picked up from. A name already in `processed/` gets `-2`."""
+    inbox_file(repo, "processed/same.md", "---\ntitle: Old\n---\nOld.\n")
+    inbox_file(repo, "same.md", "---\ntitle: New\n---\nNew.\n")
+    ref = intake.sync(repo, cfg, tracker).created[0]
+    files = state.read_run(ref.run_dir).request.source.files
+    assert [Path(f).name for f in files] == ["same-2.md"]
+    assert all(Path(f).is_file() for f in files)
+    assert "New." in Path(files[0]).read_text()
+    assert [Path(f).name for f in json.loads((ref.run_dir / "request.json").read_text())["source"]["files"]] == ["same-2.md"]
+
+
+def test_a_moved_folder_request_names_its_files_in_processed(repo, cfg, tracker, home):
+    inbox_file(repo, "bundle/a.md", "---\ntitle: Bundle\n---\nOne.\n")
+    inbox_file(repo, "bundle/b.md", "Two.\n")
+    settle_folder(repo / ".factory" / "inbox" / "bundle")
+    ref = intake.sync(repo, cfg, tracker).created[0]
+    files = state.read_run(ref.run_dir).request.source.files
+    assert files and all(Path(f).is_file() and "processed" in Path(f).parts for f in files)
