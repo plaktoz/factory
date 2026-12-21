@@ -10,7 +10,7 @@ The script computes the facts. You write the judgment. The renderer refuses a fi
 ## Steps
 
 1. **Refresh the records.** From the repo root run `python3 -I scripts/task-record.py write` for this branch, so its file is current. For a retro over past work, the records are the files already in `docs/retro/`. Done when `docs/retro/` lists a record for every branch you are asked to cover.
-2. **Make the facts.** Run `python3 -I scripts/task-record.py facts docs/retro --out .scratch/retro/facts.json`. Create `.scratch/retro/` first. The file holds `facts`, `signals` (named findings that fired on a number) and a record count. Done when it prints the record and signal counts.
+2. **Make the facts.** Run `python3 -I scripts/task-record.py facts docs/retro --out .scratch/retro/facts.json`. Create `.scratch/retro/` first. The file holds `facts`, `signals` (named findings that fired on a number) and a record count. `facts` counts each session once across the cost files, reading its transcript on this machine; a file whose sessions are not here is counted as written, and the `sessions` block says how many. Done when it prints the record and signal counts.
 3. **Read every signal.** Each signal names what fired and the numbers behind it. Read the signal's section in the HTML page too (`python3 -I scripts/task-record.py report docs/retro --html .scratch/retro/data.html`). Done when you can say, for each signal, what a person would notice if it were fixed.
 4. **Check the signal before you believe it.** A signal is a lead. Look at the transcripts or the repo for the fact it rests on, by running something, not by recalling. Examples: run the command a slow-call signal names; read the three longest question waits; read the last message before a run of status gaps. Done when each finding you keep has one fact you checked, and each one you drop has the reason in one line.
 5. **Write `report.json`** in `.scratch/retro/`, to the schema below. One finding per change the owner could choose. Take a finding from a signal, or write `"signal": "judgment"` when you saw it in the data yourself. Done when every finding has 2 to 4 options, one recommended, and each option lists real pros and real cons.
@@ -29,6 +29,8 @@ Rank by how much it cuts supervision, not by how large the number is.
 - **Admin that does not move the product.** Records, task-list upkeep, decision pages, checks and chained delivery commands, set against product and spec work.
 - **Machine waits.** Sleeps, monitors and polling that a script or a longer interval would cut.
 - **Hooks and slow calls.** Charge only a command's own time. A call chained with others is not the hook's cost.
+
+A single cost file's figures include whole sessions: a session that also worked on other branches is in that file in full, so one file can overstate one task's cost. Compare tasks from the folder totals, not from one file.
 
 A number that is large but not caused by anyone's choice (time away, a test suite that takes minutes) is not a finding. Name it under limits or drop it.
 
