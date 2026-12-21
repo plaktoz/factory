@@ -33,6 +33,6 @@ Reviewers are adversarial on purpose. Reject a finding that mistakes style for s
 
 ## Stop hook
 
-`review.py gate` runs as this repo's Claude Stop hook (`.claude/settings.json`). It blocks the end of a turn while the branch's diff differs from the last one `run` reviewed (the fingerprint is kept in the worktree's git folder, never committed). It blocks once per stop: if the turn continues and stops again, it lets the turn end with a warning. Reviewer processes carry `ADVERSARIAL_REVIEWER=1`, so their own hooks never gate them. Codex sessions have no hook; they follow the rule in `AGENTS.md`.
+`review.py gate` runs as this repo's Claude Stop hook (`.claude/settings.json`). It blocks the end of a turn while the branch's diff differs from the last one `run` reviewed (the fingerprint is kept in the worktree's git folder, never committed). It blocks once per stop: if the turn continues and stops again, it lets the turn end with a warning. It lets a turn end on a catch-up branch (a merge commit whose parents are an `integration-*` tip and `origin/main`, whose tree is their clean merge, with nothing else changed, committed or not), because such a branch adds no work to review. A catch-up that resolves a conflict is reviewed. Reviewer processes carry `ADVERSARIAL_REVIEWER=1`, so their own hooks never gate them. Codex sessions have no hook; they follow the rule in `AGENTS.md`.
 
 Tests: `python3 -I .claude/skills/adversarial-review/test_review.py`.

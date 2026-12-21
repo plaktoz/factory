@@ -221,7 +221,7 @@ def doctor(repo: Path | None, *, as_scheduler: bool = False) -> list[CheckResult
     return checks
 
 
-OPENSPEC_PIN = "2.2.0"
+OPENSPEC_PIN = "2.4.1"
 
 
 def _openspec_check(as_scheduler: bool) -> CheckResult:
