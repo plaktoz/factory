@@ -102,7 +102,7 @@ Before you change a module, read the `## Contract` section and the scenarios of 
 7. **If the pull request is low risk, merge it yourself.** Run `main`'s copy of the merge gate: `git show origin/main:scripts/docs-check/owner_merge.py | python3 -I - --base origin/main`. With `main`'s copy, an edit on your branch does not change what the merge gate checks.
    - Exit 0 with the line `owner-merge: 0 paths need the owner` means low risk. Turn on auto-merge with `gh pr merge <n> --auto --merge`. Wait for auto-merge with `gh pr checks <n> --watch`. Do step 8 next.
    - Exit 1 means high risk. The merge gate names each owner-only path and the reason for it. Send the pull request to the one open `integration-<date>` branch. Follow the process spec, "Integration branch", for each step. List the batch pull request under what waits on the owner.
-   - Exit 2 means the merge gate did not run: git failed to list the paths, or the arguments were wrong. Fix the cause and run the merge gate again. If it exits 2 again, do as for exit 1.
+   - Exit 2 means the merge gate did not run: git failed to list the paths, or the arguments were wrong. Fix the cause and run the merge gate again. If it exits 2 again, leave auto-merge off and list the pull request under what waits on the owner.
    - Any other result (exit 0 without that line, for example when `git show` failed, or any other exit code): the merge gate did not run. Do as for exit 2.
    - This step is the merge gate. The check on the pull request only signals its result.
    - Put a stop-trigger ADR in a pull request of its own to `main`, never in a batch. This way, it does not hold back other work. Leave auto-merge off for it, and list it under what waits on the owner.

@@ -425,23 +425,23 @@ def _openspec_on_path(tmp_path, monkeypatch, version_output):
 
 def test_doctor_passes_the_pinned_openspec_version(tmp_path, monkeypatch):
     from factory_engine import api
-    _openspec_on_path(tmp_path, monkeypatch, "2.2.0")
+    _openspec_on_path(tmp_path, monkeypatch, "2.4.1")
     check = api._openspec_check(False)
-    assert check.ok and "2.2.0" in check.detail
+    assert check.ok and "2.4.1" in check.detail
 
 
 def test_doctor_names_the_problem_and_the_pin_when_openspec_is_another_version(tmp_path, monkeypatch):
     from factory_engine import api
-    _openspec_on_path(tmp_path, monkeypatch, "1.6.0")
+    _openspec_on_path(tmp_path, monkeypatch, "2.2.0")  # the pin before 2026-12-21
     check = api._openspec_check(False)
-    assert not check.ok and "1.6.0" in check.detail and "2.2.0" in check.detail and "2.2.0" in check.hint
+    assert not check.ok and "2.2.0" in check.detail and "2.4.1" in check.detail and "2.4.1" in check.hint
 
 
 def test_doctor_names_the_problem_and_the_pin_when_openspec_is_not_on_path(tmp_path, monkeypatch):
     from factory_engine import api
     monkeypatch.setenv("PATH", str(tmp_path))
     check = api._openspec_check(False)
-    assert not check.ok and "not on PATH" in check.detail and "2.2.0" in check.detail and "does not install" in check.hint
+    assert not check.ok and "not on PATH" in check.detail and "2.4.1" in check.detail and "does not install" in check.hint
 
 
 def test_the_driver_adds_the_openspec_check_to_doctor(repo, fake_kit, monkeypatch, tmp_path):
