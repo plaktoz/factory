@@ -1,0 +1,201 @@
+{
+  "task": "tasks-paste-plan-round",
+  "branch": "plaktoz/tasks-paste-plan-round",
+  "base": "origin/main",
+  "sessions": [
+    "1a2b0294-8f95-49b8-b1a3-28c74b49b1b8"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 2
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "1a2b0294-8f95-49b8-b1a3-28c74b49b1b8"
+  ],
+  "time": {
+    "wall_s": 3295.5,
+    "buckets": {
+      "agent_think": 440.3,
+      "think_reply": 870.1,
+      "investigate": 839.2,
+      "github": 137.0,
+      "mixed_shell": 319.7,
+      "records_checks": 73.5,
+      "build_product": 118.5,
+      "run_tests": 64.4,
+      "wait_machine": 289.0,
+      "commit_hooks": 42.3,
+      "wait_reply": 101.3
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 214,
+      "output": 123548,
+      "cache_creation": 411853,
+      "cache_read": 15503547
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 375374,
+        "reread": 7437397
+      },
+      "github": {
+        "new": 39657,
+        "reread": 1216608
+      },
+      "mixed_shell": {
+        "new": 35001,
+        "reread": 1793106
+      },
+      "records_checks": {
+        "new": 23717,
+        "reread": 1339523
+      },
+      "build_product": {
+        "new": 26204,
+        "reread": 949890
+      },
+      "run_tests": {
+        "new": 22706,
+        "reread": 1126157
+      },
+      "wait_machine": {
+        "new": 3088,
+        "reread": 316772
+      },
+      "commit_hooks": {
+        "new": 6763,
+        "reread": 765562
+      },
+      "think_reply": {
+        "new": 3105,
+        "reread": 558532
+      }
+    }
+  },
+  "prompts": {
+    "harness": 1,
+    "instruction": 2
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 5,
+    "slow": [
+      [
+        240,
+        "sleep 240; tail -5 /private/tmp/claude-501/-Users-tianhongle"
+      ],
+      [
+        601,
+        "while pgrep -f \"review.py run\" >/dev/null; do sleep 15; done"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 10.1,
+    "PostToolUse": 7.8,
+    "PostToolBatch": 7.4,
+    "PostToolUseFailure": 0.1,
+    "Stop": 0.8
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 1,
+      "s": 101.3
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 13,
+      "s": 96.7,
+      "pure_calls": 1,
+      "pure_s": 1.7
+    },
+    "gh issue list": {
+      "calls": 3,
+      "s": 4.6,
+      "pure_calls": 1,
+      "pure_s": 1.7
+    },
+    "gh issue view": {
+      "calls": 6,
+      "s": 20.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 17,
+      "s": 301.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr list": {
+      "calls": 1,
+      "s": 1.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 13,
+      "s": 286.9,
+      "pure_calls": 1,
+      "pure_s": 1.6
+    },
+    "sleep": {
+      "calls": 2,
+      "s": 287.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 5,
+      "s": 19.3,
+      "pure_calls": 2,
+      "pure_s": 2.6
+    },
+    "gh api user": {
+      "calls": 1,
+      "s": 1.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 1,
+      "s": 5.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 1,
+      "s": 3.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 1,
+      "s": 65.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 4,
+    "s": 9.3
+  },
+  "notify_gaps": {}
+}
