@@ -125,6 +125,19 @@ class RunTest(unittest.TestCase):
         self.assertIn("fetch failed: ", next(self.box.out.glob("*.log")).read_text())
         self.assertEqual(self.box.recorded(), [], "no suite should run on a stale ref")
 
+    def test_the_scheduled_job_still_sends_a_message_when_its_own_fetch_fails(self):
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.box.home), "WOLF_REPO": str(self.box.repo),
+               "WOLF_OUT": str(self.box.out), "STUB_RECORD": str(self.box.record), **IDENT}
+        subprocess.run(["bash", str(RUN_SH), "install"], env=env, check=True, capture_output=True)
+        plist = (self.box.home / "Library/LaunchAgents/com.factory.winston-wolf.plist").read_text()
+        command = plist.split("<string>-c</string><string>", 1)[1].split("</string>", 1)[0].replace("&amp;", "&")
+        git(self.box.repo, "fetch", "-q", "origin", "main")
+        git(self.box.repo, "remote", "set-url", "origin", str(self.box.tmp / "no-such-origin.git"))
+        subprocess.run(["/bin/bash", "-c", command], env=env, capture_output=True, text=True)
+        msgs = self.box.messages()
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertTrue(msgs[0].startswith("winston-wolf: fetch of origin/main failed: "), msgs[0])
+
 
 if __name__ == "__main__":
     unittest.main()

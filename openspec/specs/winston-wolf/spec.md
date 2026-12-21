@@ -54,7 +54,13 @@ A run SHALL make the folder `<out>/lock` first and write its process id into `<o
 - **Test:** factory/launcher/tests/test_winston_wolf.py::test_a_lock_left_by_a_dead_process_is_cleared_and_the_run_goes_ahead
 
 ### Requirement: The daily job is a launchd entry for 07:30, and `install` writes it without loading it
-`run.sh install` SHALL write `~/Library/LaunchAgents/com.factory.winston-wolf.plist` and print the `launchctl bootstrap` line, and load nothing. The entry runs `git fetch origin main` in `WOLF_REPO` and then pipes `run.sh` as it is on `origin/main` into `bash -s run`, not the file in the main checkout (decision D3), at 07:30 with `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin` and `WOLF_REPO=<repo>`, and logs to `<out>/launchd.log`. `run.sh remove` unloads the entry and deletes the file. launchd runs a job missed during sleep when the Mac wakes. macOS only: on Linux the entry is not written (not built).
+`run.sh install` SHALL write `~/Library/LaunchAgents/com.factory.winston-wolf.plist` and print the `launchctl bootstrap` line, and load nothing. The entry runs `git fetch origin main` in `WOLF_REPO` and then, whether or not that fetch worked, pipes `run.sh` as it is on `origin/main` into `bash -s run`, so a failed fetch still reaches `run.sh`, which fetches again and sends the failure (#444), not the file in the main checkout (decision D3), at 07:30 with `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin` and `WOLF_REPO=<repo>`, and logs to `<out>/launchd.log`. `run.sh remove` unloads the entry and deletes the file. launchd runs a job missed during sleep when the Mac wakes. macOS only: on Linux the entry is not written (not built).
+
+#### Scenario: the scheduled job reports its own failed fetch
+- **CRITERION:** When the entry's own fetch fails, the job still runs `run.sh` from the last fetched `origin/main`, which sends one `fetch of origin/main failed` message. (test: .claude/skills/winston-wolf/test_run.py::test_the_scheduled_job_still_sends_a_message_when_its_own_fetch_fails)
+- **WHEN** the plist's command runs and `git fetch origin main` fails
+- **THEN** one message names the failed fetch, instead of no message
+- **Test:** .claude/skills/winston-wolf/test_run.py::test_the_scheduled_job_still_sends_a_message_when_its_own_fetch_fails
 
 #### Scenario: the scheduled run starts under launchd
 - **CRITERION:** After `launchctl kickstart gui/$(id -u)/com.factory.winston-wolf`, launchd starts the job (`runs` goes from 0 to 1) and the run holds `<out>/lock`. (checked live 2026-12-15 21:29: before the kick `runs = 0` and `last exit code = (never exited)`; after it `state = running`, `runs = 1`; a second kicked run on 2026-12-15 22:34 was green on `3f49e17` in 8m, exit 0, and its `ok` message reached Telegram; the 07:30 timer itself fired on 2026-12-19 and sent a failure message, exit 1, `runs = 5`, so the schedule starts the job; that run's `git fetch` failed with `Could not resolve host: github.com`, which only `launchd.log` shows, so its message did not say the ref might be stale; its two test failures were timeouts while the laptop was off and passed alone three times; not covered by a test)
@@ -88,7 +94,7 @@ Do these in order on the Mac that should run the daily check. Steps 1 and 2 are 
 - *`already running` and nothing else.* A run is still going (the lock holds a live process id), or the lock folder is left by an older version of the script. Look at `~/.factory/winston-wolf/lock/pid` and `ps -p <pid>`. If the process is gone, a new run clears the lock itself; an older script does not, and `rm -r ~/.factory/winston-wolf/lock` is the fix.
 - *A failure message.* Open the log it names, find the `FAILED` lines, and follow `SKILL.md` step 2.
 - *Nothing in `launchd.log`, and no run.* The entry is not loaded: step 4.
-- *The 07:30 run behaves like the old script after the change merged.* `git -C <repo> fetch origin main` failed, or the Mac had no network; the entry runs whatever `origin/main` the last fetch got. `~/.factory/winston-wolf/launchd.log` shows the git error.
+- *The 07:30 run behaves like the old script after the change merged.* `git -C <repo> fetch origin main` failed, or the Mac had no network; the entry runs whatever `origin/main` the last fetch got, and that run's own fetch fails too, so the day's message names the fetch failure. `~/.factory/winston-wolf/launchd.log` shows the git error.
 - *To stop it.* `.claude/skills/winston-wolf/run.sh remove`.
 - *Do not probe `notify.sh`.* It treats its first argument as the message text, so `notify.sh --help` sends the words "--help" to Telegram. Test the check, not the notifier.
 
