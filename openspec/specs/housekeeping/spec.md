@@ -93,6 +93,18 @@ The module SHALL meet the criterion named in the scenario below.
 ### Requirement: Orphans are reported both ways: a worktree whose `.factory-run.json` points to no run, and a run whose recorde
 The module SHALL meet the criterion named in the scenario below.
 
+#### Scenario: `factory gc` prints each orphan and removes nothing
+- **CRITERION:** `factory gc` prints the path of each orphan worktree, with or without `--apply`, and does not remove it. (test: factory/engine/tests/housekeeping/test_housekeeping.py::test_gc_prints_each_orphan_and_removes_nothing, commit COMMIT)
+- **WHEN** a worktree's `.factory-run.json` points to no run and `factory gc` runs
+- **THEN** its path is printed and the folder is still there
+- **Test:** factory/engine/tests/housekeeping/test_housekeeping.py::test_gc_prints_each_orphan_and_removes_nothing
+
+#### Scenario: A processed markdown request moves to `.factory/inbox/processed/`
+- **CRITERION:** A markdown request that intake picks up is in `.factory/inbox/processed/` and a second sync does not pick it up again. A request that cannot be moved is reported in `unmoved`, and intake neither creates a second run nor loops on it. (test: factory/engine/tests/intake/test_intake.py::test_a_picked_up_markdown_request_moves_to_processed_and_a_second_sync_ignores_it, ::test_a_picked_up_inbox_folder_moves_whole_to_processed, ::test_a_request_named_like_a_processed_one_does_not_overwrite_it, ::test_a_request_that_cannot_be_moved_is_reported_and_intake_does_not_loop_on_it, commit COMMIT)
+- **WHEN** a markdown request is in the inbox and `factory sync` runs twice
+- **THEN** the file is in `processed/` after the first sync, and the second creates no run
+- **Test:** factory/engine/tests/intake/test_intake.py::test_a_picked_up_markdown_request_moves_to_processed_and_a_second_sync_ignores_it
+
 #### Scenario: Orphans are reported both ways: a worktree whose `.factory-run.json` p
 - **CRITERION:** Orphans are reported both ways: a worktree whose `.factory-run.json` points to no run, and a run whose recorded worktree or repo is gone. (test: factory/engine/tests/housekeeping/test_housekeeping.py::test_a_worktree_marker_that_points_to_no_run_is_an_orphan, ::test_a_run_whose_recorded_worktree_is_gone_is_an_orphan, ::test_a_run_whose_repo_is_gone_is_an_orphan)
 - **WHEN** the module is built and its tests run
@@ -223,9 +235,9 @@ Everything the factory creates has a defined end of life. `factory gc` shows the
 | Run folder `$FACTORY_HOME/runs/<repo key>/<id>/` | `archive_after_days` after the run ends | Zipped to `$FACTORY_HOME/archive/<repo key>/<yyyy-mm>/<id>.zip` (Python `zipfile`) |
 | Archive zip | `delete_archive_after_days` | Deleted by `factory gc --apply` |
 | `history.jsonl` line | Never; one small line per run | No action |
-| Processed markdown requests | At intake | Moved to `.factory/inbox/processed/`, archived with the run. **Not built:** the code does not move requests yet (see choices) |
+| Processed markdown requests | At intake | Moved to `.factory/inbox/processed/` once a run holds it. A move that fails is reported by `factory sync` as `unmoved`, and the next sync does not create a second run (see choices) |
 | `worker.log` | Over `worker_log_max_mb`, for a run that has ended and is not yet due for archive | Oldest bytes cut so the newest `worker_log_max_mb` remain. The table said the archive keeps the log whole; the code keeps whatever copy existed at archive time (see choices) |
-| Runs whose repo is missing, and orphan worktrees | After `keep_failed_days`; orphans are only reported | Archived like any ended run; orphans listed by `factory gc` for you to remove. **Not built:** the CLI does not print orphans yet (see choices) |
+| Runs whose repo is missing, and orphan worktrees | After `keep_failed_days`; orphans are only reported | Archived like any ended run; orphans listed by `factory gc` for you to remove |
 
 **Safety rules**
 
@@ -331,9 +343,9 @@ class GcReport: removed: list[str]; archived: list[str]; deleted: list[str]; tri
   - Archive verification: the zip must pass `testzip()`, its names must equal the run folder's files except `lock`, and every member must equal its file's bytes. A failure keeps the folder and is reported as failed.
   - A branch that the unpushed rule keeps is never deleted, so `git branch -D` does not run for it. If `git branch -D` fails, the worktree is already removed. The result is `failed` with the message `worktree removed, branch <name> kept: <git error>`. The branch stays, and no later `gc` lists or retries it. `cleanup_after_join` and `cleanup_after_merge` discard their results, so the failure reaches the user only in the failed list of `gc --apply`, which the CLI does not print.
   - `factory abort` ends a run as `aborted` even when its pull request is open. After `keep_failed_days`, `gc` reads the pull request. While it is open, the worktree and the branch stay and `gc` reports `pull request open`. Once it is closed or merged, `gc` removes the worktree, and deletes the branch unless it holds unpushed commits.
-  - Nothing in the code moves a processed markdown request to `.factory/inbox/processed/`. Intake only skips a folder of that name. The table row describes the intended design.
+  - `intake.sync` moves a markdown request file, or its inbox folder, to `.factory/inbox/processed/` right after its run is created, or after a duplicate is found. A name already in `processed/` gets `-2`, `-3` and so on, so an earlier request is never overwritten. A move that fails (a read-only inbox) is listed in `SyncReport.unmoved` and printed by `factory sync`; the file stays, and the next sync finds its run by the body hash, creates nothing and reports it again. The request is not copied into the run's archive: the run's `request.json` holds its text.
   - `api.gc(repo, *, apply=False) -> GcPlan` (module 16) matches the code's return type. With `apply=True` it still returns the plan, not the `GcReport`.
-  - `factory gc --json` prints `{"ok", "code", "message", "hint", "data"}`. `code` is `ok`. `data` is `{"applied": bool, "items": [{"kind", "path", "run_id"}], "skipped": [{"path", "reason", "detail"}]}`, where `skipped` is the plan's list and `detail` is the plan's `Skipped.detail` (empty when there is none; for a pull request that cannot be read it holds the `gh` error). The `--apply` result (archived, removed, deleted, trimmed, failed) is not printed, because `api.gc` drops the `GcReport`. Orphans are not printed either, so the table's "orphans listed by `factory gc`" is not built. The table row is the intended design.
+  - `factory gc --json` prints `{"ok", "code", "message", "hint", "data"}`. `code` is `ok`. `data` is `{"applied": bool, "items": [{"kind", "path", "run_id"}], "skipped": [{"path", "reason", "detail"}], "orphans": [{"path", "run_id", "reason"}]}`, where `skipped` is the plan's list and `detail` is the plan's `Skipped.detail` (empty when there is none; for a pull request that cannot be read it holds the `gh` error). The `--apply` result (archived, removed, deleted, trimmed, failed) is not printed, because `api.gc` drops the `GcReport`. `factory gc` prints one line `orphan, not removed: <path> (<reason>)` for each orphan, with or without `--apply`, and removes none of them.
 - **Run and test:** `pytest factory/engine/tests/housekeeping` with `FakeClock` and `FakePullRequests`; `factory gc --json`.
 - **Errors:** a worktree that is not clean and fails `cleanup_check` is skipped and reported (`GcReport.skipped` holds the path, the reason and the check output); a failed delete is reported and the rest continues; an archive is verified before the run folder is removed.
 

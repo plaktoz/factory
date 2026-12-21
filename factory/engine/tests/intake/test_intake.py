@@ -156,7 +156,7 @@ def test_a_duplicate_found_in_the_archive_is_skipped(repo, cfg, tracker, home):
 def test_a_markdown_status_write_does_not_change_dedupe(repo, cfg, tracker, home):
     inbox_file(repo, "stable.md", "---\ntitle: Stable\n---\nSame body.\n")
     intake.sync(repo, cfg, tracker)
-    text = (repo / ".factory" / "inbox" / "stable.md").read_text()
+    text = (repo / ".factory" / "inbox" / "processed" / "stable.md").read_text()
     assert "factory_run:" in text
     report = intake.sync(repo, cfg, tracker)
     assert report.created == [] and len(runs_in(home)) == 1
@@ -381,7 +381,7 @@ def test_no_skill_shims_exist_before_triage_because_no_worktree_does(repo, cfg, 
 def test_markdown_request_file_gets_factory_run_front_matter(repo, cfg, tracker, home):
     path = inbox_file(repo, "gets-status.md", "---\ntitle: Gets status\n---\nBody.\n")
     ref = intake.sync(repo, cfg, tracker).created[0]
-    text = path.read_text()
+    text = (path.parent / "processed" / path.name).read_text()
     assert f"factory_run: {ref.run_id}" in text and "factory_status: queued" in text
 
 
@@ -627,3 +627,48 @@ def test_a_run_json_written_before_these_fields_still_reads(repo, cfg, tracker, 
     (ref.run_dir / "run.json").write_text(json.dumps(doc))
     run = state.read_run(ref.run_dir)
     assert run.request.change is None and run.request.runbooks == []
+
+
+# --- processed requests move out of the inbox (housekeeping, "Processed markdown requests") ---
+
+def test_a_picked_up_markdown_request_moves_to_processed_and_a_second_sync_ignores_it(repo, cfg, tracker, home):
+    inbox_file(repo, "moves.md", "---\ntitle: Moves\n---\nBody.\n")
+    first = intake.sync(repo, cfg, tracker)
+    inbox = repo / ".factory" / "inbox"
+    assert len(first.created) == 1 and first.unmoved == []
+    assert not (inbox / "moves.md").exists()
+    assert f"factory_run: {first.created[0].run_id}" in (inbox / "processed" / "moves.md").read_text()
+    second = intake.sync(repo, cfg, tracker)
+    assert second.created == [] and second.duplicates == [] and len(runs_in(home)) == 1
+
+
+def test_a_picked_up_inbox_folder_moves_whole_to_processed(repo, cfg, tracker, home):
+    inbox_file(repo, "bundle/a.md", "---\ntitle: Bundle\n---\nOne.\n")
+    inbox_file(repo, "bundle/b.md", "Two.\n")
+    settle_folder(repo / ".factory" / "inbox" / "bundle")
+    assert len(intake.sync(repo, cfg, tracker).created) == 1
+    inbox = repo / ".factory" / "inbox"
+    assert not (inbox / "bundle").exists() and (inbox / "processed" / "bundle" / "b.md").is_file()
+
+
+def test_a_request_named_like_a_processed_one_does_not_overwrite_it(repo, cfg, tracker, home):
+    inbox_file(repo, "processed/same.md", "---\ntitle: Old\n---\nOld.\n")
+    inbox_file(repo, "same.md", "---\ntitle: New\n---\nNew.\n")
+    assert len(intake.sync(repo, cfg, tracker).created) == 1
+    processed = repo / ".factory" / "inbox" / "processed"
+    assert sorted(p.name for p in processed.iterdir()) == ["same-2.md", "same.md"]
+    assert "Old." in (processed / "same.md").read_text() and "New." in (processed / "same-2.md").read_text()
+
+
+def test_a_request_that_cannot_be_moved_is_reported_and_intake_does_not_loop_on_it(repo, cfg, tracker, home):
+    inbox = repo / ".factory" / "inbox"
+    inbox_file(repo, "stuck.md", "---\ntitle: Stuck\n---\nBody.\n")
+    inbox.chmod(0o500)
+    try:
+        first = intake.sync(repo, cfg, tracker)
+        second = intake.sync(repo, cfg, tracker)
+    finally:
+        inbox.chmod(0o700)
+    ref = ".factory/inbox/stuck.md"
+    assert len(first.created) == 1 and first.unmoved == [ref]
+    assert second.created == [] and second.unmoved == [ref] and len(runs_in(home)) == 1
