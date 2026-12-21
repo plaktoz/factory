@@ -62,6 +62,12 @@ A run SHALL make the folder `<out>/lock` first and write its process id into `<o
 - **THEN** one message names the failed fetch, instead of no message
 - **Test:** .claude/skills/winston-wolf/test_run.py::test_the_scheduled_job_still_sends_a_message_when_its_own_fetch_fails
 
+#### Scenario: the scheduled job reports that it has no script to run
+- **CRITERION:** When the entry's fetch fails and there is no local `origin/main` (a first install), the job sends one `winston-wolf: no origin/main copy of run.sh to run` message, exits non-zero, and does not run the checkout's copy (D3). (test: .claude/skills/winston-wolf/test_run.py::test_the_scheduled_job_sends_a_message_when_no_origin_main_copy_of_the_script_exists)
+- **WHEN** the plist's command runs, the fetch fails, and `git show origin/main:.claude/skills/winston-wolf/run.sh` finds nothing
+- **THEN** one message says so, instead of `bash -s run` running empty input and exiting 0 with no message
+- **Test:** .claude/skills/winston-wolf/test_run.py::test_the_scheduled_job_sends_a_message_when_no_origin_main_copy_of_the_script_exists
+
 #### Scenario: the scheduled run starts under launchd
 - **CRITERION:** After `launchctl kickstart gui/$(id -u)/com.factory.winston-wolf`, launchd starts the job (`runs` goes from 0 to 1) and the run holds `<out>/lock`. (checked live 2026-12-15 21:29: before the kick `runs = 0` and `last exit code = (never exited)`; after it `state = running`, `runs = 1`; a second kicked run on 2026-12-15 22:34 was green on `3f49e17` in 8m, exit 0, and its `ok` message reached Telegram; the 07:30 timer itself fired on 2026-12-19 and sent a failure message, exit 1, `runs = 5`, so the schedule starts the job; that run's `git fetch` failed with `Could not resolve host: github.com`, which only `launchd.log` shows, so its message did not say the ref might be stale; its two test failures were timeouts while the laptop was off and passed alone three times; not covered by a test)
 - **WHEN** the entry is loaded and `kickstart` is run

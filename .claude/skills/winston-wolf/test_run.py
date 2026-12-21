@@ -138,6 +138,23 @@ class RunTest(unittest.TestCase):
         self.assertEqual(len(msgs), 1, msgs)
         self.assertTrue(msgs[0].startswith("winston-wolf: fetch of origin/main failed: "), msgs[0])
 
+    def test_the_scheduled_job_sends_a_message_when_no_origin_main_copy_of_the_script_exists(self):
+        """A first install whose fetch fails has no local origin/main, so there is no script to run: the job itself
+        says so, and does not fall back to the checkout's copy (D3)."""
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.box.home), "WOLF_REPO": str(self.box.repo),
+               "WOLF_OUT": str(self.box.out), "STUB_RECORD": str(self.box.record), **IDENT}
+        subprocess.run(["bash", str(RUN_SH), "install"], env=env, check=True, capture_output=True)
+        plist = (self.box.home / "Library/LaunchAgents/com.factory.winston-wolf.plist").read_text()
+        command = plist.split("<string>-c</string><string>", 1)[1].split("</string>", 1)[0].replace("&amp;", "&")
+        git(self.box.repo, "update-ref", "-d", "refs/remotes/origin/main")
+        git(self.box.repo, "remote", "set-url", "origin", str(self.box.tmp / "no-such-origin.git"))
+        r = subprocess.run(["/bin/bash", "-c", command], env=env, capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        msgs = self.box.messages()
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertTrue(msgs[0].startswith("winston-wolf: no origin/main copy of run.sh"), msgs[0])
+        self.assertEqual(self.box.recorded(), [], "no suite runs from the checkout's copy")
+
 
 if __name__ == "__main__":
     unittest.main()

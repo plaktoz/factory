@@ -65,7 +65,7 @@ install() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
-  <key>ProgramArguments</key><array><string>/bin/bash</string><string>-c</string><string>git -C "\$WOLF_REPO" fetch -q origin main; git -C "\$WOLF_REPO" show origin/main:.claude/skills/winston-wolf/run.sh | bash -s run</string></array>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>-c</string><string>git -C "\$WOLF_REPO" fetch -q origin main; s="\$(git -C "\$WOLF_REPO" show origin/main:.claude/skills/winston-wolf/run.sh)" || { n="\$HOME/.claude/channels/telegram/notify.sh"; [ -x "\$n" ] &amp;&amp; "\$n" "winston-wolf: no origin/main copy of run.sh to run (fetch failed?)"; exit 1; }; printf %s "\$s" | bash -s run</string></array>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string><key>WOLF_REPO</key><string>$REPO</string></dict>
   <key>StartCalendarInterval</key><dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>30</integer></dict>
   <key>StandardOutPath</key><string>$OUT/launchd.log</string><key>StandardErrorPath</key><string>$OUT/launchd.log</string>
