@@ -1,0 +1,214 @@
+{
+  "task": "tasks-paste-field-guide",
+  "branch": "plaktoz/tasks-paste-field-guide",
+  "base": "origin/main",
+  "sessions": [
+    "abbfb1bf-0dab-40b8-8f35-f8ba54cd4b4d"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 3
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "abbfb1bf-0dab-40b8-8f35-f8ba54cd4b4d"
+  ],
+  "time": {
+    "wall_s": 5773.7,
+    "buckets": {
+      "agent_think": 108.6,
+      "think_reply": 1919.4,
+      "investigate": 749.1,
+      "delegate": 76.4,
+      "wait_machine": 1137.1,
+      "github": 38.2,
+      "wait_reply": 1279.4,
+      "records_checks": 22.7,
+      "mixed_shell": 222.7,
+      "commit_hooks": 28.6,
+      "build_product": 49.0,
+      "run_tests": 117.1,
+      "deliver_chain": 25.3
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 252,
+      "output": 283408,
+      "cache_creation": 758124,
+      "cache_read": 25059961
+    },
+    "subagent": {
+      "input": 174,
+      "output": 51379,
+      "cache_creation": 376460,
+      "cache_read": 8303167
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 1246007,
+        "reread": 21732006
+      },
+      "delegate": {
+        "new": 12845,
+        "reread": 122207
+      },
+      "think_reply": {
+        "new": 67293,
+        "reread": 1237915
+      },
+      "github": {
+        "new": 72568,
+        "reread": 1976877
+      },
+      "records_checks": {
+        "new": 17494,
+        "reread": 1885182
+      },
+      "mixed_shell": {
+        "new": 15142,
+        "reread": 2678020
+      },
+      "commit_hooks": {
+        "new": 9883,
+        "reread": 796962
+      },
+      "build_product": {
+        "new": 10248,
+        "reread": 562915
+      },
+      "run_tests": {
+        "new": 15732,
+        "reread": 2056926
+      },
+      "deliver_chain": {
+        "new": 2585,
+        "reread": 314118
+      }
+    }
+  },
+  "prompts": {
+    "harness": 6,
+    "instruction": 2,
+    "deliver": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 3,
+    "interrupts": 0,
+    "secret_scans": 5,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 11.9,
+    "PostToolUse": 9.6,
+    "PostToolBatch": 9.2,
+    "Stop": 1.1,
+    "PostToolUseFailure": 0.2
+  },
+  "reply_gaps": {
+    "asked": {
+      "n": 1,
+      "s": 1112.3
+    },
+    "status": {
+      "n": 1,
+      "s": 167.2
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 12,
+      "s": 110.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 4,
+      "s": 4.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh label list": {
+      "calls": 2,
+      "s": 7.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh repo view": {
+      "calls": 1,
+      "s": 1.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 1,
+      "s": 3.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 14,
+      "s": 100.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 12,
+      "s": 177.3,
+      "pure_calls": 2,
+      "pure_s": 76.1
+    },
+    "git commit": {
+      "calls": 5,
+      "s": 13.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 1,
+      "s": 7.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 1,
+      "s": 7.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 2,
+      "s": 85.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 1,
+      "s": 65.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh run view": {
+      "calls": 1,
+      "s": 20.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 3,
+    "s": 22.6
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 5,
+      "s": 1137.1
+    }
+  }
+}
