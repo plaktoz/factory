@@ -16,14 +16,10 @@
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   color-scheme:light;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+@media (prefers-color-scheme: dark){:root{
   --bg:#0f1318; --surface:#161b22; --sunk:#1d232c; --fg:#e5e9ef; --muted:#9aa4b1; --line:#2b323c;
   --accent:#86a8ff; --accent-bg:#1b2540; --on-accent:#0f1318;
   --wait:#f2a65e; --wait-bg:#2f2216; --ok:#63cc94; --ok-bg:#14281d; --bad:#ff8b7c; --bad-bg:#2f1714; color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#0f1318; --surface:#161b22; --sunk:#1d232c; --fg:#e5e9ef; --muted:#9aa4b1; --line:#2b323c;
-  --accent:#86a8ff; --accent-bg:#1b2540; --on-accent:#0f1318;
-  --wait:#f2a65e; --wait-bg:#2f2216; --ok:#63cc94; --ok-bg:#14281d; --bad:#ff8b7c; --bad-bg:#2f1714; color-scheme:dark}
 
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -287,7 +283,7 @@ hint: factory inbox lists the decisions to answer</pre></div>
       <div class="code"><pre>gh pr merge &lt;pr-number&gt; --merge
 factory tick</pre></div>
       <div class="code out"><pre>started 1, resumed 0</pre></div>
-      <p class="muted"><code>factory status --json</code> now shows the run as <code>done</code>. Without <code>--json</code>, <code>status</code> prints only a count.</p>
+      <p class="muted"><code>factory status --json</code> now shows the run as <code>done</code>. Without <code>--json</code>, <code>status</code> prints only a count. If your base branch is not the repo's default branch, the pull request body's <code>What changed</code> section reads <code>Not available: the run's worktree could not be read</code>.</p>
       <button class="tick" type="button">Mark done</button></div></li>
   </ol>
   <details>
@@ -304,7 +300,7 @@ factory dashboard --detach --port 8765 <span class="c"># prints a URL with a tok
 
 <section id="existing">
   <h3>Add the factory to a project you already have</h3>
-  <p>Try it on a clone first: <code>git clone https://github.com/you/your-project.git factory-try</code>. Then do steps 2 and 3 of the first run inside the clone. <code>init</code> does not touch your <code>AGENTS.md</code>, CI or config. These changes came from a real run on a Python library with 175 tests:</p>
+  <p>Try it on a copy first. Clone the project, point <code>origin</code> at a private GitHub repo of your own, and push <code>main</code> there. Then, inside the copy, run step 2 of the first run and the <code>factory init --github</code> line from step 3. <code>init</code> does not touch your <code>AGENTS.md</code>, CI or config. These changes came from a real run on a Python library with 175 tests:</p>
   <ol class="steps" data-group="existing">
     <li><div><span>Keep your linter out of <code>factory/</code>, because the kit contains Python of its own. Before this change, <code>ruff check .</code> went from passing to 1,672 errors. Also limit your test runner to your own folders, for example with <code>testpaths = ["tests"]</code>.</span>
       <div class="code"><pre>[tool.ruff]
@@ -330,11 +326,12 @@ chmod +x scripts/check
 mkdir -p /tmp/taskdir     <span class="c"># run it the way the engine does</span>
 env -i HOME="$HOME" PATH="$PATH" FACTORY_TASK_DIR=/tmp/taskdir ./scripts/check; echo $?
 git status --short        <span class="c"># must show nothing new</span></pre></div><button class="tick" type="button">Mark done</button></div></li>
-    <li><div><span>Commit the changes on <code>main</code>, then give the factory a small, real task from your project.</span>
+    <li><div><span>Commit the changes on <code>main</code> and push them, then give the factory a small, real task from your project.</span>
       <div class="code"><pre>git add scripts/check pyproject.toml &amp;&amp; git commit -m "add the factory's verify step"
+git push origin main     <span class="c"># a run reads origin/main, not your local main</span>
 factory add "Test that a non-empty prompt is refused when the context window is zero" --type chore --no-run
 factory run --all</pre></div>
-      <p class="muted">In the real run, the worker added one test in the project's own style. <code>summary.md</code> read <code>Scope check passed · Gates 3 passed, 0 failed</code>. A pull request step needs <code>origin</code> to point at GitHub. With a local folder as the remote, the step failed with <code>git.auth_expired</code>.</p>
+      <p class="muted">In the real run, the worker added one test in the project's own style. <code>summary.md</code> read <code>Scope check passed · Gates 3 passed, 0 failed</code>. A pull request step needs <code>origin</code> to point at GitHub. With a local folder as the remote, the step failed with <code>git.auth_expired</code>. Not tried: a repo with branch protection or required CI checks.</p>
       <button class="tick" type="button">Mark done</button></div></li>
   </ol>
 </section>
@@ -500,6 +497,7 @@ factory abort &lt;run&gt;</pre></div>
     <li>In an administrator PowerShell, run <code>wsl --install -d Ubuntu</code> and restart. Do every step inside Ubuntu, and install every tool there too.</li>
     <li>Keep your repos in the Linux home folder, not under <code>/mnt/c</code>, because file modes such as the executable bit on <code>scripts/check</code> may not work there.</li>
     <li>Open the dashboard URL in a Windows browser. If systemd is not running, use <code>factory watch</code> instead of <code>schedule install</code>.</li>
+    <li><code>srt</code> on Linux needs a few system packages that its install notes list. <code>factory doctor</code> names a missing one.</li>
   </ul>
 </section>
 
@@ -507,7 +505,8 @@ factory abort &lt;run&gt;</pre></div>
   <h3>Clean up</h3>
   <div class="code"><pre>factory abort &lt;run&gt;                            <span class="c"># each open run (factory status --json lists them)</span>
 factory schedule remove                        <span class="c"># prints removed, or nothing to remove</span>
-kill &lt;pid&gt;                                     <span class="c"># the dashboard; pid is in dashboard.json. Not pkill -f</span>
+kill &lt;pid&gt;                                     <span class="c"># a --detach dashboard; pid is in dashboard.json. Not pkill -f</span>
+factory dashboard remove                       <span class="c"># an installed dashboard: launchd restarts it after kill</span>
 gh auth refresh -h github.com -s delete_repo   <span class="c"># once, if gh lacks the scope</span>
 gh repo delete you/factory-scratch --yes
 rm -rf scratch factory-try</pre></div>
@@ -523,14 +522,14 @@ rm -rf scratch factory-try</pre></div>
 
 <section id="router">
   <h3>Which program runs a command</h3>
-  <p>Every command starts in the launcher's <code>cli.py</code>. The launcher handles machine commands itself and hands everything else to <code>python -m factory_engine</code>. It sets <code>PYTHONPATH</code> to choose which copy of the engine runs. Click a command to see its route.</p>
+  <p>Every command starts in the launcher's <code>cli.py</code>. The launcher handles machine commands itself and hands everything else to <code>python -m factory_engine</code>. It sets <code>PYTHONPATH</code> to choose which copy of the engine runs: the run's snapshot when an argument is an existing run id, otherwise the repo's kit. Click a command to see its usual route.</p>
   <div class="panel stack">
     <div class="cmds" id="cmdList"></div>
     <div class="route" id="cmdRoute">
       <div data-r="launcher"><b>launcher</b>Runs inside the launcher. These commands act on the whole machine.</div>
       <div data-r="installed"><b>installed engine</b>Runs from <code>$FACTORY_SRC</code>, the source <code>init</code> copies the kit from.</div>
       <div data-r="repo"><b>repo kit</b>Runs <code>&lt;repo&gt;/factory/engine</code>, for commands that create runs or read a repo's runs.</div>
-      <div data-r="snapshot"><b>run snapshot</b>Runs <code>~/.factory/kits/&lt;hash&gt;</code> when the command names a run. A run keeps the kit it started with.</div>
+      <div data-r="snapshot"><b>run snapshot</b>Runs <code>~/.factory/kits/&lt;hash&gt;</code> when an argument is a run id. A run keeps the kit it started with.</div>
     </div>
     <p id="cmdWhy" class="muted"></p>
   </div>
@@ -550,7 +549,7 @@ rm -rf scratch factory-try</pre></div>
 
 <section id="triage">
   <h3>Triage playground</h3>
-  <p>A new run starts with <code>workflow: null</code>, and its first stage chooses one. <code>triage.triage_rules</code> tries four rules in order and stops at the first rule that decides. This playground uses the same rules and keywords as the code.</p>
+  <p>A new run starts with <code>workflow: null</code>, and its first stage chooses one. <code>triage.triage_rules</code> tries four rules in order and stops at the first rule that decides. A test runs this playground's code against <code>triage_rules</code> on sample requests.</p>
   <div class="panel stack">
     <div class="tabs" id="chan">
       <button type="button" aria-pressed="true" data-c="cli">factory add</button>
@@ -577,7 +576,7 @@ rm -rf scratch factory-try</pre></div>
 
 <section id="tick">
   <h3>The tick's decision table</h3>
-  <p>The tick never runs a worker. For each run, it reads the run's status and lock and decides whether to start an engine. The rules here match <code>decide()</code> in <code>launcher/factory_launcher/tick.py</code>, and a test checks every combination.</p>
+  <p>The tick never runs a worker. For each run, it reads the run's status and lock and decides whether to start an engine. A test runs this table's code against <code>decide()</code> in <code>launcher/factory_launcher/tick.py</code> for every status in the run schema.</p>
   <div class="panel stack">
     <div class="row">
       <label class="f">run.json status<select id="tkStatus"></select></label>
@@ -616,10 +615,44 @@ rm -rf scratch factory-try</pre></div>
   </table></div>
 </section>
 
-<footer>This page replaces <code>docs/tutorial.md</code>. <code>scripts/test_guide_matches_code.py</code> compares the data block below with the workflows, <code>triage.py</code>, <code>tick.py</code>, both CLIs, and the modules and functions the page names. Edit that block when the code changes.</footer>
+<footer>This page replaces <code>docs/tutorial.md</code>. <code>scripts/test_guide_matches_code.py</code> regenerates the workflow data from the YAML and checks the rest of the data block, and runs this page's tick and triage logic in Node against <code>tick.decide</code> and <code>triage_rules</code>. Prose outside the data block, such as the Part A steps, is checked only by reading. To refresh the workflow data after a YAML change, run <code>python3 scripts/test_guide_matches_code.py --write</code>.</footer>
 </div>
 
-<script type="application/json" id="guide-data">{"workflows":{"_triage":[{"id":"triage","tasks":[{"id":"rules","cmd":["factory","triage"]},{"id":"classify","skill":"classify"}],"gate":[{"check":"type-resolved"}],"approval":"when-low-confidence"}],"chore":[{"id":"implement","tasks":[{"id":"change","skill":"implement"}],"gate":[{"check":"scope-diff"},{"check":"lint-clean"}],"on_fail":{"goto":"implement","max":2}},{"id":"verify","tasks":[{"id":"check","cmd":["scripts/check"]}],"on_fail":{"goto":"implement","max":2}}],"bug-fix":[{"id":"reproduce","tasks":[{"id":"repro","skill":"reproduce"}],"gate":[{"cmd":["scripts/repro-fails.sh"]}]},{"id":"root-cause","tasks":[{"id":"cause","skill":"root-cause"}],"gate":[{"schema":"stage-report"},{"check":"evidence-cites-code"}]},{"id":"propose","tasks":[{"id":"plan","skill":"propose"}],"on_reject":"root-cause","approval":"human"},{"id":"fix","tasks":[{"id":"backend","skill":"fix"},{"id":"frontend","skill":"fix"}],"gate":[{"cmd":["make","build"]},{"check":"scope-diff"},{"check":"helpers-ledger"}],"on_fail":{"goto":"root-cause","max":2}},{"id":"verify","tasks":[{"id":"be-tests","cmd":["make","test-api"]},{"id":"fe-tests","cmd":["npm","--prefix","web","test"]},{"id":"e2e","cmd":["make","e2e"]}],"gate":[{"cmd":["scripts/repro-now-passes.sh"]},{"schema":"test-report"}],"on_fail":{"goto":"fix","max":3}},{"id":"review","tasks":[{"id":"standards","skill":"review-standards"},{"id":"spec","skill":"review-spec"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"fix","max":1}}],"feature":[{"id":"spec","tasks":[{"id":"validate","cmd":["factory","change","validate"]}]},{"id":"plan","tasks":[{"id":"plan","skill":"plan"}],"gate":[{"check":"scope-diff"}],"on_fail":{"goto":"plan","max":2},"on_reject":"plan","approval":"human"},{"id":"implement","tasks_from":"tracks","gate":[{"check":"scope-diff"},{"check":"lint-clean"}],"on_fail":{"goto":"implement","max":2,"route":"owning-tracks"}},{"id":"verify","tasks_from":"languages","gate":[{"schema":"test-report"}],"on_fail":{"goto":"implement","max":2,"route":"owning-tracks"}},{"id":"review","tasks":[{"id":"standards","skill":"review-standards"},{"id":"spec","skill":"review-spec"},{"id":"doubt","skill":"doubt"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"security","tasks":[{"id":"security","skill":"review-security"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"archive","tasks":[{"id":"archive","cmd":["factory","change","archive"]}]}],"feature-oneshot":[{"id":"spec","tasks":[{"id":"validate","cmd":["factory","change","validate"]}]},{"id":"implement","tasks":[{"id":"change","skill":"implement"}],"gate":[{"check":"scope-diff"},{"check":"lint-clean"}],"on_fail":{"goto":"implement","max":2}},{"id":"verify","tasks_from":"languages","gate":[{"schema":"test-report"}],"on_fail":{"goto":"implement","max":2}},{"id":"review","tasks":[{"id":"standards","skill":"review-standards"},{"id":"spec","skill":"review-spec"},{"id":"doubt","skill":"doubt"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"security","tasks":[{"id":"security","skill":"review-security"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"archive","tasks":[{"id":"archive","cmd":["factory","change","archive"]}]}]},"type_workflow":{"bug":"bug-fix","feature":"feature","new-app":"new-app","chore":"chore","research":"research"},"one_shot":"feature-oneshot","keywords":{"bug":["bug","fix","fails","failing","crash","broken","regression","error","exception"],"chore":["chore","bump","upgrade","cleanup","dependency","rename"],"feature":["feature","add","support","implement","enable"],"research":["research","investigate","compare","evaluate","spike"],"new-app":["scaffold","bootstrap","from scratch","new app"]},"confidence":{"rule":1.0,"keyword":0.9,"llm_below":0.8},"commands":{"launcher":["tick","watch","schedule","dashboard","inbox","doctor","config","triage","change"],"installed":["init","upgrade","doctor"],"notes":{"tick":"One scheduled pass: sync every repo, then start or resume the runs that can move.","watch":"Runs tick in a loop in the foreground.","schedule":"Writes the launchd or systemd entry that runs tick --all-repos.","dashboard":"Starts the read-only web view for every repo.","inbox":"Lists what waits on you, across all repos.","doctor":"Checks the machine, and the repo if you are in one.","config":"Writes the machine file, ~/.factory/config.yaml.","triage":"The rules task inside the triage stage. Writes triage.json.","change":"The spec and archive stages' command for an OpenSpec change.","init":"Copies the kit from the installed engine's folder and writes .factory/config/. With --github it also creates the labels and registers the repo.","upgrade":"Copies the kit again from the installed engine's folder.","add":"Creates a run from the CLI and starts it, unless you pass --no-run.","sync":"Reads labelled issues and inbox files and creates runs. Starts no engine.","status":"Lists the runs and stages in this repo. Add --json.","run":"Drives a run (or --all) in this terminal until it ends or parks.","decide":"Answers a human stop and starts the engine.","check":"Re-reads a decision file and shows its state.","open":"Opens the decision page in a browser.","note":"Queues a note for a task. A running worker restarts from a checkpoint to read it.","retry":"Runs a blocked stage once more.","goto":"Sends a blocked run back to a stage.","skip":"Passes a skippable gate, with a reason.","abort":"Ends a run as aborted.","resume":"Continues a run whose engine died.","where":"Prints every path of a run.","events":"Prints a run's recent events."},"snapshot":["run","decide","check","open","note","retry","goto","skip","abort","resume","where","events"]},"tick":{"statuses":["pending","running","awaiting_approval","blocked","retrying","done","failed","aborted"],"locks":["free","live","stale"],"rules":[{"repo_missing":true,"action":"repo missing","why":"The repo folder is gone. The run is reported as repo_missing and skipped."},{"status":["done","failed","aborted"],"action":"nothing","why":"The run has ended."},{"status":["pending"],"lock":["free"],"action":"start","why":"A new run. The tick spawns python -m factory_engine run <id>."},{"status":["running"],"lock":["stale"],"action":"resume","why":"run.json says running, but no process holds the lock, so the engine died. Resume recovers first."},{"status":["awaiting_approval"],"lock":["free"],"when":"answered_or_pr","action":"start","why":"You answered, or the pull request was merged, closed or turned red."},{"status":["blocked"],"lock":["free"],"when":"answered","action":"start","why":"Your answer to the blocked packet is on disk."},{"status":["retrying"],"lock":["free"],"action":"start","why":"An infrastructure wait. Try again."}],"otherwise":{"action":"nothing","why":"Nothing for an engine to do: it is waiting, or an engine already holds the lock."}},"loop":[["lock","engine/factory_engine/engine.py","_drive","Takes an flock on <run_dir>/lock and calls _pass_once until the run ends or parks. state.write_run refuses a caller that does not hold the lock."],["recover","engine/factory_engine/engine.py","_recover","Closes any attempt that a crash cut short, kills the leftover worker group when its start time matches, and resets the worktree to the last checkpoint."],["triage","engine/factory_engine/engine.py","_triage","Runs _triage.yaml, then sets run.workflow and makes the run branch, named after the run id."],["tasks","engine/factory_engine/engine.py","_execute_tasks","Stages run one at a time in file order; a stage's needs is only a readiness check. Tasks inside a stage form a DAG and run in parallel, within concurrency (4 per repo) and max_workers (6 per machine). Each slot is a file lock."],["worker","engine/factory_engine/engine.py","_start_task","Each task gets its own worktree on branch <run>--<task> and a prompt from build_prompt (skill, request, scope, feedback, notes, output schema). claude -p --permission-mode dontAsk runs in the sandbox and writes its output to $FACTORY_TASK_DIR."],["result","engine/factory_engine/engine.py","_record_result","On success: format the changed files, checkpoint, mark the task done. On failure: reset to the checkpoint, save discarded-N.patch, and retry (2 for a skill task, 0 for a cmd task)."],["join + gates","engine/factory_engine/engine.py","_join_and_gate","Applies each task's diff to the run branch with git apply --3way, then runs the gates (cmd, schema, check). The first failing gate resets the branch to pre_join."],["rework","engine/factory_engine/rework.py","route","Follows on_fail.goto and counts each loop in run.loops; past max the run blocks. It resets the target stage and every later stage (visit + 1), and writes feedback the next prompt reads."],["human stop","engine/factory_engine/engine.py","_human_stop","Writes decisions/<stage>.<visit>.yaml and an HTML page, then exits. Your answer is approved, rework (on_reject), reject (abort) or question (the stage runs again)."],["finish","engine/factory_engine/engine.py","_finish","Writes merge.json and summary.md (with Closes #N), pushes the branch and opens the pull request. The run then waits on the pull request."],["merge review","engine/factory_engine/engine.py","_merge_review","The tick reads the pull request. Merged: done. Closed: aborted. Red CI: the last stage's on_fail. Green and allowed by the merge policy: squash-merge."]],"modules":[["launcher/factory_launcher/cli.py","The command router: runs machine commands, hands the rest to an engine",["_dispatch","_tick_repos","_register_repo"]],["launcher/factory_launcher/tick.py","The scheduled pass: sync, then start or resume engines",["decide","tick"]],["launcher/factory_launcher/schedule.py","Writes the launchd plist or systemd timer",["install"]],["launcher/factory_launcher/server/app.py","Dashboard API: read state; POST decide, note, retry, goto, skip, abort",["_build_command"]],["engine/factory_engine/cli.py","The engine's commands",["_init","_add","_decide"]],["engine/factory_engine/api.py","The front door both CLIs call",["add","sync","decide","spawn_engine","doctor"]],["engine/factory_engine/kit.py","Copies the kit and writes the starter config",["init_repo","_copy_kit","upgrade"]],["engine/factory_engine/intake.py","Turns sources into requests and requests into runs",["normalize","sync","add","_create"]],["engine/factory_engine/gh.py","GitHub tracker: issues, labels, comments",["GitHubTracker","ensure_labels","list_new"]],["engine/factory_engine/triage.py","Rules and keywords that pick the workflow",["triage_rules","workflow_for","KEYWORDS"]],["engine/factory_engine/workflow.py","Loads and checks workflow YAML; expands tasks",["load_workflow","_parse_gate","expand_helpers"]],["engine/factory_engine/engine.py","The run loop and the only state writer",["_drive","_pass_once","_join_and_gate","_finish"]],["engine/factory_engine/state.py","State files, schema-checked and written atomically",["write_run","init_run"]],["engine/factory_engine/lock.py","The run lock",["lock_status"]],["engine/factory_engine/slots.py","Worker slots as file locks, shared across processes",["machine_pool","repo_pool"]],["engine/factory_engine/prompt.py","Builds the worker prompt; the helpers-ledger check",["build_prompt","check_helpers_ledger"]],["engine/factory_engine/adapters/worker/claude.py","Starts claude -p for a skill task",["ClaudeAdapter"]],["engine/factory_engine/adapters/worker/command.py","Runs cmd tasks and gates under srt",["CommandAdapter"]],["engine/factory_engine/gitops.py","Kit snapshot, worktrees, checkpoints, joins",["snapshot_kit","create_task_worktree","join"]],["engine/factory_engine/gates.py","Runs a stage's gates in order",["run_gates"]],["engine/factory_engine/checks.py","The registry of named checks",["CHECKS"]],["engine/factory_engine/rework.py","Classifies a failure and routes it along an edge",["classify","route","_go","write_feedback"]],["engine/factory_engine/decisions.py","Decision packets and the answers to them",["request","record","evaluate"]],["engine/factory_engine/delivery.py","Opens the PR; evaluates the merge policy",["write_sink","open_pr","evaluate_merge"]],["engine/factory_engine/summary.py","The PR body",["render_summary"]],["engine/factory_engine/skills.py","Finds the skill for a task",["resolve_skill"]],["engine/factory_engine/shims.py","Writes .claude/skills shims into each worktree",["generate_shims"]],["engine/factory_engine/toolchains.py","Detects languages from factory/languages/*.yaml",["detect","doctor_checks"]],["engine/factory_engine/usage.py","Token and attempt records, written before each attempt",["start_attempt"]]]}</script>
+<script type="application/json" id="guide-data">{"workflows":{"_triage":[{"id":"triage","tasks":[{"id":"rules","cmd":["factory","triage"]},{"id":"classify","skill":"classify"}],"gate":[{"check":"type-resolved"}],"approval":"when-low-confidence"}],"bug-fix":[{"id":"reproduce","tasks":[{"id":"repro","skill":"reproduce"}],"gate":[{"cmd":["scripts/repro-fails.sh"]}]},{"id":"root-cause","tasks":[{"id":"cause","skill":"root-cause"}],"gate":[{"schema":"stage-report"},{"check":"evidence-cites-code"}]},{"id":"propose","tasks":[{"id":"plan","skill":"propose"}],"approval":"human","on_reject":"root-cause"},{"id":"fix","tasks":[{"id":"backend","skill":"fix"},{"id":"frontend","skill":"fix"}],"gate":[{"cmd":["make","build"]},{"check":"scope-diff"},{"check":"helpers-ledger"}],"on_fail":{"goto":"root-cause","max":2},"on_conflict":{"goto":"fix","max":1}},{"id":"verify","tasks":[{"id":"be-tests","cmd":["make","test-api"]},{"id":"fe-tests","cmd":["npm","--prefix","web","test"]},{"id":"e2e","cmd":["make","e2e"]}],"gate":[{"cmd":["scripts/repro-now-passes.sh"]},{"schema":"test-report"}],"on_fail":{"goto":"fix","max":3}},{"id":"review","tasks":[{"id":"standards","skill":"review-standards"},{"id":"spec","skill":"review-spec"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"fix","max":1}}],"chore":[{"id":"implement","tasks":[{"id":"change","skill":"implement"}],"gate":[{"check":"scope-diff"},{"check":"lint-clean"}],"on_fail":{"goto":"implement","max":2}},{"id":"verify","tasks":[{"id":"check","cmd":["scripts/check"]}],"on_fail":{"goto":"implement","max":2}}],"feature":[{"id":"spec","tasks":[{"id":"validate","cmd":["factory","change","validate"]}]},{"id":"plan","tasks":[{"id":"plan","skill":"plan"}],"gate":[{"check":"scope-diff"}],"approval":"human","on_fail":{"goto":"plan","max":2},"on_reject":"plan"},{"id":"implement","tasks_from":"tracks","gate":[{"check":"scope-diff"},{"check":"lint-clean"}],"on_fail":{"goto":"implement","max":2,"route":"owning-tracks"}},{"id":"verify","tasks_from":"languages","gate":[{"schema":"test-report"}],"on_fail":{"goto":"implement","max":2,"route":"owning-tracks"}},{"id":"review","tasks":[{"id":"standards","skill":"review-standards"},{"id":"spec","skill":"review-spec"},{"id":"doubt","skill":"doubt"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"security","tasks":[{"id":"security","skill":"review-security"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"archive","tasks":[{"id":"archive","cmd":["factory","change","archive"]}]}],"feature-oneshot":[{"id":"spec","tasks":[{"id":"validate","cmd":["factory","change","validate"]}]},{"id":"implement","tasks":[{"id":"change","skill":"implement"}],"gate":[{"check":"scope-diff"},{"check":"lint-clean"}],"on_fail":{"goto":"implement","max":2}},{"id":"verify","tasks_from":"languages","gate":[{"schema":"test-report"}],"on_fail":{"goto":"implement","max":2}},{"id":"review","tasks":[{"id":"standards","skill":"review-standards"},{"id":"spec","skill":"review-spec"},{"id":"doubt","skill":"doubt"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"security","tasks":[{"id":"security","skill":"review-security"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"archive","tasks":[{"id":"archive","cmd":["factory","change","archive"]}]}]},"type_workflow":{"bug":"bug-fix","feature":"feature","new-app":"new-app","chore":"chore","research":"research"},"one_shot":"feature-oneshot","keywords":{"bug":["bug","fix","fails","failing","crash","broken","regression","error","exception"],"chore":["chore","bump","upgrade","cleanup","dependency","rename"],"feature":["feature","add","support","implement","enable"],"research":["research","investigate","compare","evaluate","spike"],"new-app":["scaffold","bootstrap","from scratch","new app"]},"confidence":{"rule":1.0,"keyword":0.9,"llm_below":0.8},"commands":{"launcher":["tick","watch","schedule","dashboard","inbox","doctor","config","triage","change"],"installed":["init","upgrade","doctor"],"notes":{"tick":"One scheduled pass: sync every repo, then start or resume the runs that can move.","watch":"Runs tick in a loop in the foreground.","schedule":"Writes the launchd or systemd entry that runs tick --all-repos.","dashboard":"Starts the read-only web view for every repo.","inbox":"Lists what waits on you, across all repos.","doctor":"Checks the machine, and the repo if you are in one.","config":"Writes the machine file, ~/.factory/config.yaml.","triage":"The rules task inside the triage stage. Writes triage.json.","change":"The spec and archive stages' command for an OpenSpec change.","init":"Copies the kit from the installed engine's folder and writes .factory/config/. With --github it also creates the labels and registers the repo.","upgrade":"Copies the kit again from the installed engine's folder.","add":"Creates a run from the CLI and starts it, unless you pass --no-run.","sync":"Reads labelled issues and inbox files and creates runs. Starts no engine.","status":"Lists the runs and stages in this repo. Add --json.","run":"Drives a run, or every run with --all, in this terminal until it ends or parks.","decide":"Answers a human stop and starts the engine.","check":"Re-reads a decision file and shows its state.","open":"Opens the decision page in a browser.","note":"Queues a note for a task. A running worker restarts from a checkpoint to read it.","retry":"Runs a blocked stage once more.","goto":"Sends a blocked run back to a stage.","skip":"Passes a skippable gate, with a reason.","abort":"Ends a run as aborted.","resume":"Continues a run whose engine died.","where":"Prints every path of a run.","events":"Prints a run's recent events."},"snapshot":["run","decide","check","open","note","retry","goto","skip","abort","resume","where","events"]},"tick":{"statuses":["pending","running","retrying","awaiting_approval","blocked","done","failed","aborted"],"locks":["free","live","stale"],"rules":[{"repo_missing":true,"action":"repo missing","why":"The repo folder is gone. The run is reported as repo_missing and skipped."},{"status":["done","failed","aborted"],"action":"nothing","why":"The run has ended."},{"status":["pending"],"lock":["free"],"action":"start","why":"A new run. The tick spawns python -m factory_engine run <id>."},{"status":["running"],"lock":["stale"],"action":"resume","why":"run.json says running, but no process holds the lock, so the engine died. Resume recovers first."},{"status":["awaiting_approval"],"lock":["free"],"when":"answered_or_pr","action":"start","why":"You answered, or the pull request was merged, closed or turned red."},{"status":["blocked"],"lock":["free"],"when":"answered","action":"start","why":"Your answer to the blocked packet is on disk."},{"status":["retrying"],"lock":["free"],"action":"start","why":"An infrastructure wait. Try again."}],"otherwise":{"action":"nothing","why":"Nothing for an engine to do: it is waiting, or an engine already holds the lock."}},"loop":[["lock","engine/factory_engine/engine.py","_drive","Takes an flock on <run_dir>/lock and calls _pass_once until the run ends or parks. state.write_run refuses a caller that does not hold the lock."],["recover","engine/factory_engine/engine.py","_recover","Closes any attempt that a crash cut short, kills the leftover worker group when its start time matches, and resets the worktree to the last checkpoint."],["triage","engine/factory_engine/engine.py","_triage","Runs _triage.yaml, then sets run.workflow and makes the run branch, named after the run id."],["tasks","engine/factory_engine/engine.py","_execute_tasks","Stages run one at a time in file order; a stage's needs is only a readiness check. Tasks inside a stage form a DAG and run in parallel, within concurrency (4 per repo) and max_workers (6 per machine). Each slot is a file lock."],["worker","engine/factory_engine/engine.py","_start_task","Each task gets its own worktree on branch <run>--<task> and a prompt from build_prompt (skill, request, scope, feedback, notes, output schema). claude -p --permission-mode dontAsk runs in the sandbox and writes its output to $FACTORY_TASK_DIR."],["result","engine/factory_engine/engine.py","_record_result","On success: format the changed files, checkpoint, mark the task done. On failure: reset to the checkpoint, save discarded-N.patch, and retry (2 for a skill task, 0 for a cmd task)."],["join + gates","engine/factory_engine/engine.py","_join_and_gate","Applies each task's diff to the run branch with git apply --3way. A merge conflict follows on_conflict, with its own loop count. Then it runs the gates (cmd, schema, check); the first failing gate resets the branch to pre_join."],["rework","engine/factory_engine/rework.py","route","Follows on_fail.goto and counts each loop in run.loops; past max the run blocks. It resets the target stage and every later stage (visit + 1), and writes feedback the next prompt reads."],["human stop","engine/factory_engine/engine.py","_human_stop","Writes decisions/<stage>.<visit>.yaml and an HTML page, then exits. Your answer is approved, rework (on_reject), reject (abort) or question (the stage runs again)."],["finish","engine/factory_engine/engine.py","_finish","Writes merge.json and summary.md (with Closes #N), pushes the branch and opens the pull request. The run then waits on the pull request."],["merge review","engine/factory_engine/engine.py","_merge_review","The tick reads the pull request. Merged: done. Closed: aborted. Red CI: the last stage's on_fail. Green and allowed by the merge policy: squash-merge."]],"modules":[["launcher/factory_launcher/cli.py","The command router: runs machine commands, hands the rest to an engine",["_dispatch","_tick_repos","_register_repo"]],["launcher/factory_launcher/tick.py","The scheduled pass: sync, then start or resume engines",["decide","tick"]],["launcher/factory_launcher/schedule.py","Writes the launchd plist or systemd timer",["install"]],["launcher/factory_launcher/server/app.py","Dashboard API: read state; POST decide, note, retry, goto, skip, abort",["_build_command"]],["engine/factory_engine/cli.py","The engine's commands",["_init","_add","_decide"]],["engine/factory_engine/api.py","The front door both CLIs call",["add","sync","decide","spawn_engine","doctor"]],["engine/factory_engine/kit.py","Copies the kit and writes the starter config",["init_repo","_copy_kit","upgrade"]],["engine/factory_engine/intake.py","Turns sources into requests and requests into runs",["normalize","sync","add","_create"]],["engine/factory_engine/gh.py","GitHub tracker: issues, labels, comments",["GitHubTracker","ensure_labels","list_new"]],["engine/factory_engine/triage.py","Rules and keywords that pick the workflow",["triage_rules","workflow_for","KEYWORDS"]],["engine/factory_engine/workflow.py","Loads and checks workflow YAML; expands tasks",["load_workflow","_parse_gate","expand_helpers"]],["engine/factory_engine/engine.py","The run loop and the only state writer",["_drive","_pass_once","_join_and_gate","_finish"]],["engine/factory_engine/state.py","State files, schema-checked and written atomically",["write_run","init_run"]],["engine/factory_engine/lock.py","The run lock",["lock_status"]],["engine/factory_engine/slots.py","Worker slots as file locks, shared across processes",["machine_pool","repo_pool"]],["engine/factory_engine/prompt.py","Builds the worker prompt; the helpers-ledger check",["build_prompt","check_helpers_ledger"]],["engine/factory_engine/adapters/worker/claude.py","Starts claude -p for a skill task",["ClaudeAdapter"]],["engine/factory_engine/adapters/worker/command.py","Runs cmd tasks and gates under srt",["CommandAdapter"]],["engine/factory_engine/gitops.py","Kit snapshot, worktrees, checkpoints, joins",["snapshot_kit","create_task_worktree","join"]],["engine/factory_engine/gates.py","Runs a stage's gates in order",["run_gates"]],["engine/factory_engine/checks.py","The registry of named checks",["CHECKS"]],["engine/factory_engine/rework.py","Classifies a failure and routes it along an edge",["classify","route","_go","write_feedback"]],["engine/factory_engine/decisions.py","Decision packets and the answers to them",["request","record","evaluate"]],["engine/factory_engine/delivery.py","Opens the PR; evaluates the merge policy",["write_sink","open_pr","evaluate_merge"]],["engine/factory_engine/summary.py","The PR body",["render_summary"]],["engine/factory_engine/skills.py","Finds the skill for a task",["resolve_skill"]],["engine/factory_engine/shims.py","Writes .claude/skills shims into each worktree",["generate_shims"]],["engine/factory_engine/toolchains.py","Detects languages from factory/languages/*.yaml",["detect","doctor_checks"]],["engine/factory_engine/usage.py","Token and attempt records, written before each attempt",["start_attempt"]]]}</script>
+<script id="guide-logic">
+/* Pure functions over the data block. scripts/test_guide_matches_code.py runs them in Node against the code. */
+var GuideLogic=(function(){
+  var WORD=/[\p{L}\p{N}_]/u;
+  function hasWord(text,w){var i=text.indexOf(w);
+    while(i!==-1){var a=i===0||!WORD.test(text[i-1]),b=i+w.length>=text.length||!WORD.test(text[i+w.length]);
+      if(a&&b)return true;i=text.indexOf(w,i+1)}return false}
+  function keywordHits(D,text){var hits={};Object.keys(D.keywords).forEach(function(t){
+    var h=D.keywords[t].filter(function(w){return hasWord(text,w)});if(h.length)hits[t]=h});return hits}
+  function workflowFor(D,type,runbooks){return type==="feature"&&!runbooks?D.one_shot:D.type_workflow[type]}
+  /* req: {title, body, labels, type, type_source, runbooks}; same order as triage.triage_rules */
+  function triage(D,req){var text=(req.title+"\n"+req.body).toLowerCase(),R=D.confidence;
+    var res=function(t,c,s){return {type:t,workflow:workflowFor(D,t,req.runbooks),confidence:c,type_source:s}};
+    if(req.type&&req.type_source==="explicit")return res(req.type,R.rule,"explicit");
+    var lab={};(req.labels||[]).forEach(function(l){l=l.trim().toLowerCase();if(D.type_workflow.hasOwnProperty(l))lab[l]=1});
+    var labelled=Object.keys(lab).sort();
+    if(labelled.length===1)return res(labelled[0],R.rule,"label");
+    if(req.type&&req.type_source==="front_matter")return res(req.type,R.rule,"front_matter");
+    var hits=keywordHits(D,text),m=Object.keys(hits);
+    if(m.length===1)return res(m[0],R.keyword,"keyword");
+    return {type:null,workflow:null,confidence:0,type_source:"keyword"}}
+  function tickDecide(D,status,lock,repo,answered,pr){
+    for(var i=0;i<D.tick.rules.length;i++){var r=D.tick.rules[i];
+      if(r.repo_missing){if(!repo)return r;continue}
+      if(r.status&&r.status.indexOf(status)<0)continue;
+      if(r.lock&&r.lock.indexOf(lock)<0)continue;
+      if(r.when==="answered"&&!answered)continue;
+      if(r.when==="answered_or_pr"&&!(answered||pr))continue;
+      return r}
+    return D.tick.otherwise}
+  return {hasWord:hasWord,keywordHits:keywordHits,triage:triage,tickDecide:tickDecide};
+})();
+if(typeof module!=="undefined")module.exports=GuideLogic;
+</script>
 <script>
 (()=>{
 document.body.classList.remove("js-off");
@@ -651,12 +684,11 @@ const showTab=t=>tabs.forEach(o=>{o.setAttribute("aria-selected",String(o===t));
 tabs.forEach(t=>t.addEventListener("click",()=>showTab(t)));showTab(tabs[0]);
 
 /* ---------------- simulator ---------------- */
-const RUN_IDS={"chore":"greet-with-an-exclamation-mark-zavus","bug-fix":"login-500-on-plus-email-k3m9q","feature":"add-csv-export-p2x7d","feature-oneshot":"add-json-flag-to-export-q81rw"};
 const FROM={tracks:["skill","one implement task per track"],languages:["cmd","one test task per language"]};
 const gateName=g=>g.cmd?g.cmd.join(" "):g.check?g.check:"schema: "+g.schema;
 const toStage=(s,sys)=>({id:s.id,sys:!!sys,
   tasks:s.tasks?s.tasks.map(t=>[t.id,t.skill?"skill":"cmd",t.skill||t.cmd.join(" ")]):[[s.tasks_from,...FROM[s.tasks_from]]],
-  gates:(s.gate||[]).map(gateName),on_fail:s.on_fail?[s.on_fail.goto,s.on_fail.max]:null,owning:!!(s.on_fail&&s.on_fail.route==="owning-tracks"),
+  gates:(s.gate||[]).map(gateName),on_fail:s.on_fail?[s.on_fail.goto,s.on_fail.max]:null,on_conflict:s.on_conflict?[s.on_conflict.goto,s.on_conflict.max]:null,owning:!!(s.on_fail&&s.on_fail.route==="owning-tracks"),
   human:s.approval==="human",on_reject:s.on_reject||null});
 const WF_KEYS=Object.keys(D.workflows).filter(k=>!k.startsWith("_"));
 $("#simWf").innerHTML=WF_KEYS.map(k=>`<option${k==="bug-fix"?" selected":""}>${k}</option>`).join("");
@@ -666,7 +698,7 @@ function fillFail(){const st=D.workflows[$("#simWf").value].map(s=>toStage(s));
   $("#simFail").innerHTML='<option value="">none</option>'+st.filter(s=>s.on_fail).map(s=>`<option value="${s.id}">${s.id} → ${s.on_fail[0]} (max ${s.on_fail[1]})</option>`).join("");
   const pick=st.find(s=>s.id==="verify"&&s.on_fail);$("#simFail").value=pick?"verify":""}
 function reset(){stop();const key=$("#simWf").value;
-  S={key,run:RUN_IDS[key]||key+"-x1y2z",type:Object.entries(D.type_workflow).find(([t,w])=>w===key)?.[0]||"feature",
+  S={key,run:"example-"+key+"-x1y2z",type:Object.entries(D.type_workflow).find(([t,w])=>w===key)?.[0]||"feature",
     stages:[toStage(D.workflows._triage[0],true),...D.workflows[key].map(s=>toStage(s))].map(s=>({...s,st:"todo",visit:1,phase:null})),
     idx:0,status:"pending",loops:{},failUsed:false,waiting:null,ended:false,seq:0,log:[],flash:null,pr:"todo"};
   ev("run_created",`${S.run} · workflow: null`);render()}
@@ -676,6 +708,7 @@ function loopOrBlock(key,to,max,why){const n=(S.loops[key]||0)+1;
   if(n>max){S.status="blocked";S.waiting="blocked";ev("run_blocked",`${key} reached its limit of ${max} loops`,"bad");return false}
   S.loops[key]=n;ev("rework",`${why} · goto ${to} · loop ${n} of ${max} · feedback written`,"wait");return true}
 function step(){
+  if(S.flash)return;
   if(S.ended||S.waiting){stop();render();return}
   if(S.idx>=S.stages.length){S.status="awaiting_approval";S.waiting="pr";S.pr="wait";
     ev("merge_evaluated","merge.json · policy: human");ev("pr_opened",`branch ${S.run} · body summary.md`,"wait");stop();render();return}
@@ -729,7 +762,7 @@ function render(){
     <dt>stage</dt><dd>${atEnd?"delivery":esc(cur.id)}</dd>
     <dt>tasks</dt><dd>${atEnd?"push the branch, open the PR":cur.tasks.map(t=>`<span class="chip ${t[1]==="skill"?"acc":""}">${t[1]}</span> ${esc(t[2])}`).join("<br>")}</dd>
     <dt>gates</dt><dd>${atEnd?"none":(cur.gates.map(g=>`<code>${esc(g)}</code>`).join(" ")||"none: the task's exit code decides")}</dd>
-    <dt>run.loops</dt><dd><code>${esc(loops)}</code></dd>`;
+    <dt>run.loops</dt><dd><code>${esc(loops)}</code></dd>${!atEnd&&cur.on_conflict?`<dt>on_conflict</dt><dd>a merge conflict at join goes to <code>${esc(cur.on_conflict[0])}</code>, max ${cur.on_conflict[1]}, with its own loop count</dd>`:""}`;
   $("#simActions").innerHTML=S.waiting==="approval"?`<span class="chip wait">engine exited · waiting for you</span><button class="btn ok" type="button" data-a="approve">Approve</button><button class="btn wait" type="button" data-a="rework">Rework</button><button class="btn bad" type="button" data-a="reject">Reject</button>`
    :S.waiting==="pr"?`<span class="chip wait">PR open</span><button class="btn ok" type="button" data-a="merge">Merge, then tick</button><button class="btn bad" type="button" data-a="red">CI goes red</button>`
    :S.waiting==="blocked"?`<span class="chip bad">blocked</span><button class="btn" type="button" data-a="retry">factory retry</button><button class="btn bad" type="button" data-a="abort">factory abort</button>`
@@ -750,7 +783,8 @@ const routeOf=name=>C.launcher.includes(name)?"launcher":C.installed.includes(na
 $("#cmdList").innerHTML=Object.keys(C.notes).map(c=>`<button type="button" aria-pressed="false" data-c="${c}">${c}</button>`).join("");
 function pick(name){$$("#cmdList button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.c===name)));
   const r=routeOf(name);$$("#cmdRoute div").forEach(d=>d.classList.toggle("on",d.dataset.r===r));
-  $("#cmdWhy").innerHTML=`<code>factory ${esc(name)}</code>: ${esc(C.notes[name])}`}
+  const extra=r==="snapshot"?" With no run id (for example <code>run --all</code>), it runs on the repo kit.":"";
+  $("#cmdWhy").innerHTML=`<code>factory ${esc(name)}</code>: ${esc(C.notes[name])}${extra}`}
 $("#cmdList").addEventListener("click",e=>{const b=e.target.closest("button");if(b)pick(b.dataset.c)});
 pick("decide");
 
@@ -782,33 +816,32 @@ const TYPES=Object.keys(D.type_workflow),SHIPPED=new Set(WF_KEYS);
 const typeOpts='<option value="">(none)</option>'+TYPES.map(t=>`<option>${t}</option>`).join("");
 $("#trType").innerHTML=typeOpts;$("#trFm").innerHTML=typeOpts;
 $("#trLabels").innerHTML=TYPES.map(t=>`<label><input type="checkbox" value="${t}"> ${t}</label>`).join("");
-const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
 let chan="cli";
 function triage(){
   $$("[data-only]").forEach(el=>el.hidden=el.dataset.only!==chan);
   const title=$("#trTitle").value,text=(title+"\n"+$("#trBody").value).toLowerCase();
   const runbooks=chan==="inbox"&&$("#trRunbooks").checked;
-  const wfFor=t=>t==="feature"&&!runbooks?D.one_shot:D.type_workflow[t];
   const explicit=chan==="cli"?$("#trType").value:"",fm=chan==="inbox"?$("#trFm").value:"";
   const labels=chan==="github"?$$("#trLabels input:checked").map(i=>i.value):[];
-  const hits={};for(const [t,ws] of Object.entries(D.keywords)){const h=ws.filter(w=>new RegExp(`\\b${reEsc(w)}\\b`).test(text));if(h.length)hits[t]=h}
+  const hits=GuideLogic.keywordHits(D,text);
   if(!title.trim()){$("#trOut").innerHTML=`<span class="big" style="color:var(--bad)">intake.invalid</span><span>The request has no title, so no run is created${chan==="github"?" and the issue gets factory:invalid":""}.</span>`;return}
-  let type=null,src="keyword",conf=0,why="";
-  if(explicit){type=explicit;src="explicit";conf=D.confidence.rule;why="You passed <code>--type</code>."}
-  else if(labels.length===1){type=labels[0];src="label";conf=D.confidence.rule;why=`Exactly one type label: <code>${labels[0]}</code>.`}
-  else if(fm){type=fm;src="front_matter";conf=D.confidence.rule;why=`Front matter says <code>type: ${fm}</code>.`}
-  else{const m=Object.keys(hits);
-    if(m.length===1){type=m[0];conf=D.confidence.keyword;why=`Only <code>${m[0]}</code> keywords matched: ${hits[m[0]].map(w=>`“${esc(w)}”`).join(", ")}.`}
-    else if(m.length>1)why=`Keywords for more than one type matched (${m.map(t=>`${t}: ${hits[t].map(esc).join("/")}`).join("; ")}), so no rule decides.`;
-    else why="No rule and no keyword matched."}
-  if(labels.length>1&&src==="keyword")why=`${labels.length} type labels count as none. `+why;
-  const wf=type?wfFor(type):null,warn=[];
+  const r=GuideLogic.triage(D,{title,body:$("#trBody").value,labels,runbooks,
+    type:explicit||fm||null,type_source:explicit?"explicit":fm?"front_matter":null});
+  const type=r.type,src=r.type_source,conf=r.confidence,m=Object.keys(hits);
+  const lab=[...new Set(labels)];
+  const why=src==="explicit"?"You passed <code>--type</code>.":src==="label"?`Exactly one type label: <code>${type}</code>.`
+    :src==="front_matter"?`Front matter says <code>type: ${type}</code>.`
+    :type?`Only <code>${type}</code> keywords matched: ${hits[type].map(w=>`“${esc(w)}”`).join(", ")}.`
+    :m.length>1?`Keywords for more than one type matched (${m.map(t=>`${t}: ${hits[t].map(esc).join("/")}`).join("; ")}), so no rule decides.`
+    :"No rule and no keyword matched.";
+  const note=lab.length>1&&src!=="label"?`${lab.length} type labels count as none. `:"";
+  const wf=r.workflow,warn=[];
   if(conf<D.confidence.llm_below)warn.push("The <code>classify</code> LLM task runs next. If it is still unsure, the run stops at triage and offers you up to four workflows.");
   if(wf&&!SHIPPED.has(wf))warn.push(`The kit has no <code>${wf}.yaml</code>, so this run fails when it loads the workflow.`);
   if(type==="feature"&&chan!=="inbox")warn.push(chan==="github"?"An issue can't name an OpenSpec change, so <code>spec</code> fails with <code>change.not_named</code>.":"Unless <code>--files</code> names a change, <code>spec</code> fails with <code>change.not_named</code>.");
   $("#trOut").innerHTML=`<div class="row" style="align-items:center"><span class="big">${type?`${type} → ${wf}`:"type: null"}</span>
     <span><span class="chip ${conf>=D.confidence.llm_below?"ok":"wait"}">confidence ${conf.toFixed(1)}</span> <span class="chip">type_source: ${src}</span></span></div>
-    <div class="meter" aria-hidden="true"><i style="width:${conf*100}%"></i></div><span>${why}</span>${warn.map(w=>`<span class="warn">${w}</span>`).join("")}`}
+    <div class="meter" aria-hidden="true"><i style="width:${conf*100}%"></i></div><span>${note}${why}</span>${warn.map(w=>`<span class="warn">${w}</span>`).join("")}`}
 $("#chan").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;chan=b.dataset.c;$$("#chan button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));triage()});
 ["#trTitle","#trBody","#trType","#trFm","#trRunbooks"].forEach(s=>$(s).addEventListener("input",triage));
 $("#trLabels").addEventListener("change",triage);triage();
@@ -818,16 +851,7 @@ $("#loopList").innerHTML=D.loop.map(([step,file,fn,text])=>`<li><b>${esc(step)}<
 
 /* ---------------- tick table: the same rules the test checks against tick.decide ---------------- */
 $("#tkStatus").innerHTML=D.tick.statuses.map(s=>`<option${s==="awaiting_approval"?" selected":""}>${s}</option>`).join("");
-function tickDecide(status,lock,repo,answered,pr){
-  for(const r of D.tick.rules){
-    if(r.repo_missing){if(!repo)return r;continue}
-    if(r.status&&!r.status.includes(status))continue;
-    if(r.lock&&!r.lock.includes(lock))continue;
-    if(r.when==="answered"&&!answered)continue;
-    if(r.when==="answered_or_pr"&&!(answered||pr))continue;
-    return r}
-  return D.tick.otherwise}
-function tk(){const r=tickDecide($("#tkStatus").value,$("#tkLock").value,$("#tkRepo").checked,$("#tkAns").checked,$("#tkPr").checked);
+function tk(){const r=GuideLogic.tickDecide(D,$("#tkStatus").value,$("#tkLock").value,$("#tkRepo").checked,$("#tkAns").checked,$("#tkPr").checked);
   const t=$("#tkOut");t.textContent=r.action;t.style.color=r.action==="start"||r.action==="resume"?"var(--ok)":r.action==="repo missing"?"var(--bad)":"var(--muted)";$("#tkWhy").textContent=r.why}
 ["#tkStatus","#tkLock","#tkAns","#tkPr","#tkRepo"].forEach(s=>$(s).addEventListener("input",tk));tk();
 
