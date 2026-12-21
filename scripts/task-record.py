@@ -2,7 +2,7 @@
 
     python3 -I scripts/task-record.py write [--base origin/main]
     python3 -I scripts/task-record.py report [docs/retro] [--html PATH]
-    python3 -I scripts/task-record.py facts [docs/retro] --out PATH
+    python3 -I scripts/task-record.py facts [docs/retro] --out PATH [--sessions-root DIR]
 
 `write` makes docs/retro/<branch>.json from the Claude Code transcripts of the sessions that worked on this branch,
 and from git. Each branch owns its file, and no other branch writes it, so merges cannot conflict. `report` totals a
@@ -664,12 +664,9 @@ def _add_into(total, more):
         total[k] = total.get(k, 0) + v
 
 
-def build_record(root, base, sessions_root):
-    branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
-    g = read_git(root, base)
-    sessions = find_sessions(root, branch, g["agent_runs"], sessions_root)
-    parts = [read_session(p, sorted((p.parent / sid / "subagents").glob("agent-*.jsonl")))
-             for sid, p in sessions.items()]
+def combine_sessions(parts):
+    """What `parts` (read_session results) add up to: the summed half of a cost file. build_record writes it for a
+    branch's sessions; facts takes it for one session at a time, so a session named by several files counts once."""
     buckets, prompts, hooks = defaultdict(float), Counter(), defaultdict(float)
     tokens = {"main": {}, "subagent": {}, "by_activity": {}}
     friction = {"tool_errors": 0, "interrupts": 0, "secret_scans": 0, "slow": []}
@@ -692,13 +689,10 @@ def build_record(root, base, sessions_root):
             friction[k] += s["friction"][k]
         friction["slow"] += s["friction"]["slow"]
     return {
-        "task": branch.split("/")[-1], "branch": branch, "base": base, "sessions": sorted(sessions),
-        "commits": g["commits"], "lines": g["lines"], "adrs_added": g["adrs_added"], "agent_runs": g["agent_runs"],
         "time": {"wall_s": round(wall, 1), "buckets": {k: round(v, 1) for k, v in buckets.items() if v}},
         "tokens": tokens,
         "prompts": dict(prompts),
         "owner_decisions": owner,
-        "agent_decisions": g["agent_decisions"],
         "friction": friction,
         "hooks": {k: round(v, 1) for k, v in hooks.items()},
         # read_session's wait and command fields, which facts() reads (#403: they were computed and then dropped).
@@ -707,6 +701,25 @@ def build_record(root, base, sessions_root):
         "commands": _sum_commands(s["commands"] for s in parts),
         "gh_repeat_reads": {k: round(sum(s["gh_repeat_reads"][k] for s in parts), 1) for k in ("n", "s")},
         "notify_gaps": _sum_gaps(s["notify_gaps"] for s in parts),
+    }
+
+
+def _read_with_subagents(sid, path):
+    return read_session(path, sorted((path.parent / sid / "subagents").glob("agent-*.jsonl")))
+
+
+def build_record(root, base, sessions_root):
+    branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    g = read_git(root, base)
+    sessions = find_sessions(root, branch, g["agent_runs"], sessions_root)
+    c = combine_sessions([_read_with_subagents(sid, p) for sid, p in sessions.items()])
+    return {
+        "task": branch.split("/")[-1], "branch": branch, "base": base, "sessions": sorted(sessions),
+        "commits": g["commits"], "lines": g["lines"], "adrs_added": g["adrs_added"], "agent_runs": g["agent_runs"],
+        "time": c["time"], "tokens": c["tokens"], "prompts": c["prompts"], "owner_decisions": c["owner_decisions"],
+        "agent_decisions": g["agent_decisions"],
+        **{k: c[k] for k in ("friction", "hooks", "reply_gaps", "question_wait_s", "commands", "gh_repeat_reads",
+                             "notify_gaps")},
     }
 
 
@@ -798,8 +811,35 @@ def _sum_slots(records, key):
     return out
 
 
-def facts(records):
-    """The numbers a retro reads, reduced from the records. Every threshold in `signals` reads only these."""
+def count_sessions_once(records, sessions_root):
+    """The records with each session counted once, and how. A cost file holds whole sessions summed, so a session that
+    touched several branches is in several files. Each session named by a record whose sessions are all on this machine
+    is read once from its transcript and stands in for those records. A record with a session not here, or with none,
+    is counted as written."""
+    unique = sorted({sid for r in records for sid in r.get("sessions") or []})
+    here = {}
+    if unique and sessions_root is not None:
+        wanted = set(unique)
+        for p in sorted(Path(sessions_root).glob("*/*.jsonl")):
+            if p.stem in wanted:
+                here.setdefault(p.stem, p)
+    as_written, read = [], set()
+    for r in records:
+        ids = r.get("sessions") or []
+        if ids and not r.get("no_session") and all(sid in here for sid in ids):
+            read.update(ids)
+        else:
+            as_written.append(r)
+    # One combine per session: its owner answers are deduped within it, never against another session's, since a page
+    # answer is keyed by its card id (D1) and every decision page reuses D1 to D5.
+    once = [{**combine_sessions([_read_with_subagents(sid, here[sid])]), "agent_decisions": []} for sid in sorted(read)]
+    return as_written + once, {"unique": len(unique), "read_once": len(read), "files_counted_as_written": len(as_written)}
+
+
+def facts(records, sessions_root=None):
+    """The numbers a retro reads, reduced from the records. Every threshold in `signals` reads only these. With
+    `sessions_root`, each session is counted once across the records (see count_sessions_once)."""
+    records, counted = count_sessions_once(records, sessions_root)
     m = merge_records(records)
     b = m["time"]["buckets"]
     active = sum(v for k, v in b.items() if k != AWAY)
@@ -843,6 +883,7 @@ def facts(records):
         },
         "commands": {k: {f: round(x, 1) for f, x in v.items()} for k, v in cmds.items()},
         "gh_repeat_reads": reads,
+        "sessions": counted,
     }
 
 
@@ -1085,13 +1126,16 @@ def main(argv=None):
     fx = sub.add_parser("facts")
     fx.add_argument("folder", nargs="?", default=RETRO)
     fx.add_argument("--out", type=Path, required=True)
+    fx.add_argument("--sessions-root", type=Path, default=Path.home() / ".claude/projects")
     a = ap.parse_args(argv)
     if a.cmd == "facts":
         records = load_records(a.folder)
-        f = facts(records)
+        f = facts(records, a.sessions_root)
         bundle = {"facts": f, "signals": signals(f), "records": len(records)}
         a.out.write_text(json.dumps(bundle, indent=2, default=list) + "\n", encoding="utf-8")
-        print(f"wrote {a.out} ({len(records)} records, {len(bundle['signals'])} signals)")
+        c = f["sessions"]
+        print(f"wrote {a.out} ({len(records)} records, {len(bundle['signals'])} signals; {c['unique']} sessions, "
+              f"{c['read_once']} read once, {c['files_counted_as_written']} files counted as written)")
         return 0
     if a.cmd == "report":
         records = load_records(a.folder)

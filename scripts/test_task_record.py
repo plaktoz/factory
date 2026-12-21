@@ -763,3 +763,59 @@ def test_two_sessions_wait_and_command_fields_are_summed(monkeypatch):
            "gh_repeat_reads": {"n": 2, "s": 1.0}, "notify_gaps": {}}
     assert tr._sum_gaps([one["reply_gaps"], two["reply_gaps"]]) == {"status": {"n": 3, "s": 15.5}}
     assert tr._sum_commands([one["commands"], two["commands"]]) == {"gh pr view": {"n": 3, "s": 3.5}}
+
+
+# ---- each session once across the cost files (ADR retro-counts-each-session-once) ------------------------------------
+
+def _session_store(tmp_path, sid="99991111-0000"):
+    """One transcript under a sessions root: 80 s of activity and one answered question."""
+    root = tmp_path / "sessions"
+    (root / "-p").mkdir(parents=True)
+    (root / "-p" / f"{sid}.jsonl").write_text("\n".join([
+        prompt(0, "go"),
+        asst(5, "m1", "tool_use", [("AskUserQuestion", {"questions": [
+            {"question": "Which one?", "options": [{"label": "A (Recommended)"}, {"label": "B"}]}]})]),
+        result(65, "m1-0", answers={"Which one?": "A (Recommended)"}),
+        asst(80, "m2", "end_turn", text="Done."),
+    ]) + "\n")
+    return root, sid
+
+
+def _cost_file(root, sid, branch):
+    """A cost file for a branch whose only session is `sid`: that session's figures, as build_record sums them."""
+    return {**tr.read_session(root / "-p" / f"{sid}.jsonl", []),
+            "task": branch, "branch": branch, "sessions": [sid], "agent_decisions": []}
+
+
+def test_a_session_named_by_two_cost_files_counts_once(tmp_path):
+    root, sid = _session_store(tmp_path)
+    one = tr.facts([_cost_file(root, sid, "a")], root)
+    two = tr.facts([_cost_file(root, sid, "a"), _cost_file(root, sid, "b")], root)
+    assert one["active_s"] == two["active_s"] == 80
+    assert one["decisions"]["answered"] == two["decisions"]["answered"] == 1
+    assert two["waiting"]["question"]["n"] == 1
+    assert two["sessions"] == {"unique": 1, "read_once": 1, "files_counted_as_written": 0}
+
+
+def test_a_cost_file_whose_session_is_not_on_this_machine_is_counted_as_written(tmp_path):
+    root, sid = _session_store(tmp_path)
+    away = _rec(None, sessions=["77770000-0000"], time={"wall_s": 50, "buckets": {"think_reply": 50}},
+                owner_decisions=[{"source": "question", "header": "Elsewhere", "outcome": "followed", "day": "2026-11-21"}])
+    empty = _rec(None, sessions=[], no_session=True, time={"wall_s": 7, "buckets": {"think_reply": 7}})
+    f = tr.facts([_cost_file(root, sid, "a"), away, empty], root)
+    assert f["active_s"] == 80 + 50 + 7
+    assert f["decisions"]["answered"] == 2
+    assert f["sessions"] == {"unique": 2, "read_once": 1, "files_counted_as_written": 2}
+
+
+def test_the_facts_command_counts_sessions_from_the_sessions_root(tmp_path):
+    root, sid = _session_store(tmp_path)
+    retro = tmp_path / "retro"
+    retro.mkdir()
+    for branch in ("a", "b", "c"):
+        (retro / f"{branch}.json").write_text(json.dumps(_cost_file(root, sid, branch)))
+    out = tmp_path / "facts.json"
+    assert tr.main(["facts", str(retro), "--out", str(out), "--sessions-root", str(root)]) == 0
+    f = json.loads(out.read_text())["facts"]
+    assert f["sessions"] == {"unique": 1, "read_once": 1, "files_counted_as_written": 0}
+    assert f["active_s"] == 80
