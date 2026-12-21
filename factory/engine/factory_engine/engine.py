@@ -317,7 +317,11 @@ class Engine:
         visit = decisions.latest_visit(run, run.stage)
         path = decisions.decision_path(run_dir, run.stage, visit)
         doc = decisions.try_read(path)
-        if doc is None or decisions.kind_of(doc["packet"]) != "blocked":
+        if doc is None:
+            if path.is_file():  # a file that does not validate is logged as decision_rejected, and the run stays blocked
+                decisions.evaluate(run_dir, run.stage, visit)
+            return False
+        if decisions.kind_of(doc["packet"]) != "blocked":
             return False
         content = hashlib.sha256(path.read_bytes()).hexdigest()
         if any(e.data.get("content") == content for e in state.read_events(run_dir)
@@ -547,7 +551,8 @@ class Engine:
             return self._merge_review(run, run_dir, lock, result)
         stage_id = next((s.id for s in run.stages if s.status == "awaiting_approval"), run.stage)
         visit = decisions.latest_visit(run, stage_id)
-        if decisions.evaluate(run_dir, stage_id, visit).status == "pending":
+        # A file that does not validate, or whose packet was edited, is no answer: evaluate logs it, the run stays parked.
+        if decisions.evaluate(run_dir, stage_id, visit).status in ("pending", "rejected"):
             return result
         run.status = "running"
         self._set_stage(run, stage_id, "running")
@@ -1574,7 +1579,7 @@ class Engine:
             decisions.request(run_dir, stage.id, visit, kind="approval",
                               packet=decisions.approval_packet(stage.id, change_dir))
         outcome = decisions.evaluate(run_dir, stage.id, visit)
-        if outcome.status == "pending":
+        if outcome.status in ("pending", "rejected"):  # a file that does not validate waits, logged as decision_rejected
             self._set_stage(run, stage.id, "awaiting_approval")
             run.status, run.stage = "awaiting_approval", stage.id
             result.attention = run.attention = notify.attention_for(run, now=self.clock.now().isoformat())
