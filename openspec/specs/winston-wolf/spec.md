@@ -9,10 +9,10 @@ The daily full-suite check. It runs the engine and launcher test suites on `orig
 The check SHALL fetch `origin/main` (or the ref in `WOLF_REF`), add a detached worktree of it in a temporary folder, run the engine and launcher suites there, and remove the worktree when it ends. It never edits, commits or pushes. It writes only under `WOLF_OUT` (default `~/.factory/winston-wolf/`).
 
 #### Scenario: a checkout with edits cannot change the result
-- **CRITERION:** The suites run from the worktree's code, using the main checkout's virtual environments with `PYTHONPATH` pointed at the worktree. (not ticked: checked live 2026-12-15, a run on `origin/main` `5e0d1a6` passed with the engine at 1642 passed, the launcher at 269 and the quarantined test at 1; no test covers it)
+- **CRITERION:** The suites run from the worktree's code, using the main checkout's virtual environments with `PYTHONPATH` pointed at the worktree. (test: .claude/skills/winston-wolf/test_run.py::test_the_suites_run_from_the_worktrees_code_not_an_edit_in_the_main_checkout, commit d9457cc; also checked live 2026-12-15, a run on `origin/main` `5e0d1a6` passed with the engine at 1642 passed, the launcher at 269 and the quarantined test at 1)
 - **WHEN** `run.sh run` is started
 - **THEN** the log's first line names `origin/main` and the short commit, and the temporary worktree is gone when the script exits
-- **Test:** none, because it needs the full suites, about 7 minutes, and a test would run them inside a test
+- **Test:** .claude/skills/winston-wolf/test_run.py::test_the_suites_run_from_the_worktrees_code_not_an_edit_in_the_main_checkout, which swaps stub suites in for the real ones
 
 ### Requirement: The engine suite runs without the quarantine list, then the quarantined tests run alone
 The engine suite SHALL run with `-n 6` and `-m "not flaky_under_load"`. The launcher suite SHALL run on one core. The tests in `tests/flaky_under_load.txt` SHALL then run alone with `-n 0`. A failure in that last run is a real break and fails the check. Exit code 5 (no test selected) is not a failure, because the list may be empty. A line in a list file that names no test fails the suite's collection, so a rename cannot leave a stale entry.
@@ -24,7 +24,7 @@ The engine suite SHALL run with `-n 6` and `-m "not flaky_under_load"`. The laun
 - **Test:** none, because it needs a week of scheduled runs
 
 ### Requirement: Every run sends one Telegram message, `ok` or the failure, so a day with no message means it did not run
-On a pass the check SHALL write `last-ok` (`ok origin/main <sha> in <n>m`) and call `~/.claude/channels/telegram/notify.sh` once with `winston-wolf: ok origin/main <sha> in <n>m` (decision `2026-12-15-winston-wolf-silence` D1). On a failure it SHALL call `~/.claude/channels/telegram/notify.sh` once with the commit, the failing suites, the minutes taken, up to five `FAILED` or `ERROR` lines and the log path, and exit 1. A missing `notify.sh` is not an error: the message goes to standard error only. A failed fetch or worktree is reported the same way.
+On a pass the check SHALL write `last-ok` (`ok origin/main <sha> in <n>m`) and call `~/.claude/channels/telegram/notify.sh` once with `winston-wolf: ok origin/main <sha> in <n>m` (decision `2026-12-15-winston-wolf-silence` D1). On a failure it SHALL call `~/.claude/channels/telegram/notify.sh` once with the commit, the failing suites, the minutes taken, up to five `FAILED` or `ERROR` lines and the log path, and exit 1. A missing `notify.sh` is not an error: the message goes to standard error only. A failed fetch or worktree is reported the same way, and a failed fetch's message carries git's first error line, so the reason is not only in the log.
 
 #### Scenario: a green run sends one ok message
 - **CRITERION:** A green run calls the notifier once with `winston-wolf: ok origin/main <sha> in <n>m`. (test: factory/launcher/tests/test_winston_wolf.py::test_a_green_run_sends_one_ok_message, ::test_a_failing_run_sends_one_failure_message_and_no_ok)
@@ -32,11 +32,17 @@ On a pass the check SHALL write `last-ok` (`ok origin/main <sha> in <n>m`) and c
 - **THEN** one message names the commit and the minutes, and `last-ok` holds the same line
 - **Test:** factory/launcher/tests/test_winston_wolf.py::test_a_green_run_sends_one_ok_message
 
+#### Scenario: a failed fetch is named in the message
+- **CRITERION:** A fetch that fails sends one message `winston-wolf: fetch of origin/main failed: <git's first error line>`, exits 1 and runs no suite. (test: .claude/skills/winston-wolf/test_run.py::test_a_fetch_that_fails_is_named_in_the_message_with_git_s_reason_and_in_the_log, commit d9457cc)
+- **WHEN** `git fetch origin main` fails (no network, a bad remote)
+- **THEN** the message, standard error and the log each carry the reason
+- **Test:** .claude/skills/winston-wolf/test_run.py::test_a_fetch_that_fails_is_named_in_the_message_with_git_s_reason_and_in_the_log
+
 #### Scenario: a bad ref is reported, not ignored
-- **CRITERION:** A ref that does not exist stops the run with `winston-wolf: could not make a worktree`. (not ticked: checked by hand 2026-12-15 with `WOLF_REF=nonexistent`, which printed the message, but the process exit code was not read; the check's `fail` returns 1 in the source and that was not run)
+- **CRITERION:** A ref that does not exist stops the run with `winston-wolf: could not make a worktree`. (test: .claude/skills/winston-wolf/test_run.py::test_a_ref_that_does_not_exist_exits_non_zero_and_says_it_could_not_make_a_worktree, ::test_a_bad_ref_leaves_no_worktree_behind, commit d9457cc)
 - **WHEN** `WOLF_REF=nonexistent bash run.sh run` runs
 - **THEN** the message is printed and no worktree is left behind
-- **Test:** none, because no test file exists for the script
+- **Test:** .claude/skills/winston-wolf/test_run.py::test_a_ref_that_does_not_exist_exits_non_zero_and_says_it_could_not_make_a_worktree
 
 ### Requirement: One run at a time, and a second start exits 0 and says it is already running
 A run SHALL make the folder `<out>/lock` first and write its process id into `<out>/lock/pid`. If the folder exists and that process is alive, the run prints `winston-wolf is already running` and exits 0. If the process is gone or there is no `pid` file, the run clears the folder and goes ahead. The folder is removed when the run ends, including on failure. A killed run (`kill -9`, a reboot mid-run) therefore no longer stops the later ones. A process id can be reused by an unrelated program, so a dead run's lock can look alive; that case is rare and ends when that program exits.
