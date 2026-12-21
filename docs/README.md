@@ -7,7 +7,7 @@
 | `adr/` | Proposed decisions only, named `<date>-<slug>.md`. An accepted ADR is folded into a spec's `Decisions` table and its file deleted; `adr/README.md` names the commit that holds the full text. The rule is in `AGENTS.md`, and `process.md` gives the reasons. |
 | `decision-pages/` | Source (`*.json`) and generated `*.html` for decision pages the owner answers in one sitting. Empty until the next page; each answer then becomes a `Decisions` row in a spec, or a `proposed` ADR in `adr/` while it waits. |
 | `setup/` | Step-by-step setup for a piece of work the owner runs by hand, such as [the spec workflow pilot](setup/spec-workflow-pilot.md). |
-| `tutorial.md` | A first run in a new project: install, `init`, `add`, `run`. |
+| `guide.html` | The factory field guide, opened in a browser: Part A runs the factory (install, a first run, a bug fix, an existing project), Part B explains the code with a run simulator. `scripts/test_guide_matches_code.py` holds its data to the code. `tutorial.md` now points to it. |
 | `tasks.md` | The task list and its state. Read "Resume here" to continue the work from the file alone. |
 | `tasks-archive.md` | Closed items, finished sections and older Log entries moved from `tasks.md`, unchanged. History only. |
 | `decisions.md` | Reversible choices a session made at the recommendation, one line each, with how to undo it. Skim it to veto. |
@@ -19,4 +19,4 @@ Some folded ADRs cite files under `docs/reviews/`. That folder no longer exists;
 
 Change the spec in the same commit as the code that changes the behavior.
 
-Format: markdown only, with diagrams as Mermaid blocks. Do not commit `.docx` or `.pdf` copies of a spec; see the first row of the `Decisions` table in `openspec/specs/process/spec.md`.
+Format: markdown only, with diagrams as Mermaid blocks. The one exception is `guide.html`, which needs a browser for its simulator. Do not commit `.docx` or `.pdf` copies of a spec; see the first row of the `Decisions` table in `openspec/specs/process/spec.md`.
