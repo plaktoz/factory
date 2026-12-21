@@ -389,7 +389,7 @@ It then takes one action per run:
 
 For a blocked run, "answered" means the file is `approved`, its packet's sha is intact, and it is a blocked packet. "Acted on" means the file's bytes, by their SHA-256, already appear in one of these events: `blocked_answer_applied` or `blocked_answer_refused` (the engine ran the answer's routine, or refused it), or `decision_rejected` or `decision_invalidated` (the answer was refused as stale or invalid). The tick starts no engine for bytes already acted on; a new answer changes the bytes and starts one again. A file that cannot be read is reported in the tick's errors at every tick until it is answered again or fixed, and the run is left alone.
 
-If the engine dies before it logs the answer, the next tick starts it again, so an answer that always crashes the engine is retried at each tick interval. No limit is built.
+If the engine dies before it logs the answer, the next tick starts it again, so an answer that always crashes the engine is retried at each tick interval. No limit is built. `blocked_answer_started`, which the engine logs before the routine runs, is not an act on the file: a run that a crash left blocked still gets an engine, and that engine applies the answer once (module 11, "A blocked run's answer").
 
 Individual tasks are not the tick's concern. The engine that holds a run's lock tracks its tasks in `task.json`. Whether the engine is alive is answered by the OS lock, not by a timestamp.
 

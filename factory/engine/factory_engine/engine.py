@@ -58,6 +58,10 @@ FEEDBACK_OPERATIONS = frozenset({FEEDBACK, FEEDBACK_CI})  # the waits a saved ro
 HOOK_DONE, HOOK_FAILED = "hook_done", "hook_failed"
 HOOK_RECORDS = frozenset({HOOK_DONE, HOOK_FAILED})  # the record of each plugin hook run; no hook runs on one
 HOOK_TIMEOUT_MINUTES = 10
+# A blocked file's answer is logged when its routine starts and when it ends (module 11), so an engine that dies between the
+# routine and its end record leaves a start the next engine can close.
+ANSWER_STARTED, ANSWER_APPLIED, ANSWER_REFUSED = "blocked_answer_started", "blocked_answer_applied", "blocked_answer_refused"
+ANSWER_ENDS = frozenset({ANSWER_APPLIED, ANSWER_REFUSED})
 
 
 def _combined_checks(failures: list[tuple[str, GateResult]]) -> GateResult:
@@ -176,6 +180,7 @@ class Engine:
         run_dir = self._run_dir(run_id)
         lock = state.acquire_lock(run_dir, self.owner)
         try:
+            self._close_applied_answer(run_dir)
             return self._pass(run_dir, lock)
         finally:
             state.release(lock)
@@ -209,8 +214,8 @@ class Engine:
             return
         usage_mod.close_open_attempts(run_dir)
         run.status, run.attention = "aborted", None
+        self._log_once_per_block(run_dir, "run_aborted", reason=reason)
         state.write_run(run_dir, run, lock=lock)
-        state.append_event(run_dir, "run_aborted", reason=reason)
 
     @contextmanager
     def _held(self, run_id: str):
@@ -235,12 +240,18 @@ class Engine:
         target = self._stage_of(wf, stage or run.stage)
         for spec in self._specs(target, run_dir, run):
             if (run_dir / "tasks" / spec.id / "task.json").is_file() and state.read_task(run_dir, spec.id).status == "failed":
-                (run_dir / "tasks" / spec.id / "task.json").unlink()  # a failed task starts again with a fresh state
+                # A failed task starts again with a fresh state and from the run branch. Its old worktree and branch go
+                # first, so a retry cut off between the two still finds the task failed and deletes them.
+                if wf.name != TRIAGE:
+                    gitops.delete_chained_branches(self.repo, self.run_id_of(run_dir), {spec.id: list(spec.needs)})
+                (run_dir / "tasks" / spec.id / "task.json").unlink()
             if note and note.strip():
                 self._task_state(run_dir, lock, target, spec)  # a fresh pending task can take the note
-                notes.queue_note(run_dir, spec.id, note.strip(), by=by)
+                # A retry cut off before it unblocked runs again: the note it already queued is not queued twice.
+                if all(n.text != note.strip() for n in notes.pending_notes(run_dir, spec.id)):
+                    notes.queue_note(run_dir, spec.id, note.strip(), by=by)
+        self._log_once_per_block(run_dir, "run_retried", stage=target.id, by=by, note=bool(note and note.strip()))
         self._unblock(run, run_dir, lock, target.id)
-        state.append_event(run_dir, "run_retried", stage=target.id, by=by, note=bool(note and note.strip()))
 
     def goto(self, run_id: str, stage: str, *, by: str = "cli") -> None:
         """Send a blocked run to any earlier stage. That stage and every later one start again, with no loop limit,
@@ -257,8 +268,8 @@ class Engine:
                                hint="goto sends a run back to this stage or an earlier one")
         reset = rework._reset_from(run, wf, target.id)
         self._reset_tasks(run, run_dir, wf, reset)
+        self._log_once_per_block(run_dir, "run_routed", to_stage=target.id, reset=reset, by=by)
         self._unblock(run, run_dir, lock, target.id)
-        state.append_event(run_dir, "run_routed", to_stage=target.id, reset=reset, by=by)
 
     def skip(self, run_id: str, gate: str, *, reason: str, by: str = "cli") -> None:
         """Pass a gate the workflow marks `skippable: true`, or the T1 block by its name `no-test-results`. The skip is
@@ -285,9 +296,23 @@ class Engine:
         elif not spec.skippable:
             raise FactoryError("config.invalid", f"gate {gate!r} is not marked skippable",
                                hint="add `skippable: true` to the gate in the workflow file")
-        state.append_event(run_dir, "gate_skipped", stage=stage.id, gate=gate, reason=reason.strip(), by=by)
+        self._log_once_per_block(run_dir, "gate_skipped", stage=stage.id, gate=gate, reason=reason.strip(), by=by)
         self._set_stage(run, stage.id, "skipped").ended = self.clock.now().isoformat()
         self._unblock(run, run_dir, lock, self._next_stage_id(wf, stage.id))
+
+    @staticmethod
+    def _log_once_per_block(run_dir: Path, event: str, **data) -> None:
+        """Log a blocked-run routine's event before its one run.json write, unless the same event is logged since the
+        run's last `run_blocked`. A routine cut off before that write runs again on the next pass and logs nothing more;
+        one cut off after it has its event already (module 11, "A blocked run's answer")."""
+        seen = False
+        for e in state.read_events(run_dir):
+            if e.type == "run_blocked":
+                seen = False
+            elif e.type == event and e.data == data:
+                seen = True
+        if not seen:
+            state.append_event(run_dir, event, **data)
 
     def _blocked(self, run_dir: Path):
         """Load a blocked run and its workflow. The caller holds the run's lock. Refuses a run that is not blocked."""
@@ -302,6 +327,7 @@ class Engine:
 
     def tick_answered_blocked(self, run_id: str) -> None:
         with self._held(run_id) as (run_dir, lock):
+            self._close_applied_answer(run_dir)
             self._answered_blocked(run_dir, lock)
 
     def _answered_blocked(self, run_dir: Path, lock: Lock) -> bool:
@@ -317,16 +343,22 @@ class Engine:
         visit = decisions.latest_visit(run, run.stage)
         path = decisions.decision_path(run_dir, run.stage, visit)
         doc = decisions.try_read(path)
-        if doc is None or decisions.kind_of(doc["packet"]) != "blocked":
+        if doc is None:
+            if path.is_file():  # a file that does not validate is logged as decision_rejected, and the run stays blocked
+                decisions.evaluate(run_dir, run.stage, visit)
+            return False
+        if decisions.kind_of(doc["packet"]) != "blocked":
             return False
         content = hashlib.sha256(path.read_bytes()).hexdigest()
-        if any(e.data.get("content") == content for e in state.read_events(run_dir)
-               if e.type in ("blocked_answer_applied", "blocked_answer_refused")):
+        if any(e.data.get("content") == content for e in state.read_events(run_dir) if e.type in ANSWER_ENDS):
             return False
         out = decisions.evaluate(run_dir, run.stage, visit)
         if out.status not in ("approved", "reject"):
             return False
         pick, by, text = out.choices["D1"], doc["decision"]["by"] or "file", out.notes.strip()
+        started = self._open_answer(run_dir)
+        if started is None or started.data.get("content") != content:  # a routine cut off before it unblocked runs again
+            state.append_event(run_dir, ANSWER_STARTED, stage=run.stage, visit=visit, content=content, answer=pick, by=by)
         try:
             if pick == "retry":
                 self._retry(run_dir, lock, None, text or None, by)
@@ -337,13 +369,32 @@ class Engine:
             else:
                 self._abort(run_dir, lock, text or f"aborted by {by} in the decision file")
         except FactoryError as e:
-            state.append_event(run_dir, "blocked_answer_refused", stage=run.stage, visit=visit, content=content,
+            state.append_event(run_dir, ANSWER_REFUSED, stage=run.stage, visit=visit, content=content,
                                answer=pick, code=e.code, reason=e.message)
             decisions.reopen(run_dir, run.stage, visit, by="engine")
             return False
-        state.append_event(run_dir, "blocked_answer_applied", stage=run.stage, visit=visit, content=content,
-                           answer=pick, by=by)
+        state.append_event(run_dir, ANSWER_APPLIED, stage=run.stage, visit=visit, content=content, answer=pick, by=by)
         return True
+
+    @staticmethod
+    def _open_answer(run_dir: Path) -> Event | None:
+        """The last `blocked_answer_started` record that no applied or refused record for the same file closes."""
+        found = None
+        for e in state.read_events(run_dir):
+            if e.type == ANSWER_STARTED:
+                found = e
+            elif e.type in ANSWER_ENDS and found is not None and e.data.get("content") == found.data.get("content"):
+                found = None
+        return found
+
+    def _close_applied_answer(self, run_dir: Path) -> None:
+        """An engine that died after a blocked answer's routine and before its `blocked_answer_applied` record left a start
+        with no end. Each routine unblocks the run in its one run.json write, so a run that is no longer blocked had its
+        answer applied: log the missing end once. A run still blocked is left to `_answered_blocked`, which runs the
+        routine again under the same start. The caller holds the run's lock."""
+        started = self._open_answer(run_dir)
+        if started is not None and state.read_run(run_dir).status != "blocked":
+            state.append_event(run_dir, ANSWER_APPLIED, **started.data)
 
     @staticmethod
     def _stage_of(wf: Workflow, stage_id: str | None) -> Stage:
@@ -375,6 +426,7 @@ class Engine:
             # An engine that died left an attempt `started`: recover it before the passes (module 6, the tick's RESUME).
             if usage_mod.has_open_attempt(run_dir):
                 self._recover(run_dir, lock)
+            self._close_applied_answer(run_dir)
             for _ in range(10_000):  # a bound, so a routing bug cannot spin forever
                 run = state.read_run(run_dir)
                 if run.status == "retrying":  # a tick's engine repeats the waited-on operation (module 6, tick table)
@@ -547,7 +599,8 @@ class Engine:
             return self._merge_review(run, run_dir, lock, result)
         stage_id = next((s.id for s in run.stages if s.status == "awaiting_approval"), run.stage)
         visit = decisions.latest_visit(run, stage_id)
-        if decisions.evaluate(run_dir, stage_id, visit).status == "pending":
+        # A file that does not validate, or whose packet was edited, is no answer: evaluate logs it, the run stays parked.
+        if decisions.evaluate(run_dir, stage_id, visit).status in ("pending", "rejected"):
             return result
         run.status = "running"
         self._set_stage(run, stage_id, "running")
@@ -1574,7 +1627,7 @@ class Engine:
             decisions.request(run_dir, stage.id, visit, kind="approval",
                               packet=decisions.approval_packet(stage.id, change_dir))
         outcome = decisions.evaluate(run_dir, stage.id, visit)
-        if outcome.status == "pending":
+        if outcome.status in ("pending", "rejected"):  # a file that does not validate waits, logged as decision_rejected
             self._set_stage(run, stage.id, "awaiting_approval")
             run.status, run.stage = "awaiting_approval", stage.id
             result.attention = run.attention = notify.attention_for(run, now=self.clock.now().isoformat())
