@@ -57,7 +57,7 @@ Phase 1b items (Codex used to be one) are in the [Phase split](../roadmap-phase-
 | Usage data | From the `result` line of the event stream | From the event stream (to confirm) |
 | Live log | Parsed into plain-text `worker.log` | Parsed into plain-text `worker.log` |
 | Write boundary | Claude Code's sandbox settings (`sandbox.filesystem.allowWrite`, D7) | `srt` only. Codex's own sandbox is off (`-s danger-full-access`), and `srt` allows the `com.apple.trustd.agent` Mach lookup. Both risks are accepted for Codex only; see the D7 record in [module 9](../worker-adapters/spec.md), "Threat model and isolation" |
-| MCP config | JSON MCP config per attempt | `mcp_servers` entries as `-c` config overrides per attempt |
+| MCP config | JSON MCP config per attempt | `mcp_servers` entries as `-c` config overrides per attempt. Built for a local server with no key (#426); a URL or keyed server is refused, because `srt` allows only the gateway host and a key on argv or in the environment reaches the worker's shell |
 | Isolation from your setup | `--setting-sources project --strict-mcp-config` (verified) | A `-p` profile or a factory-owned `CODEX_HOME` (to verify) |
 
 ```yaml

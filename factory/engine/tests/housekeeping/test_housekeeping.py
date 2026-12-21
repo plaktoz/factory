@@ -1250,3 +1250,20 @@ def test_a_worktree_of_an_archived_run_is_removed_without_a_lock_to_take(home, r
     report = apply(planned)
 
     assert str(wt) in report.removed
+
+
+def test_gc_prints_each_orphan_and_removes_nothing(home, repo, cfg, tmp_path, monkeypatch, capsys):
+    from factory_engine import api, cli
+    ghost = Path(cfg.machine["worktree_root"]) / "repo" / "ghost"
+    ghost.mkdir(parents=True)
+    (ghost / ".factory-run.json").write_text(json.dumps(
+        {"run_id": "ghost", "repo_key": KEY, "run_dir": str(home / "runs" / KEY / "ghost")}))
+    monkeypatch.setattr(api, "load_config", lambda r: cfg)
+    monkeypatch.setenv("FACTORY_HOME", str(home))
+    for argv in (["gc", "--repo", str(repo)], ["gc", "--repo", str(repo), "--apply"]):
+        assert cli.main(argv) == 0
+        assert f"orphan, not removed: {ghost}" in capsys.readouterr().out
+        assert (ghost / ".factory-run.json").is_file()
+    assert cli.main(["gc", "--repo", str(repo), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["data"]["orphans"] == [
+        {"path": str(ghost), "run_id": "ghost", "reason": "its run folder is gone and no archive records it"}]

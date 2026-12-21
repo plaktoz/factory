@@ -389,7 +389,7 @@ It then takes one action per run:
 
 For a blocked run, "answered" means the file is `approved`, its packet's sha is intact, and it is a blocked packet. "Acted on" means the file's bytes, by their SHA-256, already appear in one of these events: `blocked_answer_applied` or `blocked_answer_refused` (the engine ran the answer's routine, or refused it), or `decision_rejected` or `decision_invalidated` (the answer was refused as stale or invalid). The tick starts no engine for bytes already acted on; a new answer changes the bytes and starts one again. A file that cannot be read is reported in the tick's errors at every tick until it is answered again or fixed, and the run is left alone.
 
-If the engine dies before it logs the answer, the next tick starts it again, so an answer that always crashes the engine is retried at each tick interval. No limit is built.
+If the engine dies before it logs the answer, the next tick starts it again, so an answer that always crashes the engine is retried at each tick interval. No limit is built. `blocked_answer_started`, which the engine logs before the routine runs, is not an act on the file: a run that a crash left blocked still gets an engine, and that engine applies the answer once (module 11, "A blocked run's answer").
 
 Individual tasks are not the tick's concern. The engine that holds a run's lock tracks its tasks in `task.json`. Whether the engine is alive is answered by the OS lock, not by a timestamp.
 
@@ -449,6 +449,7 @@ The dashboard derives one more, `stale`, when a run's status is `running` but no
   merge.json       result of the merge policy
   pending-route.json  a rework route saved while its feedback write waits as retrying (module 8); removed once applied or blocked
   summary.md       the final run summary
+  hooks/           one folder per plugin hook run, <event seq>-hook-<plugin>-<index>/, with hook.log and work/, the hook's own worktree and task folder (module 5); no state file
   tasks/backend/   engine-owned: the worker never writes here
     task.json      task state (JSON)
     usage.jsonl    one record per attempt
@@ -542,12 +543,13 @@ flowchart LR
 
 | Group | Events |
 | --- | --- |
-| Run | `run_created`, `request_invalid`, `request_duplicate`, `run_done`, `run_failed`, `run_aborted`, `run_blocked`, `run_resumed`, `request_changed`, `infra_waiting`, `infra_recovered` |
-| Stage and task | `stage_started`, `stage_done`, `task_created`, `attempt_started`, `attempt_ended`, `checkpoint`, `task_interrupted`, `worker_killed`, `usage_unreadable` |
+| Run | `run_created`, `request_invalid`, `request_duplicate`, `run_done`, `run_failed`, `run_aborted`, `run_blocked`, `run_resumed`, `request_changed`, `infra_waiting`, `infra_recovered`, `run_recovered`, `source_told`, `source_tell_failed` |
+| Stage and task | `stage_started`, `stage_done`, `task_created`, `attempt_started`, `attempt_ended`, `checkpoint`, `task_interrupted`, `worker_killed`, `usage_unreadable`, `task_formatted`, `task_format_failed`, `task_gate_failed`, `tracks_ticked`, `verify_languages` |
 | Gates and rework | `gate_passed`, `gate_failed`, `gate_skipped`, `routed_back`, `run_retried`, `run_routed`, `merge_conflict` |
-| Human stops | `attention_requested`, `attention_cleared`, `decision_requested`, `decision_recorded`, `decision_approved`, `decision_rejected`, `decision_invalidated`, `decision_reopened` |
+| Human stops | `attention_requested`, `attention_cleared`, `decision_requested`, `decision_recorded`, `decision_approved`, `decision_rejected`, `decision_invalidated`, `decision_reopened`, `attention_notified`, `blocked_answer_started`, `blocked_answer_applied`, `blocked_answer_refused` |
 | Steering | `note_queued`, `note_delivered`, `worker_restarted`, `triage_answered` |
 | Delivery and cleanup | `pr_opened`, `merge_evaluated`, `merge_blocked`, `merged`, `sink_written`, `archived` |
+| Plugins | `hook_done`, `hook_failed`, `plugin_off` |
 | Snapshot | `run_snapshot` [snapshot-event] |
 
 `run_snapshot` is written after each change to a run and carries the whole run. It is the only event that does: the other events record what happened, and a rebuild uses the last `run_snapshot`, not the other events. Its payload is the whole run document under the key `run`; see **Run rebuild** above.

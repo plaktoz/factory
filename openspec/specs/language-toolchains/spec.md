@@ -204,7 +204,7 @@ Every formatter and lint step runs under `srt`, with the same read and write rul
 
 - **Task branches are never pushed.** Checkpoint commits that skipped hooks stay local. Only the run branch, built from join commits that passed the hooks, is pushed.
 - **A hook that edits files** (an auto-formatting pre-commit hook, for example) aborts the commit. The engine stages the hook's changes and retries the commit once; a second failure is rework.
-- **Hook timeout.** Not built: no code reads `hook_timeout_minutes` (checked by grep 2026-11-24), so a hook that hangs is not ended by the engine. The planned rule: hooks get `hook_timeout_minutes` (default 10), and a timeout is reported as a hook failure, not a hang.
+- **Hook timeout.** Not built for repo hooks: no code applies `hook_timeout_minutes` to a repo's git hooks (checked by grep 2026-12-21), so a repo hook that hangs is not ended by the engine. The engine reads the same machine-file key for plugin hooks only (module 5, #427). The planned rule: hooks get `hook_timeout_minutes` (default 10), and a timeout is reported as a hook failure, not a hang.
 - **Hook tools are checked early.** `factory doctor` runs the repo's hooks once in dry-run mode where the framework supports it, so a hook needing a tool that isn't installed is found before a run, not at its join.
 - **What counts as a failure.** A hook failure is rework: the hook's output goes into the feedback record for the stage that produced the commit. A hook that fails for reasons outside the change (network, missing tool) is reported as an infrastructure error and retried with backoff, then blocked.
 

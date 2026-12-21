@@ -23,6 +23,7 @@ from .runtime import (LogTail, attempt_folder, base_env, cache_env, kill_group, 
                       write_log, write_private)
 
 PASS, CHECK_FAILED, TASK_ERROR = "passed", "check_failed", "task_error"
+RUNNER = Path(__file__).resolve().parents[2] / "plugin_runner.py"
 
 
 def classify_exit(kind: str, exit_code: int | None) -> str:
@@ -86,7 +87,9 @@ class CommandAdapter:
                 raise FactoryError("config.invalid", f"task {ctx.task_id}: script {run.script} is not in the plugin",
                                    hint="check the path under the plugin folder")
             return "script", script_argv(script, list(run.args)), str(ctx.worktree)
-        runner = [sys.executable, "-m", "factory_engine.plugin_runner", str(ctx.plugin_dir or ctx.worktree), run.python or ""]
+        # The runner goes in as source: a run's engine sits in its kit snapshot under the factory home, which srt denies
+        # reading, so `-m factory_engine.plugin_runner` would not import inside the sandbox.
+        runner = [sys.executable, "-c", RUNNER.read_text(), str(ctx.plugin_dir or ctx.worktree), run.python or ""]
         return "python", runner, str(ctx.worktree)
 
     def _settings(self, ctx: TaskContext, folder: Path) -> Path:
@@ -111,11 +114,12 @@ class CommandAdapter:
             # under the attempt folder (in the denied factory home) would be refused inside the sandbox.
             out_path, err_path = ctx.task_dir / "stdout.txt", ctx.task_dir / "stderr.txt"
             stdin_path = folder / "stdin.json"
-            write_private(stdin_path, json.dumps({k: v for k, v in env.items() if k.startswith("FACTORY_")}))
+            write_private(stdin_path, ctx.stdin if ctx.stdin is not None
+                          else json.dumps({k: v for k, v in env.items() if k.startswith("FACTORY_")}))
             with open(stdin_path) as stdin_f, open(out_path, "w") as stdout_f, open(err_path, "w") as stderr_f:
                 try:
                     proc = subprocess.Popen(wrapped, cwd=cwd, env=env, stdout=stdout_f, stderr=stderr_f,
-                                            stdin=stdin_f if kind == "python" else subprocess.DEVNULL,
+                                            stdin=stdin_f if kind == "python" or ctx.stdin is not None else subprocess.DEVNULL,
                                             start_new_session=True)
                 except FileNotFoundError:
                     proc = None

@@ -443,6 +443,19 @@ def test_an_answer_the_engine_already_applied_starts_no_engine_again(blocked, ho
     assert _tick_blocked(home, started).started == [] and started == []
 
 
+def test_an_answer_whose_routine_was_cut_off_before_it_unblocked_still_starts_an_engine(blocked, home):
+    """The engine logs `blocked_answer_started` before the routine runs (#424). An engine that died inside the routine
+    left the run blocked, so the start record is not an act on the file, and the next tick starts an engine."""
+    import hashlib
+    ref, sha = blocked
+    _answer_blocked(ref, sha)
+    content = hashlib.sha256((ref.run_dir / "decisions" / "implement.1.yaml").read_bytes()).hexdigest()
+    state.append_event(ref.run_dir, "blocked_answer_started", stage="implement", visit=1, content=content,
+                       answer="retry", by="me")
+    started: list[str] = []
+    assert _tick_blocked(home, started).started == ["bump-q1w2e"] and started == ["bump-q1w2e"]
+
+
 def test_a_blocked_run_whose_packet_was_edited_after_the_answer_starts_no_engine(blocked, home):
     ref, sha = blocked
     _answer_blocked(ref, sha)

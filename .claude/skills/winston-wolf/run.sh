@@ -25,7 +25,9 @@ run() {
   fi
   echo $$ >"$OUT/lock/pid"
   tree="$(mktemp -d)"; trap cleanup EXIT
-  git -C "$REPO" fetch -q origin main || { echo "fetch failed" >"$log"; fail "fetch of origin/main failed"; return 1; }
+  # The reason goes in the message too: launchd.log is the only other place it shows, and nobody reads that on a red day.
+  local ferr; ferr="$(git -C "$REPO" fetch -q origin main 2>&1)" || {
+    echo "fetch failed: $ferr" >"$log"; fail "fetch of origin/main failed: $(printf '%s' "$ferr" | head -1 | cut -c1-160)"; return 1; }
   REF="${WOLF_REF:-origin/main}"; sha="$(git -C "$REPO" rev-parse --short "$REF")"
   git -C "$REPO" worktree add -q --detach "$tree/wt" "$REF" || { fail "could not make a worktree"; return 1; }
   local start; start=$(date +%s); : >"$log"; local bad=""
@@ -63,7 +65,7 @@ install() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
-  <key>ProgramArguments</key><array><string>/bin/bash</string><string>-c</string><string>git -C "\$WOLF_REPO" fetch -q origin main &amp;&amp; git -C "\$WOLF_REPO" show origin/main:.claude/skills/winston-wolf/run.sh | bash -s run</string></array>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>-c</string><string>git -C "\$WOLF_REPO" fetch -q origin main; s="\$(git -C "\$WOLF_REPO" show origin/main:.claude/skills/winston-wolf/run.sh)" || { n="\$HOME/.claude/channels/telegram/notify.sh"; [ -x "\$n" ] &amp;&amp; "\$n" "winston-wolf: no origin/main copy of run.sh to run (fetch failed?)"; exit 1; }; printf %s "\$s" | bash -s run</string></array>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string><key>WOLF_REPO</key><string>$REPO</string></dict>
   <key>StartCalendarInterval</key><dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>30</integer></dict>
   <key>StandardOutPath</key><string>$OUT/launchd.log</string><key>StandardErrorPath</key><string>$OUT/launchd.log</string>
