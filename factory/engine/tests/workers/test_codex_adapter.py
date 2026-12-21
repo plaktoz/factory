@@ -18,7 +18,7 @@ from factory_engine.adapters.worker import codex as X
 from factory_engine.adapters.worker import sandbox
 from factory_engine.adapters.worker.codex import CodexAdapter
 from factory_engine.errors import FactoryError
-from factory_engine.types import HelperPolicy
+from factory_engine.types import HelperPolicy, McpServer
 
 from workers_helpers import HERE, RECORDED, harness, log_seen_while_running
 
@@ -247,6 +247,44 @@ def test_the_argv_a_worker_is_started_with_carries_no_profile_or_config_file(stu
     argv = stub.argv()
     assert "--ignore-user-config" in argv
     assert "-p" not in argv and "--profile" not in argv and "--config-file" not in argv
+
+
+# ---- the task's MCP servers (#426) ---------------------------------------------------------------------------------
+# codex-cli 0.179.0, `codex mcp list --json` with an empty CODEX_HOME lists a `-c mcp_servers.<name>.command` and `.args`
+# pair as a stdio server, and `codex exec --ignore-user-config` started it (checked 2026-12-21 with a server that wrote a
+# file). Under the adapter's srt rules a curl to an MCP host gets no connection while the gateway host answers.
+
+LOCAL = McpServer("ctx", None, ["npx", "-y", "@upstash/context7-mcp"], {}, {})
+
+
+def test_a_local_server_with_no_key_becomes_mcp_server_overrides(tmp_path):
+    argv = X.codex_argv("/bin/codex", tmp_path, model=None, base_url=GATEWAY, helpers=HelperPolicy("off", 0, [], None),
+                        mcp=[LOCAL])
+    overrides = [argv[i + 1] for i, a in enumerate(argv) if a == "-c" and argv[i + 1].startswith("mcp_servers")]
+    assert overrides == ['mcp_servers.ctx.command="npx"', 'mcp_servers.ctx.args=["-y", "@upstash/context7-mcp"]']
+    assert argv[-3:] == ["-C", str(tmp_path), "-"]
+
+
+@pytest.mark.parametrize("server, why", [
+    (McpServer("tavily", "https://mcp.tavily.com/mcp/", None, {"Authorization": "Bearer ${TAVILY_API_KEY}"}, {}), "url"),
+    (McpServer("ctx", None, ["npx", "ctx-mcp"], {}, {"CONTEXT7_API_KEY": "${CTX_KEY}"}), "env value"),
+])
+def test_a_server_codex_cannot_be_given_stops_the_attempt_naming_it(machine, make_ctx, tmp_path, factory_home,
+                                                                     monkeypatch, server, why):
+    monkeypatch.setattr(sandbox, "require_srt", lambda: "/bin/srt")  # refused before any process starts
+    with pytest.raises(FactoryError) as e:
+        gateway_adapter(machine).start(make_ctx(mcp=[server]), harness(str(tmp_path / "no-such-codex"), CONF.env),
+                                       tmp_path / "worker.log")
+    assert e.value.code == "config.invalid" and repr(server.name) in e.value.message and why in e.value.message
+    assert list((factory_home / "tmp").iterdir()) == [], "the attempt folder is removed"
+
+
+@needs_srt
+def test_the_worker_is_started_with_the_tasks_mcp_servers(stub, machine, make_ctx, tmp_path):
+    result, _ = attempt(gateway_adapter(machine), make_ctx(mcp=[LOCAL]), conf_for(stub), tmp_path)
+    assert result.exit == "ok"
+    argv = stub.argv()
+    assert 'mcp_servers.ctx.command="npx"' in argv and 'mcp_servers.ctx.args=["-y", "@upstash/context7-mcp"]' in argv
 
 
 # ---- tokens, models and the artifact -----------------------------------------------------------------------------

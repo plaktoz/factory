@@ -272,7 +272,7 @@ def test_the_driver_adds_the_toolchain_checks_to_modules_3s_doctor(repo, fake_ki
     _go_repo_with_no_tools(repo, monkeypatch, tmp_path)
     checks = api.doctor(repo)
     assert any(r.name == "toolchain:go:golangci-lint" and not r.ok for r in checks), checks
-    assert [r.name for r in checks if not r.name.startswith("toolchain:") and r.name not in ("skills-lock", "practice-packs")] == [r.name for r in kit.doctor(repo)]
+    assert [r.name for r in checks if not r.name.startswith("toolchain:") and r.name not in ("skills-lock", "practice-packs", "openspec")] == [r.name for r in kit.doctor(repo)]
 
 
 def test_the_driver_adds_module_10s_lock_and_pack_checks(repo, fake_kit, monkeypatch, tmp_path):
@@ -410,3 +410,41 @@ def test_init_copies_a_kit_that_ignores_the_bytecode_the_engine_writes(tmp_path,
     cache.write_bytes(b"x")
     assert subprocess.run(["git", "check-ignore", "-q", str(cache)], cwd=repo).returncode == 0
     assert not (repo / ".gitignore").exists()
+
+
+# --- the pinned OpenSpec CLI (kit-and-configuration, pin row) ---
+
+def _openspec_on_path(tmp_path, monkeypatch, version_output):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    tool = bin_dir / "openspec"
+    tool.write_text(f"#!/bin/sh\necho {version_output}\n")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+
+
+def test_doctor_passes_the_pinned_openspec_version(tmp_path, monkeypatch):
+    from factory_engine import api
+    _openspec_on_path(tmp_path, monkeypatch, "2.2.0")
+    check = api._openspec_check(False)
+    assert check.ok and "2.2.0" in check.detail
+
+
+def test_doctor_names_the_problem_and_the_pin_when_openspec_is_another_version(tmp_path, monkeypatch):
+    from factory_engine import api
+    _openspec_on_path(tmp_path, monkeypatch, "1.6.0")
+    check = api._openspec_check(False)
+    assert not check.ok and "1.6.0" in check.detail and "2.2.0" in check.detail and "2.2.0" in check.hint
+
+
+def test_doctor_names_the_problem_and_the_pin_when_openspec_is_not_on_path(tmp_path, monkeypatch):
+    from factory_engine import api
+    monkeypatch.setenv("PATH", str(tmp_path))
+    check = api._openspec_check(False)
+    assert not check.ok and "not on PATH" in check.detail and "2.2.0" in check.detail and "does not install" in check.hint
+
+
+def test_the_driver_adds_the_openspec_check_to_doctor(repo, fake_kit, monkeypatch, tmp_path):
+    from factory_engine import api
+    monkeypatch.setattr(api, "_openspec_check", lambda as_scheduler: kit.CheckResult("openspec", True, "ok", ""))
+    assert "openspec" in {c.name for c in api.doctor(None)} and "openspec" not in {c.name for c in kit.doctor(None)}

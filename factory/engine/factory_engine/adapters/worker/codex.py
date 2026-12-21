@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 from ...errors import FactoryError
 from ...interpolate import resolve
 from ...prompt import build_prompt
-from ...types import CheckResult, HelperPolicy
+from ...types import CheckResult, HelperPolicy, McpServer
 from . import sandbox
 from .base import AttemptResult, Capabilities, HarnessConfig, TaskContext, WorkerHandle
 from .runtime import (FORBIDDEN_ENV, LogTail, attempt_folder, base_env, cache_env, declared_env, kill_group, read_text,
@@ -101,14 +101,35 @@ def resolve_binary(command: str, path: str | None) -> str | None:
     return shutil.which(command, path=path)
 
 
-def codex_argv(binary: str, worktree: Path, *, model: str | None, base_url: str, helpers: HelperPolicy) -> list[str]:
+def mcp_overrides(servers: list[McpServer]) -> list[str]:
+    """Each server as `-c mcp_servers.<name>.*` overrides, the values as TOML (codex-cli 0.179.0 lists them with
+    `codex mcp list --json`). Codex and every server it starts run inside srt, so a URL server's host is denied by the
+    network rules, and a key passed on the command line or in the environment is readable by the worker's own shell.
+    Only a local server with no header or env value is passed; any other stops the task before the worker starts."""
+    argv: list[str] = []
+    for s in servers:
+        why = ("a url server: srt allows only the gateway host" if s.url else
+               "a header or env value: the worker's shell could read the key" if s.headers or s.env else None)
+        if why:
+            raise FactoryError("config.invalid", f"MCP server {s.name!r} cannot reach a Codex worker; it has {why}",
+                               hint=f"use a local mcp_servers.{s.name} command that needs no key, run the stage on "
+                                    f"claude, or remove {s.name} from mcp in .factory/config/factory.yaml")
+        assert s.command, s.name  # loadcfg.mcp_servers refuses a server with neither url nor command
+        argv += ["-c", f"mcp_servers.{s.name}.command={json.dumps(s.command[0])}",
+                 "-c", f"mcp_servers.{s.name}.args={json.dumps(s.command[1:])}"]
+    return argv
+
+
+def codex_argv(binary: str, worktree: Path, *, model: str | None, base_url: str, helpers: HelperPolicy,
+               mcp: list[McpServer] | None = None) -> list[str]:
     argv = [binary, "exec", "--json", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
             "-s", SANDBOX_MODE,
             "-c", f"model_provider={PROVIDER}",
             "-c", f"model_providers.{PROVIDER}.name=gateway",
             "-c", f"model_providers.{PROVIDER}.base_url={base_url}",
             "-c", f"model_providers.{PROVIDER}.env_key=OPENAI_API_KEY",
-            "-c", f"model_providers.{PROVIDER}.wire_api=responses"]
+            "-c", f"model_providers.{PROVIDER}.wire_api=responses",
+            *mcp_overrides(mcp or [])]
     if helpers.mode == "off" or helpers.max <= 0:
         argv += ["--disable", "multi_agent"]  # subagents are on by default; the task allows none
     if model:
@@ -260,6 +281,7 @@ class CodexAdapter:
         bin_ = sandbox.require_srt()  # the worker never runs unsandboxed
         folder = attempt_folder(f"{ctx.task_id}-{ctx.attempt}")
         try:
+            mcp_overrides(ctx.mcp)  # first: a server Codex cannot be given stops the task, with or without a binary
             env = self._declared(conf)
             base_url = self._base_url(env)
             settings = folder / "srt-settings.json"
@@ -274,7 +296,7 @@ class CodexAdapter:
             home.mkdir()
             proc = None
             if binary is not None:
-                argv = codex_argv(binary, ctx.worktree, model=model, base_url=base_url, helpers=ctx.helpers)
+                argv = codex_argv(binary, ctx.worktree, model=model, base_url=base_url, helpers=ctx.helpers, mcp=ctx.mcp)
                 wrapped = sandbox.srt_command(bin_, settings, argv)
                 proc = self._spawn(wrapped, ctx, conf, prompt)
         except BaseException:
