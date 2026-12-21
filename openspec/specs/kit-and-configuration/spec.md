@@ -464,6 +464,9 @@ def resolve_harness(cfg: Config, harness: str, *, env: Mapping[str, str] = os.en
                     task_model: str | None = None) -> HarnessConfig   # HarnessConfig is defined in module 9
     """command, model (None when unset), args and the minimal env with ${...} resolved at call time.
     The model is task_model, then stage_model (the stage routing), then the harness default, then None."""
+def mcp_servers(cfg: Config, stage: str) -> list[McpServer]
+    """The names in the repo file's mcp.stages.<stage>, else mcp.default, each defined by mcp_servers.<name> in the
+    machine file; ${...} is left unresolved. FactoryError("config.invalid") naming a server that is not defined."""
 def validate(obj: dict, schema: str, *, file: str = "<input>") -> None   # raises FactoryError("config.invalid") naming `file` and the failing path
 def mask(text: str, secrets: Iterable[str]) -> str
 # paths.py: the `worktree_path` setting (a template) is rendered here; gitops's private `_worktree_for` reads the setting and calls this

@@ -34,7 +34,7 @@ from .clock import SystemClock
 from .config import Config
 from .errors import FactoryError
 from .lock import Lock
-from .types import (AttentionItem, Clock, Event, GateContext, GateResult, GateSpec, HelperPolicy, Request, Run, RunSpec, RunStatus, Stage,
+from .types import (AttentionItem, Clock, Event, GateContext, GateResult, GateSpec, HelperPolicy, McpServer, Request, Run, RunSpec, RunStatus, Stage,
                     StageState, TaskBranch, TaskSpec, TaskState, UsageRecord, Workflow)
 from .workflow import expand_helpers
 
@@ -1002,6 +1002,7 @@ class Engine:
         """Write the attempt's usage record, then start the worker. The record comes first (write-ahead, module 14)."""
         harness = self._harness_of(spec)
         conf = self._harness_conf(harness, stage, spec)  # first: a ${VAR:?...} that is unset stops before any state is written
+        mcp = [] if self._is_deterministic(spec) else loadcfg.mcp_servers(self.cfg, stage.id)  # an undefined server, too
         ts = self._task_state(run_dir, lock, stage, spec)
         if wf.name == TRIAGE:
             worktree = state.task_dir(run_dir, spec.id) / "work"  # triage has no repo (module 4)
@@ -1032,7 +1033,7 @@ class Engine:
         if self._is_deterministic(spec) and spec.out:
             # A command writes its own `out`, so a file left from an earlier loop must not stand for this attempt's.
             (run_dir / "tasks" / spec.id / "work" / spec.out).unlink(missing_ok=True)
-        ctx = self._context(run, run_dir, stage, spec, attempt, worktree)
+        ctx = self._context(run, run_dir, stage, spec, attempt, worktree, mcp)
         handle = self._worker_for(spec).start(ctx, conf, run_dir / "tasks" / spec.id / "worker.log")
         # The worker runs in its own session (start_new_session), so its process group id is its pid. A fake has no proc.
         proc = handle.data.get("proc")
@@ -1083,7 +1084,8 @@ class Engine:
         if pending:
             notes.mark_delivered(run_dir, spec.id, [n.id for n in pending], attempt=attempt)  # logs note_delivered
 
-    def _context(self, run: Run, run_dir: Path, stage: Stage, spec: TaskSpec, attempt: int, worktree: Path) -> TaskContext:
+    def _context(self, run: Run, run_dir: Path, stage: Stage, spec: TaskSpec, attempt: int, worktree: Path,
+                 mcp: list[McpServer]) -> TaskContext:
         task_dir = run_dir / "tasks" / spec.id / "work"
         task_dir.mkdir(parents=True, exist_ok=True)
         skill = skills.resolve_skill(spec.skill, self.repo, self.cfg) if spec.skill else None
@@ -1093,7 +1095,7 @@ class Engine:
             feedback=sorted((run_dir / "tasks" / spec.id / "feedback").glob("*.json")),
             notes=notes.delivered_notes(run_dir, spec.id), progress=None,
             output_schema=next((g.schema for g in stage.gate if g.kind == "schema" and spec.skill), None), model=spec.model,
-            mcp=[], practices=self._practices(run, stage, spec), artifact_name=spec.out or "artifact.json", bash=[],
+            mcp=mcp, practices=self._practices(run, stage, spec), artifact_name=spec.out or "artifact.json", bash=[],
             cmd=list(spec.cmd) if spec.cmd else None, run=spec.run, plugin_dir=self._plugin_dir(stage),
             question=self._question_of(run_dir, stage, spec), network_domains=list(spec.network_domains),
             network_mach=list(spec.network_mach), network_local_binding=spec.network_local_binding)

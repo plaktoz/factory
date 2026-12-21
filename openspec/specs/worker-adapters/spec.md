@@ -207,6 +207,15 @@ The module SHALL meet the criterion named in the scenario below.
 - **THEN** `factory/engine/tests/workers/test_claude_adapter.py::test_the_mcp_config_holds_only_the_servers_the_task_is_given` passes
 - **Test:** factory/engine/tests/workers/test_claude_adapter.py::test_the_mcp_config_holds_only_the_servers_the_task_is_given
 
+### Requirement: A skill task's worker request carries its stage's MCP servers, none when the stage names none, and a server the machine file does not define stops the task naming it
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A skill task's worker request carries its stage's MCP servers
+- **CRITERION:** Given a stage whose `mcp` entry names a server, when its skill task starts, the worker request (`TaskContext.mcp`) carries that server, with `${...}` left unresolved, and a command task gets none. Given a stage with no servers, the request carries none. A named server the machine file does not define stops the task with `config.invalid` naming the server, before any task state is written. Each adapter passes the servers in its own format: Claude a JSON MCP config, Codex `-c mcp_servers.*` overrides, refusing a URL or keyed server with `config.invalid` (#426). (test: factory/engine/tests/engine/test_mcp_servers.py::test_a_stage_that_names_a_server_gives_its_worker_that_server, ::test_a_stage_with_no_entry_uses_the_default_list, ::test_a_stage_with_no_servers_gives_its_worker_none, ::test_a_named_server_that_is_not_configured_stops_the_task_with_a_config_error_naming_it, factory/engine/tests/config/test_stage_mcp_servers.py, factory/engine/tests/workers/test_codex_adapter.py::test_the_worker_is_started_with_the_tasks_mcp_servers, ::test_a_server_codex_cannot_be_given_stops_the_attempt_naming_it, commit 0ba74f7)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/engine/test_mcp_servers.py::test_a_stage_that_names_a_server_gives_its_worker_that_server` passes
+- **Test:** factory/engine/tests/engine/test_mcp_servers.py::test_a_stage_that_names_a_server_gives_its_worker_that_server
+
 ### Requirement: The prompt lists practice packs as paths with one-line descriptions, never their full text
 The module SHALL meet the criterion named in the scenario below.
 
@@ -418,9 +427,11 @@ mcp:
     gather: [tavily, context7]
 ```
 
-- **Narrowing only.** A task may narrow its stage's list (`mcp: [context7]`) but never add a server its stage does not allow. Deterministic tasks never get MCP servers.
+- **Narrowing only.** A task may narrow its stage's list (`mcp: [context7]`) but never add a server its stage does not allow. Deterministic tasks never get MCP servers. Not built: a workflow task has no `mcp` key, so each skill task gets its whole stage list.
+- **Built (#426).** `loadcfg.mcp_servers(cfg, stage)` gives a stage's servers: the names in `mcp.stages.<stage id>` in `factory.yaml`, else `mcp.default`, each defined by `mcp_servers.<name>` in the machine file (`url` and `headers`, or `command`, `args` and `env`). The engine calls it when a skill task starts, before any task state is written, and puts the servers in `TaskContext.mcp`. A `${...}` in a header or env value is left as written: the adapter resolves it when the attempt starts, so no key is in the request. A name the machine file does not define, or a server with neither `url` nor `command`, stops the task with `config.invalid` naming the server and the stage. A command task, a gate command and a plugin hook get none. The fake adapter records each context in `started`, so a test reads `ctx.mcp` there.
 - **Per-attempt config.** At each attempt the adapter writes the selected servers into the harness's own format in a private folder outside the run folder (mode 0600, under `$FACTORY_HOME/tmp/`), deletes it when the attempt ends, and never archives it, because it holds resolved keys:
   - Claude gets a JSON MCP config.
+  - Codex gets `-c mcp_servers.<name>.command` and `.args` overrides (codex-cli 0.179.0 lists them with `codex mcp list --json` and `codex exec --ignore-user-config` starts them, checked 2026-12-21). Codex and every server it starts run inside `srt`, whose network rules allow only the gateway host (a curl to `mcp.tavily.com` under those rules got no connection, 2026-12-21), and a key on the command line or in the environment is readable by the worker's shell. So a Codex worker gets only a local server with no header or env value; any other server stops the attempt with `config.invalid` that names the server and why, before any process starts. Giving Codex a URL server or a keyed server needs a sandbox network or secret-handling change, which is not built.
   - Only that config is loaded, not your personal servers.
   - Confirm the option names for each installed CLI version.
 - **Secrets.** Keys come from `${...}` in the machine file and are masked in logs.
