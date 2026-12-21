@@ -29,13 +29,15 @@ def test_kiv_is_skipped_even_when_it_is_also_a_question():
 
 
 def test_an_issue_an_open_pull_request_carries_is_skipped():
-    flight = ow.in_flight_issues([{"number": 9, "body": "Refs #2", "closingIssuesReferences": [{"number": 1}]}])
-    assert flight == {1: 9, 2: 9}
+    flight = ow.in_flight_issues([{"number": 9, "body": "Closes #2. Refs #3.", "closingIssuesReferences": [{"number": 1}]}])
+    assert flight == {1: 9, 2: 9}, "Refs #3 only touches #3, so #3 stays open work"
     assert bucket(issue(2), in_flight=flight) == ("skip", "in flight: pull request #9 carries it")
 
 
-def test_a_question_label_needs_a_decision():
+def test_a_question_label_needs_a_decision_even_after_a_sweep_marker():
     assert bucket(issue(1, labels=("question",)))[0] == "decision"
+    again = issue(1, labels=("question",), comments=[(OWNER, "<!-- decision-sweep: decided -->")])
+    assert bucket(again)[0] == "decision", "the sweep removes the label, so a label put back is a new question"
 
 
 def test_an_unapproved_spec_needs_a_decision_and_the_owners_approval_makes_it_ready():
@@ -48,16 +50,16 @@ def test_an_unapproved_spec_needs_a_decision_and_the_owners_approval_makes_it_re
     assert bucket(spec_issue)[0] == "ready"
 
 
-def test_a_super_decide_comment_moves_a_question_to_ready_and_a_not_sure_one_back():
-    decided = issue(1, labels=("question",), comments=[(OWNER, "Decision ...\n<!-- decision-sweep: decided -->")])
+def test_a_sweep_marker_moves_an_issue_to_ready_and_a_not_sure_one_back():
+    decided = issue(1, comments=[(OWNER, "Decision ...\n<!-- decision-sweep: decided -->")])
     assert bucket(decided) == ("ready", "decided by the owner at decision-sweep")
-    reopened = issue(1, labels=("question",), comments=[(OWNER, "<!-- decision-sweep: decided -->"),
+    reopened = issue(1, comments=[(OWNER, "<!-- decision-sweep: decided -->"),
                                                         (OWNER, "<!-- decision-sweep: open -->")])
     assert bucket(reopened)[0] == "decision"
 
 
-def test_a_super_decide_marker_from_someone_else_counts_for_nothing():
-    i = issue(1, labels=("question",), comments=[("someone", "<!-- decision-sweep: decided -->")])
+def test_a_sweep_marker_from_someone_else_counts_for_nothing():
+    i = issue(1, title="[Spec] X", comments=[("someone", "<!-- decision-sweep: decided -->")])
     assert bucket(i)[0] == "decision"
 
 
@@ -65,10 +67,13 @@ def test_blocked_by_an_open_issue_is_blocked_and_by_a_closed_one_is_ready():
     i = issue(1, body="Blocked by #7. Depends on #8.")
     assert bucket(i, open_issues={1, 7, 8}) == ("blocked", "blocked by #7, #8")
     assert bucket(i, open_issues={1})[0] == "ready"
+    linked = issue(1)
+    linked["blockedBy"] = {"nodes": [{"number": 7}], "totalCount": 1}
+    assert bucket(linked, open_issues={1, 7}) == ("blocked", "blocked by #7"), "GitHub's own blocked-by link counts"
 
 
 def test_lane_files_are_the_backticked_paths_that_exist():
-    i = issue(1, body="See `docs/x.md`, `no/such.py` and `a/dir/`.")
+    i = issue(1, body="See `docs/x.md`, `no/such.py`, `a/dir/`, `/etc/hosts` and `../up/x.py`.")
     it = ow.classify_issue(i, owner=OWNER, open_issues=set(), in_flight={}, exists=lambda p: p != "no/such.py")
     assert it["files"] == ["a/dir/", "docs/x.md"]
 
@@ -81,9 +86,10 @@ def test_a_proposed_adr_is_a_decision_unless_a_pull_request_changes_it():
 
 
 def test_a_plan_box_that_waits_is_blocked_and_blocks_the_issue_it_names():
-    plan = "- [x] done\n- [ ] #5: no code. Waits on: 14 daily runs.\n- [ ] Write it. Waits on: nothing.\n"
+    plan = ("- [x] done\n- [ ] #5: no code. Waits on: 14 daily runs.\n- [ ] Write it. Waits on: nothing.\n"
+            "- [ ] Write it. Waits on: nothing.\n")
     boxes = ow.classify_plan("docs/plans/p.md", plan, lambda p: True)
-    assert [(b["ref"], b["bucket"]) for b in boxes] == [("p box 2", "blocked"), ("p box 3", "judge")]
+    assert [(b["ref"], b["bucket"]) for b in boxes] == [("p box 2", "blocked"), ("p box 3", "judge"), ("p box 4", "judge")]
     five = ow.classify_issue(issue(5), owner=OWNER, open_issues={5}, in_flight={}, exists=lambda p: True)
     ow.carry_plan_waits([five, *boxes])
     assert five["bucket"] == "blocked" and "14 daily runs" in five["reason"]
@@ -94,6 +100,19 @@ def test_tasks_md_open_and_started_items_are_judged_and_done_ones_left_out():
             "3. **Tutorial** `[~]` left: part 3.\n4. **Pilot** `[ ]` open.\n\n## Log\n- 5. **x** `[ ]`\n")
     got = [(t["ref"], t["reason"]) for t in ow.classify_tasks(text, lambda p: True)]
     assert got == [("tasks.md 3", "started, read what is left"), ("tasks.md 4", "open")]
+
+
+def test_tasks_md_without_its_not_done_line_stops_the_collector():
+    import pytest
+    with pytest.raises(SystemExit, match="Not done"):
+        ow.classify_tasks("1. **x** `[ ]`\n", lambda p: True)
+
+
+def test_the_lanes_command_refuses_a_ready_item_with_no_files(tmp_path, capsys):
+    f = tmp_path / "items.json"
+    f.write_text(json.dumps([ow.item("#1", "issue", "t", "", "ready", "", [])]))
+    assert ow.main(["lanes", str(f)]) == 1
+    assert "no files for #1" in capsys.readouterr().err
 
 
 def test_items_that_share_a_file_or_a_folder_share_a_lane():

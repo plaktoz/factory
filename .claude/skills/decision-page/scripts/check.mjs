@@ -66,10 +66,15 @@ ok(new RegExp(`^${last} .*NOT SURE\\. Question: check-question`, "m").test(out),
 const full = await page.evaluate(() => JSON.parse(document.getElementById("data").textContent).prompt === "full");
 if (full) {
   // A full prompt stands alone: each card names its source, Claude's understanding and every option turned down.
-  const heads = (out.match(/^\S+ .*(\(recommended\)|\(not the recommendation\)|NOT SURE)/gm) || []).length;
+  // A header starts with a card id; the preamble may say "NOT SURE" too, so it must not count.
+  const cardIds = new Set(ids);
+  const heads = out.split("\n").filter(l => cardIds.has(l.split(" ")[0])).length;
   ok(heads === cards && (out.match(/^   Source: /gm) || []).length === cards, "full prompt: a header and a Source line per card");
   ok(new RegExp(`^${first} [^\\n]*\\n(   .*\\n)*   Not chosen: `, "m").test(out), "full prompt: a decided card lists what was not chosen");
+  const hasUnderstanding = await page.evaluate(id => !!JSON.parse(document.getElementById("data").textContent)
+    .decisions.find(d => d.id === id).understanding, first);
   const wrong = await page.$(`input[data-wrong="${first}"]`);
+  ok(!hasUnderstanding || wrong, "full prompt: a card with an understanding has its 'This is wrong' box");
   if (wrong) {
     await click(`input[data-wrong="${first}"]`);
     await page.click("#gen");
@@ -78,7 +83,8 @@ if (full) {
     await click(`input[data-wrong="${first}"]`);
   }
   // In full mode the trailing "(recommended)" also appears on "Option:" lines of an unsure card, so count headers only.
-  ok((out.match(/^\S+ .*\(recommended\)$/gm) || []).length === cards - 2, "all other cards stay recommended");
+  ok(out.split("\n").filter(l => cardIds.has(l.split(" ")[0]) && l.endsWith("(recommended)")).length === cards - 2,
+     "all other cards stay recommended");
 } else {
   ok((out.match(/\(recommended\)/g) || []).length === cards - 2, "all other cards stay recommended");
 }

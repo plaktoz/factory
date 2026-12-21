@@ -24,13 +24,14 @@ import sys
 from pathlib import Path
 
 BUCKETS = ("ready", "decision", "blocked", "judge", "skip")
+LIMIT = 500
 # The comment decision-sweep writes back on an issue. The last one on an issue says whether the owner decided it.
 MARKER = re.compile(r"<!-- decision-sweep: (decided|open) -->")
 # The phrase every past approval used (#423 to #427), and the one decision-sweep writes back.
 APPROVED = re.compile(r"\bspec approved by the owner\b", re.I)
 BLOCKED_BY = re.compile(r"\b(?:blocked (?:by|on)|depends on|waits? on) #(\d+)", re.I)
 PATH = re.compile(r"`([\w./-]+\.\w+|[\w.-]+/[\w./-]+/)`")
-CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?) #(\d+)", re.I)
+CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d+)", re.I)
 
 
 def item(ref, kind, title, url, bucket, reason, files=()):
@@ -40,7 +41,8 @@ def item(ref, kind, title, url, bucket, reason, files=()):
 
 def mentioned_paths(text: str, exists) -> list[str]:
     """Paths in backticks that name a file or folder in this repo; the first draft of an item's lane files."""
-    return [p for p in PATH.findall(text or "") if exists(p)]
+    return [p for p in PATH.findall(text or "")
+            if not p.startswith("/") and ".." not in p.split("/") and exists(p)]
 
 
 def classify_issue(issue: dict, *, owner: str, open_issues: set[int], in_flight: dict[int, int], exists) -> dict:
@@ -61,19 +63,21 @@ def classify_issue(issue: dict, *, owner: str, open_issues: set[int], in_flight:
     if marks and marks[-1] == "open":
         return out("decision", "the owner was not sure at the last decision-sweep; the question is in its comment")
     decided = bool(marks)
-    if "question" in labels and not decided:
+    # A sweep removes the question label when it records a decision, so a question label on the issue is a new question.
+    if "question" in labels:
         return out("decision", "labelled question")
     if title.startswith("[Spec]") and not decided and not any(APPROVED.search(b) for b in by_owner):
         return out("decision", "spec waits on the owner's approval")
-    blockers = sorted({int(b) for text in [body, *(c.get("body") or "" for c in comments)]
-                       for b in BLOCKED_BY.findall(text) if int(b) in open_issues and int(b) != n})
+    linked = {b["number"] for b in (issue.get("blockedBy") or {}).get("nodes") or []}
+    written = {int(b) for text in [body, *(c.get("body") or "" for c in comments)] for b in BLOCKED_BY.findall(text)}
+    blockers = sorted(x for x in linked | written if x in open_issues and x != n)
     if blockers:
         return out("blocked", "blocked by " + ", ".join(f"#{b}" for b in blockers))
     return out("ready", "decided by the owner at decision-sweep" if decided else "no hold, question or blocker")
 
 
 def in_flight_issues(prs: list[dict]) -> dict[int, int]:
-    """Issue number -> the open pull request that closes or refers to it."""
+    """Issue number -> the open pull request that closes it. `Refs #n` only touches an issue, so it stays open work."""
     out = {}
     for pr in prs:
         nums = {i["number"] for i in pr.get("closingIssuesReferences") or []}
@@ -96,15 +100,15 @@ def classify_adr(path: str, text: str, pr_paths: dict[str, int]) -> dict | None:
 def classify_plan(path: str, text: str, exists) -> list[dict]:
     """Each open box of a plan. A box that waits on something other than "nothing" is blocked on it."""
     out = []
-    boxes = [m.group(1) for ln in text.splitlines() if (m := re.match(r"- \[[ x~-]\] (.*)", ln))]
-    for ln in text.splitlines():
+    boxes = [ln for ln in text.splitlines() if re.match(r"- \[[ x~-]\] ", ln)]
+    for k, ln in enumerate(boxes, 1):
         m = re.match(r"- \[ \] (.*)", ln)
         if not m:
             continue
         box = m.group(1)
         wait = re.search(r"Waits on: ([^.]*)", box)
         files = mentioned_paths(box, exists)
-        ref = f"{Path(path).stem} box {boxes.index(box) + 1}"
+        ref = f"{Path(path).stem} box {k}"
         if wait and wait.group(1).strip().lower() not in ("nothing", ""):
             out.append(item(ref, "plan", box[:120], path, "blocked", "waits on " + wait.group(1).strip(), files))
         else:
@@ -114,7 +118,9 @@ def classify_plan(path: str, text: str, exists) -> list[dict]:
 
 def classify_tasks(text: str, exists) -> list[dict]:
     """Each `[ ]` or `[~]` item in the Not done list. Free prose, so the agent judges which bucket it belongs in."""
-    section = text.split("**Not done:**", 1)[-1].split("\n## ", 1)[0]
+    if "**Not done:**" not in text:
+        sys.exit("open-work: docs/tasks.md has no '**Not done:**' line, so its open items cannot be found")
+    section = text.split("**Not done:**", 1)[1].split("\n## ", 1)[0]
     out = []
     for chunk in re.split(r"\n(?=\d+\. )", section):
         m = re.match(r"(\d+)\. (.*)", chunk.strip(), re.S)
@@ -163,11 +169,15 @@ def collect(root: Path) -> list[dict]:
     def exists(p):
         return (root / p).exists()
 
-    owner = gh("repo", "view", "--json", "owner")["owner"]["login"]
-    issues = gh("issue", "list", "--state", "open", "--limit", "300",
-                "--json", "number,title,labels,body,comments,url")
-    prs = gh("pr", "list", "--state", "open", "--limit", "100",
+    # The account sessions and the owner both post as; only its comments approve a spec or carry a sweep marker.
+    owner = gh("api", "user")["login"]
+    issues = gh("issue", "list", "--state", "open", "--limit", str(LIMIT),
+                "--json", "number,title,labels,body,comments,url,blockedBy")
+    prs = gh("pr", "list", "--state", "open", "--limit", str(LIMIT),
              "--json", "number,body,closingIssuesReferences,files")
+    for name, got in (("issues", issues), ("pull requests", prs)):
+        if len(got) >= LIMIT:
+            sys.exit(f"open-work: {LIMIT} open {name} or more; raise LIMIT so none is left out")
     flight = in_flight_issues(prs)
     pr_paths = {f["path"]: pr["number"] for pr in prs for f in pr.get("files") or []}
     open_nums = {i["number"] for i in issues}
@@ -209,7 +219,13 @@ def main(argv: list[str]) -> int:
         print(json.dumps(items, indent=1)) if "--json" in argv else print_table(items)
         return 0
     if argv[:1] == ["lanes"] and len(argv) == 2:
-        groups = lanes(json.loads(Path(argv[1]).read_text(encoding="utf-8")))
+        items = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+        bare = [it["ref"] for it in items if it["bucket"] == "ready" and not it["files"]]
+        if bare:
+            print(f"open-work: no files for {', '.join(bare)}; a lane with no files cannot be shown to share none. "
+                  "List each item's files (plan-round step 3) and run this again.", file=sys.stderr)
+            return 1
+        groups = lanes(items)
         for k, g in enumerate(groups):
             files = sorted({f for it in g for f in it["files"]})
             print(f"Lane {chr(65 + k)}: {', '.join(it['ref'] for it in g)}  files: {', '.join(files) or 'none named'}")
