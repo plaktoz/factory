@@ -103,7 +103,8 @@ def test_the_parser_reads_the_whole_spec():
     # 159 since 2026-12-03: module 4 lists workflow_for and type_for_workflow (the one-shot feature workflow, Q19 and Q28).
     # Module 3's worktree_path became paths.render (same count); module 16's schedule_install became launcher's install.
     # 161 since 2026-12-20: module 7 lists join_subject and join_commits (the join commit subject as a contract, #412).
-    assert len(SIGS) == 161, f"{len(SIGS)} signatures parsed, expected 161: the parser regressed, or a spec signature was removed or added"
+    # 162 since 2026-12-21: module 3 lists loadcfg.mcp_servers (a stage's MCP servers, #426).
+    assert len(SIGS) == 162, f"{len(SIGS)} signatures parsed, expected 162: the parser regressed, or a spec signature was removed or added"
     assert all(s.file for s in SIGS), "a signature has no module file; add a `# file.py` comment to its block"
 
 
