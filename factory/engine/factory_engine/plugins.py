@@ -129,7 +129,7 @@ def plugin_status(repo: Path, cfg: Config, name: str) -> dict:
     try:
         hashes = _read_hashes(state.factory_home(), state.repo_key(repo, cfg))
     except HashesUnreadable as e:
-        return {"state": "off", "reason": f"plugin {name} is off: {e}; enable it again to record its hash"}
+        return {"state": "off", "reason": f"plugin {name} is off: {e.message}; enable it again to record its hash"}
     if name not in hashes:
         return {"state": "off", "reason": f"plugin {name} is not enabled"}
     folder = plugin_dir(repo, name)
@@ -218,6 +218,35 @@ def applied_to(repo: Path, cfg: Config, workflow: str) -> list[dict]:
         if workflow in manifest["applies_to"]:
             out.append({"name": name, "manifest": manifest})
     return out
+
+
+def off_plugins(repo: Path, cfg: Config, workflow: str) -> list[tuple[str, str]]:
+    """(name, reason) for each plugin that would apply to this workflow and is off: its folder changed or is gone since
+    enable, or plugin-hashes.json cannot be read (module 5 Safety (b)). A plugin that was never enabled is not named,
+    and neither is one whose `applies_to` leaves this workflow out. The run's summary shows these reasons."""
+    try:
+        recorded: set[str] | None = set(_read_hashes(state.factory_home(), state.repo_key(repo, cfg)))
+    except HashesUnreadable:
+        recorded = None  # nothing says which plugins were enabled, so every plugin that names the workflow is off
+    names = {p.parent.name for p in (repo / PLUGINS_DIR).glob("*/plugin.yaml")} | (recorded or set())
+    out = []
+    for name in sorted(names):
+        if recorded is not None and name not in recorded:
+            continue
+        status = plugin_status(repo, cfg, name)
+        if status["state"] == "on" or not _names_workflow(repo, name, workflow):
+            continue
+        out.append((name, status["reason"]))
+    return out
+
+
+def _names_workflow(repo: Path, name: str, workflow: str) -> bool:
+    """Whether the plugin's manifest names the workflow. A gone folder or a manifest that cannot be read cannot say it
+    does not, so it counts."""
+    try:
+        return workflow in read_manifest(repo, name)["applies_to"]
+    except FactoryError:
+        return True
 
 
 def check_run_tasks(manifest: dict, name: str) -> None:

@@ -449,6 +449,7 @@ The dashboard derives one more, `stale`, when a run's status is `running` but no
   merge.json       result of the merge policy
   pending-route.json  a rework route saved while its feedback write waits as retrying (module 8); removed once applied or blocked
   summary.md       the final run summary
+  hooks/           one folder per plugin hook run, <event seq>-hook-<plugin>-<index>/, with hook.log and work/, the hook's own worktree and task folder (module 5); no state file
   tasks/backend/   engine-owned: the worker never writes here
     task.json      task state (JSON)
     usage.jsonl    one record per attempt

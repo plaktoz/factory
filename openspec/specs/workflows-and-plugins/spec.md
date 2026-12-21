@@ -184,10 +184,10 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: A plugin task with `cmd`, `script` or `python` runs without an LLM, wr
-- **CRITERION:** A plugin task with `cmd`, `script` or `python` runs without an LLM, writes its artifact and log, and follows the exit code rules. (not ticked: plugin tasks are phase 1b; the exit rules of the Python runner are tested in test_plugin_runner.py, but no test runs a plugin cmd, script or python task through the engine to its artifact and log)
-- **WHEN** the module is built
-- **THEN** this criterion is met
-- **Test:** none, because plugin tasks are phase 1b; the exit rules of the Python runner are tested in test_plugin_runner.py, but no test runs a plugin cmd, script or python task through the engine to its artifact and log
+- **CRITERION:** A plugin task with `cmd`, `script` or `python` runs without an LLM, writes its artifact and log, and follows the exit code rules. (test: factory/engine/tests/engine/test_plugin_tasks.py::test_a_plugin_cmd_task_runs_in_the_engine_and_a_non_zero_exit_routes_through_on_fail, ::test_a_plugin_script_runs_from_its_plugin_folder_and_writes_its_artifact, ::test_a_plugin_function_runs_from_its_plugin_folder_through_the_engine, real srt through the engine; ::test_a_plugin_script_exit_1_routes_through_on_fail_and_exit_2_blocks_as_a_task_error; ::test_a_plugin_task_gets_its_plugins_folder_and_a_workflow_task_gets_none; mutation: `plugin_dir=None` fails 3 tests, a script exit 1 treated as a task error fails 1 (#427), commit COMMIT)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/engine/test_plugin_tasks.py::test_a_plugin_cmd_task_runs_in_the_engine_and_a_non_zero_exit_routes_through_on_fail` passes
+- **Test:** factory/engine/tests/engine/test_plugin_tasks.py::test_a_plugin_cmd_task_runs_in_the_engine_and_a_non_zero_exit_routes_through_on_fail
 
 ### Requirement: A plugin whose files changed after `enable` is switched off with a message naming the changed file
 The module SHALL meet the criterion named in the scenario below.
@@ -211,19 +211,19 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: A plugin task with no `srt` on PATH fails with `sandbox.srt_missing` b
-- **CRITERION:** A plugin task with no `srt` on PATH fails with `sandbox.srt_missing` before its command starts, and writes nothing to the worktree. (not ticked: the engine does not reach srt for a plugin task. Built: a plugin `run` task parses and loads (test_plugins.py::test_a_plugin_script_task_is_parsed_as_a_deterministic_task_with_its_run_spec). Not built: the engine passes `plugin_dir=None` (engine.py), so a plugin script does not resolve from its folder, and the srt check is not reached through a plugin task)
-- **WHEN** the module is built
-- **THEN** this criterion is met
-- **Test:** none, because the engine does not reach srt for a plugin task. Built: a plugin `run` task parses and loads (test_plugins.py::test_a_plugin_script_task_is_parsed_as_a_deterministic_task_with_its_run_spec). Not built: the engine passes `plugin_dir=None` (engine.py), so a plugin script does not resolve from its folder, and the srt check is not reached through a plugin task
+- **CRITERION:** A plugin task with no `srt` on PATH fails with `sandbox.srt_missing` before its command starts, and writes nothing to the worktree. (test: factory/engine/tests/engine/test_plugin_tasks.py::test_a_plugin_task_with_no_srt_fails_with_srt_missing_before_it_runs_and_writes_nothing, a plugin script task through the engine and the real CommandAdapter with srt hidden; the script's file and the task's artifact are not written, commit COMMIT)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/engine/test_plugin_tasks.py::test_a_plugin_task_with_no_srt_fails_with_srt_missing_before_it_runs_and_writes_nothing` passes
+- **Test:** factory/engine/tests/engine/test_plugin_tasks.py::test_a_plugin_task_with_no_srt_fails_with_srt_missing_before_it_runs_and_writes_nothing
 
 ### Requirement: A plugin whose `plugin-hashes.json` cannot be read is off for the run, and the run's summary names the reason
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: A plugin whose `plugin-hashes.json` cannot be read is off for the run,
-- **CRITERION:** A plugin whose `plugin-hashes.json` cannot be read is off for the run, and the run's summary names the reason. (not ticked: the plugin is off and its reason is built and tested (test_plugins.py::test_an_unreadable_hash_file_turns_every_plugin_off_and_the_summary_says_why, ::test_a_hash_file_that_is_not_a_mapping_turns_every_plugin_off_with_the_reason). Not built: the run's summary does not show the reason yet, so the criterion's "summary" half is open)
-- **WHEN** the module is built
-- **THEN** this criterion is met
-- **Test:** none, because the plugin is off and its reason is built and tested (test_plugins.py::test_an_unreadable_hash_file_turns_every_plugin_off_and_the_summary_says_why, ::test_a_hash_file_that_is_not_a_mapping_turns_every_plugin_off_with_the_reason). Not built: the run's summary does not show the reason yet, so the criterion's "summary" half is open
+- **CRITERION:** A plugin whose `plugin-hashes.json` cannot be read is off for the run, and the run's summary names the reason. (test: factory/engine/tests/engine/test_plugin_tasks.py::test_an_unreadable_hash_file_puts_the_plugin_and_the_reason_in_the_run_summary, ::test_a_plugin_changed_after_enable_is_named_in_the_summary_and_one_never_enabled_is_not, ::test_a_run_with_every_plugin_on_has_no_plugins_off_section; the off half: factory/engine/tests/workflow/test_plugins.py::test_an_unreadable_hash_file_turns_every_plugin_off_and_the_summary_says_why; mutation: no `plugin_off` record fails 2 tests, commit COMMIT)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/engine/test_plugin_tasks.py::test_an_unreadable_hash_file_puts_the_plugin_and_the_reason_in_the_run_summary` passes
+- **Test:** factory/engine/tests/engine/test_plugin_tasks.py::test_an_unreadable_hash_file_puts_the_plugin_and_the_reason_in_the_run_summary
 
 ### Requirement: A run whose `requires.skills` names a skill missing from `skills.lock` refuses to start, and the error names t
 The module SHALL meet the criterion named in the scenario below.
@@ -238,10 +238,10 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: A failing hook is logged and the run carries on unchanged
-- **CRITERION:** A failing hook is logged and the run carries on unchanged. (not ticked: hooks are phase 1b; no test)
-- **WHEN** the module is built
-- **THEN** this criterion is met
-- **Test:** none, because hooks are phase 1b; no test
+- **CRITERION:** A failing hook is logged and the run carries on unchanged. (test: factory/engine/tests/engine/test_plugin_tasks.py::test_a_hook_that_exits_non_zero_is_an_event_and_the_run_goes_on_unchanged, ::test_a_hook_gets_its_plugin_folder_and_the_event_on_stdin, ::test_a_hook_that_cannot_start_is_logged_and_the_run_goes_on, ::test_a_hook_past_hook_timeout_minutes_is_killed_and_logged_as_a_failed_hook (real srt, the PID is gone after the kill), ::test_hook_timeout_minutes_is_read_from_the_machine_file_and_defaults_to_ten, ::test_a_bad_hook_timeout_minutes_fails_each_hook_before_it_starts_and_the_run_goes_on; mutation: no hook runner fails 5 tests, the timeout key not read fails 3, commit COMMIT)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/engine/test_plugin_tasks.py::test_a_hook_that_exits_non_zero_is_an_event_and_the_run_goes_on_unchanged` passes
+- **Test:** factory/engine/tests/engine/test_plugin_tasks.py::test_a_hook_that_exits_non_zero_is_an_event_and_the_run_goes_on_unchanged
 
 ### Requirement: A plugin Python function that raises is a task error (exit 2)
 The module SHALL meet the criterion named in the scenario below.
@@ -593,7 +593,7 @@ A plugin can add work that runs without any LLM: a command, a script file or a P
 | Kind | In the manifest | How it runs |
 | --- | --- | --- |
 | Command | `cmd: ["npm", "run", "lint"]` | An argument list, run in the worktree under `srt`. The engine quotes each element, so none is read as shell syntax |
-| Script | `run: {script: scripts/scan_licenses.py, args: [...]}` | The script path is taken from the plugin folder, and the worktree is the working folder. Under `srt`, `.py` runs with the engine's Python, an executable file runs directly, and `.sh` runs with `sh`. `.ps1` is Windows only, so it is phase 2. `os:` says where the script may run |
+| Script | `run: {script: scripts/scan_licenses.py, args: [...]}` | The script path is taken from the plugin folder, and the task's worktree is the working folder. Under `srt`, `.py` runs with the engine's Python, an executable file runs directly, and `.sh` runs with `sh`. `.ps1` is Windows only, so it is phase 2. `os:` says where the script may run |
 | Python function | `run: {python: checks.licenses:scan}` | Imported from the plugin folder in a separate Python process under `srt`, using the engine's Python |
 | Skill | `skill: impeccable-audit` | An LLM worker, as before |
 
@@ -641,24 +641,24 @@ The schema does not yet take `blocking`, `add_task`, `add_gate` or `replace_skil
 - **Outputs.** Its artifact goes in `FACTORY_TASK_DIR`; stdout and stderr go to `worker.log`. A Python function returns its result as JSON on stdout.
 - **Exit codes** depend on the kind of task:
   - **`cmd` tasks** (and gate commands) wrap tools the factory does not control, such as `make`, `npm` and `pytest`, whose exit codes vary. The engine first checks that the binary exists and starts. After that, 0 means passed and any non-zero exit means the check failed, so the stage's `on_fail` rework applies. A missing binary, a timeout or a kill by signal is a task error.
-  - **Plugin `script` and `python` tasks** are written to this contract: 0 passed; 1 the check found a problem, so `on_fail` rework applies; 2 or higher the task itself failed, a worker error retried up to `retries`.
+  - **Plugin `script` and `python` tasks** are written to this contract: 0 passed; 1 the check found a problem, so `on_fail` rework applies; 2 or higher the task itself failed, a worker error retried up to `retries`. The engine routes an exit 1 as it routes a `cmd` task's check failure (D2): a `task_gate_failed` event with the exit code, and feedback whose gate names the script or function and its args (#427).
   - A task error in a deterministic task defaults to 0 retries, because a rerun gives the same answer
 - **Working folder.** The worktree; nothing is written outside it and `FACTORY_TASK_DIR`.
 - **Checks.** A plugin check gets the `GateContext` as JSON on stdin and prints a `GateResult` as JSON. It runs in a separate process, so a faulty plugin cannot break the engine.
-- **Hooks.** A hook runs after the named event, with the event as JSON on stdin. A failing hook is logged and never stops or changes the run.
+- **Hooks.** A hook runs after the named event, with the event as JSON on stdin. A failing hook is logged and never stops or changes the run. Built (#427): after each pass, `engine.py` `_run_hooks` runs each hook of each plugin that is on for the run's workflow once for each event in `events.jsonl` whose type its `on` names. The hook runs through the command adapter under `srt`, from its plugin's folder, with the whole event (`seq`, `ts`, `type`, `run_id`, `data`) as JSON on stdin. Its own folder, `hooks/<event seq>-hook-<plugin>-<index>/work/` in the run folder, is both its working folder and its task folder, so `srt` lets it write nowhere the run reads. The engine records a `hook_done` event for exit 0 and a `hook_failed` event for anything else (`plugin`, `hook` index, `event_seq`, `on`, `reason`, `exit_code`). Those two events are the record a later pass reads, so each hook runs once for each event, and an engine that stops between a hook and its record runs it again. A hook's own record never starts a hook. A hook that cannot start (no `srt`, a script that is not in the plugin) is a `hook_failed` event too.
 - **Failures.**
   - *Invalid stdin.* A Python function reads its context as JSON on stdin. Input that is not JSON is a task error (exit 2), and the function is not called.
   - *Raised error or bad import.* The rule is: exit 1 is only for a check that ran and found a problem. Anything that stops the plugin from running to a result is a task error (exit 2). That covers a function that raises, a function that calls `sys.exit`, a module or function that does not exist, a syntax error in the module, and any other error raised, or `sys.exit` called, while the module is imported. The message goes to stdout, and so to `worker.log`.
   - *Bad result.* A check returns a GateResult as JSON. `passed: false` is a check failure (exit 1), and `passed: true` passes (exit 0). A result dict may also carry a `status` of `passed` (exit 0) or `check_failed` (exit 1), and `status` wins over `passed`. Any other `status` is a task error (exit 2). A result that is neither a dict nor a bool, or that cannot be written as JSON, is a task error (exit 2). A bool maps true to 0 and false to 1.
   - *Timeout.* The engine kills the task's process group at its `timeout_minutes`, and the attempt is a worker error. A deterministic task has 0 retries by default, so the task fails and the run is blocked for a person (module 8).
-  - *Hook.* A hook that fails or times out is logged, and the run carries on. A hook is killed after 10 minutes. No manifest key sets that limit in phase 1.
+  - *Hook.* A hook that fails or times out is logged, and the run carries on. A hook is killed after 10 minutes. No manifest key sets that limit in phase 1: the machine file's `hook_timeout_minutes` does (#427), a number above 0, 10 when unset. A hook killed at the limit is a `hook_failed` event with reason `timeout`. Any other value is a `hook_failed` event with the value in its reason, and the hook does not start.
 
 **Safety**
 
 - `factory plugins enable` lists every command, script and function the plugin will run, then records a hash of the plugin folder in `$FACTORY_HOME/plugin-hashes.json`, keyed by repo key. The hash is never stored in the repo, so a commit cannot approve its own plugin change.
 - If any plugin file changes later, the plugin is switched off until enabled again, so reviewed code is the code that runs. The hash is checked when a run's snapshot is made (module 3), not while a run goes. A run already in flight keeps its snapshot and finishes with the reviewed code. A run whose snapshot is made after a change finds the hash changed, so the plugin is off for that run.
-- **When a plugin cannot be trusted or sandboxed, the plugin stops; nothing runs unreviewed or unsandboxed** (owner decision, 2026-11-24). (a) `srt` is missing for a plugin task: the task fails fast with `sandbox.srt_missing` and runs nothing, as a worker does (module 9). (b) `plugin-hashes.json` cannot be read, or the plugin's hash does not match it: the plugin is off for the run, and the run's summary says why. (c) `requires.skills` names a skill that is not in `skills.lock`: the run refuses to start, and the error names the skill. These rules are phase 1b, with plugins; the phase 1a engine has no plugin loader yet.
-- A plugin's commands, scripts, Python functions, checks and hooks run under `srt` with the same read and write rules as a worker (module 9). A plugin check is a Python function, so it is covered by the same rule. The factory home and the credential folders cannot be read, and writes reach only the worktree and the task folder. Network is denied unless the task names hosts: a workflow `cmd` task may carry `network: {allow, mach, local_binding}` and a profile step its own `network` key (module 17A), and only that one task's srt settings get them. A plugin task has no such key, so it has no network. `srt` is a boundary the factory does not own, so enable only plugins you have read.
+- **When a plugin cannot be trusted or sandboxed, the plugin stops; nothing runs unreviewed or unsandboxed** (owner decision, 2026-11-24). (a) `srt` is missing for a plugin task: the task fails fast with `sandbox.srt_missing` and runs nothing, as a worker does (module 9). (b) `plugin-hashes.json` cannot be read, or the plugin's hash does not match it: the plugin is off for the run, and the run's summary says why. Built (#427): as a run delivers, the engine records a `plugin_off` event (`plugin`, `reason`) for each plugin that is off and that names the run's workflow, or whose manifest cannot be read (`plugins.off_plugins`). It names a plugin in the repo's folder when the hash file cannot be read, and a plugin the hash file records otherwise, so a plugin never enabled is not named. `summary.md` then ends with a `## Plugins off` section, one line for each: `- <plugin>: <reason>`. A run with no plugin off has no such section. (c) `requires.skills` names a skill that is not in `skills.lock`: the run refuses to start, and the error names the skill. These rules are phase 1b, with plugins; the phase 1a engine has no plugin loader yet.
+- A plugin's commands, scripts, Python functions, checks and hooks run under `srt` with the same read and write rules as a worker (module 9). A plugin task runs from the repo's plugin folder (`engine.py` `_plugin_dir`, from the stage's `source: plugin:<name>`), the folder whose hash the load checked. The kit snapshot's copy is under the factory home, which `srt` denies. A plugin check is a Python function, so it is covered by the same rule. The factory home and the credential folders cannot be read, and writes reach only the worktree and the task folder. Network is denied unless the task names hosts: a workflow `cmd` task may carry `network: {allow, mach, local_binding}` and a profile step its own `network` key (module 17A), and only that one task's srt settings get them. A plugin task has no such key, so it has no network. `srt` is a boundary the factory does not own, so enable only plugins you have read.
 
 **Module contract: 5 Workflows and plugins**
 
