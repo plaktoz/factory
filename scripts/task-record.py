@@ -823,13 +823,11 @@ def count_sessions_once(records, sessions_root):
         for p in sorted(Path(sessions_root).glob("*/*.jsonl")):
             if p.stem in wanted:
                 here.setdefault(p.stem, p)
-    as_written, read = [], set()
-    for r in records:
-        ids = r.get("sessions") or []
-        if ids and not r.get("no_session") and all(sid in here for sid in ids):
-            read.update(ids)
-        else:
-            as_written.append(r)
+    readable = lambda r: bool(r.get("sessions")) and not r.get("no_session") and all(s in here for s in r["sessions"])
+    as_written = [r for r in records if not readable(r)]
+    # A record counted as written already holds its sessions in full, so those are not read again for another record.
+    held = {sid for r in as_written for sid in r.get("sessions") or []}
+    read = {sid for r in records if readable(r) for sid in r["sessions"]} - held
     # One combine per session: its owner answers are deduped within it, never against another session's, since a page
     # answer is keyed by its card id (D1) and every decision page reuses D1 to D5.
     once = [{**combine_sessions([_read_with_subagents(sid, here[sid])]), "agent_decisions": []} for sid in sorted(read)]

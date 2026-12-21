@@ -808,6 +808,18 @@ def test_a_cost_file_whose_session_is_not_on_this_machine_is_counted_as_written(
     assert f["sessions"] == {"unique": 2, "read_once": 1, "files_counted_as_written": 2}
 
 
+
+def test_a_session_shared_with_a_file_counted_as_written_is_not_counted_again(tmp_path):
+    """Review of the fold: a file whose other session is not here is counted as written, and it holds the shared
+    session in full. A second file naming only that shared session adds nothing, so the session counts once."""
+    root, sid = _session_store(tmp_path)
+    both = _cost_file(root, sid, "a")
+    both = {**both, "sessions": [sid, "77770000-0000"]}
+    only = _cost_file(root, sid, "b")
+    f = tr.facts([both, only], root)
+    assert f["sessions"] == {"unique": 2, "read_once": 0, "files_counted_as_written": 1}
+    assert f["active_s"] == 80
+
 def test_the_facts_command_counts_sessions_from_the_sessions_root(tmp_path):
     root, sid = _session_store(tmp_path)
     retro = tmp_path / "retro"
