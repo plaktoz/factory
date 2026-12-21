@@ -61,6 +61,8 @@ HOOK_TIMEOUT_MINUTES = 10
 # A blocked file's answer is logged when its routine starts and when it ends (module 11), so an engine that dies between the
 # routine and its end record leaves a start the next engine can close.
 ANSWER_STARTED, ANSWER_APPLIED, ANSWER_REFUSED = "blocked_answer_started", "blocked_answer_applied", "blocked_answer_refused"
+# The event each blocked answer's routine logs before its one run.json write: its presence after a start proves it ran.
+ROUTINE_EVENTS = {"retry": "run_retried", "goto": "run_routed", "skip": "gate_skipped", "abort": "run_aborted"}
 ANSWER_ENDS = frozenset({ANSWER_APPLIED, ANSWER_REFUSED})
 
 
@@ -390,11 +392,19 @@ class Engine:
     def _close_applied_answer(self, run_dir: Path) -> None:
         """An engine that died after a blocked answer's routine and before its `blocked_answer_applied` record left a start
         with no end. Each routine unblocks the run in its one run.json write, so a run that is no longer blocked had its
-        answer applied: log the missing end once. A run still blocked is left to `_answered_blocked`, which runs the
-        routine again under the same start. The caller holds the run's lock."""
+        answer applied, but only if the routine's own event follows the start: a run unblocked by a command-line action
+        while the start was open never ran this answer, so its start closes as refused. A run still blocked is left to
+        `_answered_blocked`, which runs the routine again under the same start. The caller holds the run's lock."""
         started = self._open_answer(run_dir)
-        if started is not None and state.read_run(run_dir).status != "blocked":
+        if started is None or state.read_run(run_dir).status == "blocked":
+            return
+        routine = ROUTINE_EVENTS.get(started.data.get("answer"))
+        ran = any(e.seq > started.seq and e.type == routine for e in state.read_events(run_dir))
+        if ran:
             state.append_event(run_dir, ANSWER_APPLIED, **started.data)
+        else:  # the run left `blocked` some other way (a command-line action) before this answer's routine ran
+            state.append_event(run_dir, ANSWER_REFUSED, **started.data,
+                               reason="the run was no longer blocked when the answer's routine was due to run")
 
     @staticmethod
     def _stage_of(wf: Workflow, stage_id: str | None) -> Stage:
@@ -525,6 +535,9 @@ class Engine:
             outcome = self.command.wait(handle, timeout_s)
         except FactoryError as e:  # srt missing, a bad timeout, a bad `run`, a script not in the plugin
             state.append_event(run_dir, HOOK_FAILED, **record, reason=e.message, exit_code=None)
+            return
+        except OSError as e:  # a full disk or a permission error while it starts: the hook's failure, not the run's
+            state.append_event(run_dir, HOOK_FAILED, **record, reason=str(e), exit_code=None)
             return
         if outcome.exit == "ok":
             state.append_event(run_dir, HOOK_DONE, **record)

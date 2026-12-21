@@ -298,6 +298,26 @@ def test_a_hook_that_cannot_start_is_logged_and_the_run_goes_on(new_run, repo, c
     assert reasons == {"srt is not on PATH; commands would run unsandboxed"}
 
 
+def test_a_hook_that_hits_a_file_error_is_logged_and_the_run_goes_on(new_run, repo, cfg, tracker, prs, clock):
+    """Review of round 2: a disk or permission error while a hook starts is the hook's failure, not the run's."""
+    add_plugin(repo, HOOK_PLUGIN, {"hooks/notify.py": "print(1)\n"}, cfg=cfg)
+    run_dir = new_run()
+    script, writes = chore_script(run_dir, lint=[ok(run_dir / "tasks" / "lint" / "work" / "lint.txt")])
+    writes["lint"] = {"lint.txt": "ok"}
+    worker = FakeWorkerAdapter(script, writes=writes)
+    real_start = worker.start
+
+    def start(ctx, conf, log):
+        if ctx.task_id.startswith("hook-"):
+            raise OSError(28, "No space left on device")
+        return real_start(ctx, conf, log)
+
+    worker.start = start
+    eng = Engine(repo, cfg, workers={"fake": worker}, command=worker, tracker=tracker, prs=prs, clock=clock)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    assert {e["reason"] for e in events(run_dir, "hook_failed")} == {"[Errno 28] No space left on device"}
+
+
 @needs_srt
 def test_a_hook_past_hook_timeout_minutes_is_killed_and_logged_as_a_failed_hook(new_run, repo, tmp_path, tracker, prs,
                                                                                 clock):

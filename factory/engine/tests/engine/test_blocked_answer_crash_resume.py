@@ -123,3 +123,27 @@ def test_a_retry_of_a_stage_whose_task_failed_starts_the_task_again_from_a_new_w
     assert [r.exit for r in usage.read_usage(run_dir, "be")] == ["failed", "ok"]
     assert state.read_task(run_dir, "be").status == "done"
     assert state.read_run(run_dir).status == "awaiting_approval"  # verify passed, and the run went on to its pull request
+
+
+def test_an_answer_cut_off_before_its_routine_logged_is_not_recorded_as_applied_after_a_cli_action(
+        new_run, repo, cfg, tracker, prs, clock, monkeypatch):
+    """Review of round 2: the engine dies after `blocked_answer_started` and before the routine logs its event, so the
+    answer never ran. The owner then retries from the command line, which unblocks the run. The next engine must not
+    record the file's answer as applied: it closes the start as refused, and only the command line's retry is logged."""
+    run_dir, eng = _blocked_and_answered(new_run, repo, cfg, tracker, prs, clock, "abort")
+    real = Engine._log_once_per_block
+
+    def die(run_dir_, event, **data):
+        raise Crash
+
+    monkeypatch.setattr(Engine, "_log_once_per_block", staticmethod(die))
+    with pytest.raises(Crash):
+        eng.run(["bump-q1w2e"])
+    monkeypatch.setattr(Engine, "_log_once_per_block", staticmethod(real))
+    assert state.read_run(run_dir).status == "blocked" and len(_events(run_dir, ANSWER_STARTED)) == 1
+    eng.retry("bump-q1w2e", by="cli")
+    eng.run(["bump-q1w2e"])
+    assert _events(run_dir, ANSWER_APPLIED) == []
+    assert _events(run_dir, "run_aborted") == []
+    assert [e["by"] for e in _events(run_dir, "run_retried")] == ["cli"]
+    assert len(_events(run_dir, "blocked_answer_refused")) == 1
