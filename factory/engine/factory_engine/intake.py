@@ -287,6 +287,8 @@ def _recorded_target(home: Path, key: str, run_id: str, repo: Path, source: Sour
     """Where the run that holds this request recorded its file in `processed/`, read from its `request.json` (in the
     runs folder or its archive). None when the run names the inbox path, as a run made before requests moved does: that
     file stays where the run reads it."""
+    # `_find_duplicate` has just read this same `request.json`, or this same zip and its `request.json`, to find
+    # `run_id`, so a file that cannot be read stops the sync there, before this.
     run_req = home / "runs" / key / run_id / "request.json"
     if run_req.is_file():
         req = json.loads(run_req.read_text())

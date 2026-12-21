@@ -135,6 +135,27 @@ CLI_ACTIONS = {
 RUN = "bump-q1w2e"
 
 
+
+def test_a_cli_action_that_fails_part_way_reopens_the_file_it_replaced(new_run, repo, cfg, tracker, prs, clock,
+                                                                      monkeypatch):
+    """Third review of round 2: a command-line action that hits a file error after the open answer is closed reopens
+    the decision file, so the run is still blocked with a question the owner can answer."""
+    run_dir, eng = _blocked_and_answered(new_run, repo, cfg, tracker, prs, clock, "abort")
+    real = Engine._log_once_per_block
+
+    def die(run_dir_, event, **data):
+        raise Crash
+
+    monkeypatch.setattr(Engine, "_log_once_per_block", staticmethod(die))
+    with pytest.raises(Crash):
+        eng.run([RUN])
+    monkeypatch.setattr(Engine, "_log_once_per_block", staticmethod(real))
+    monkeypatch.setattr(Engine, "_unblock", lambda *a: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+    with pytest.raises(OSError):
+        eng.goto(RUN, "verify", by="cli")
+    assert decisions.read_decision(run_dir, "verify", 1)["decision"]["status"] == "pending"
+    assert state.read_run(run_dir).status == "blocked" and _events(run_dir, ANSWER_APPLIED) == []
+
 @pytest.mark.parametrize("answer", sorted(ANSWERS))
 @pytest.mark.parametrize("action", sorted(CLI_ACTIONS))
 def test_an_answer_cut_off_before_its_routine_logged_is_not_recorded_as_applied_after_a_cli_action(

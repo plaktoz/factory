@@ -410,16 +410,16 @@ class Engine:
     def _superseding_open_answer(self, run_dir: Path):
         """A command-line action replaces a file answer that a crash left open. An answer whose routine already ran is
         closed as applied first. One that never ran closes as refused before the command logs its own event, so a
-        routine event that follows an open start is always the file's own. A command that refuses reopens the file,
-        so the question is not left without an answer to give. The caller holds the run's lock."""
+        routine event that follows an open start is always the file's own. A command that refuses or fails reopens the
+        file, so the question is not left without an answer to give. The caller holds the run's lock."""
         self._close_applied_answer(run_dir)
         started = self._open_answer(run_dir)
         if started is not None:
             state.append_event(run_dir, ANSWER_REFUSED, **started.data,
-                               reason="a command-line action acted on the run before the file's answer ran")
+                               reason="a command-line action was given before the file's answer ran")
         try:
             yield
-        except FactoryError:
+        except BaseException:  # a refusal, or a file error part way: the file can be answered again
             if started is not None:
                 decisions.reopen(run_dir, started.data["stage"], started.data["visit"], by="engine")
             raise
