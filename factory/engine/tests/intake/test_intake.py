@@ -687,6 +687,61 @@ def test_a_moved_request_is_the_file_its_run_reads_and_writes(repo, cfg, tracker
     assert [Path(f).name for f in json.loads((ref.run_dir / "request.json").read_text())["source"]["files"]] == ["same-2.md"]
 
 
+
+def _left_in_the_inbox(repo, cfg, tracker, home, monkeypatch):
+    """Second review of round 2: the move after `_create` fails (or the process dies before it). The next sync moves the
+    file to the path the run recorded, so the run reads and writes the request it was made from."""
+    src = inbox_file(repo, "same.md", "---\ntitle: New\n---\nNew.\n")
+    real_rename = os.rename
+
+    def rename(a, b):
+        if Path(a) == src:
+            raise PermissionError(1, "Operation not permitted")
+        real_rename(a, b)
+
+    monkeypatch.setattr(intake.os, "rename", rename)
+    first = intake.sync(repo, cfg, tracker)
+    monkeypatch.setattr(intake.os, "rename", real_rename)
+    recorded = Path(state.read_run(first.created[0].run_dir).request.source.files[0])
+    assert first.unmoved == [".factory/inbox/same.md"] and not recorded.exists()
+    return src, recorded, first.created[0]
+
+
+def test_a_left_request_is_moved_where_its_run_reads_it(repo, cfg, tracker, home, monkeypatch):
+    src, recorded, _ = _left_in_the_inbox(
+        repo, cfg, tracker, home, monkeypatch)
+    second = intake.sync(repo, cfg, tracker)
+    assert second.created == [] and second.unmoved == [] and not src.exists()
+    assert "New." in recorded.read_text()
+
+
+def test_a_left_request_whose_recorded_name_was_taken_stays_put_and_is_reported(repo, cfg, tracker, home, monkeypatch):
+    """Another file takes the recorded name in `processed/` before the next sync. Moving the request to `-2` would leave
+    the run pointing at that other file, so the request stays in the inbox, reported as `unmoved`, and nothing is
+    overwritten."""
+    src, recorded, _ = _left_in_the_inbox(
+        repo, cfg, tracker, home, monkeypatch)
+    recorded.write_text("Another request.\n")
+    second = intake.sync(repo, cfg, tracker)
+    assert second.created == [] and second.unmoved == [".factory/inbox/same.md"]
+    assert src.is_file() and recorded.read_text() == "Another request.\n"
+    assert not (recorded.parent / "same-2.md").exists()
+
+
+def test_a_run_that_records_the_inbox_path_keeps_its_file_in_the_inbox(repo, cfg, tracker, home):
+    """A run made before requests moved names the inbox file. Its duplicate sync leaves that file where the run reads
+    it, rather than move it to a name the run does not know."""
+    src = inbox_file(repo, "old.md", "---\ntitle: Old run\n---\nBody.\n")
+    ref = intake.sync(repo, cfg, tracker).created[0]
+    moved = Path(state.read_run(ref.run_dir).request.source.files[0])
+    os.rename(moved, src)
+    for name in ("request.json", "run.json"):
+        path = ref.run_dir / name
+        path.write_text(path.read_text().replace(str(moved), str(src)))
+    assert [str(f) for f in state.read_run(ref.run_dir).request.source.files] == [str(src)]
+    report = intake.sync(repo, cfg, tracker)
+    assert report.created == [] and report.unmoved == [] and src.is_file() and not moved.exists()
+
 def test_a_moved_folder_request_names_its_files_in_processed(repo, cfg, tracker, home):
     inbox_file(repo, "bundle/a.md", "---\ntitle: Bundle\n---\nOne.\n")
     inbox_file(repo, "bundle/b.md", "Two.\n")

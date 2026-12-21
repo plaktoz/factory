@@ -275,10 +275,34 @@ def _move_processed(repo: Path, source: Source, report: SyncReport, target: Path
     entry = repo / source.ref
     try:
         target = target or _processed_target(repo, source)
+        if target.exists():  # a later request took the name while this move waited: never replace it
+            raise FileExistsError(target)
         target.parent.mkdir(exist_ok=True)
         os.rename(entry, target)
     except OSError:
         report.unmoved.append(source.ref)
+
+
+def _recorded_target(home: Path, key: str, run_id: str, repo: Path, source: Source) -> Path | None:
+    """Where the run that holds this request recorded its file in `processed/`, read from its `request.json` (in the
+    runs folder or its archive). None when the run names the inbox path, as a run made before requests moved does: that
+    file stays where the run reads it."""
+    run_req = home / "runs" / key / run_id / "request.json"
+    if run_req.is_file():
+        req = json.loads(run_req.read_text())
+    else:
+        zpath = next((home / "archive" / key).rglob(f"{run_id}.zip"), None)
+        if zpath is None:
+            return None
+        with zipfile.ZipFile(zpath) as z:
+            name = next(n for n in z.namelist() if n == "request.json" or n.endswith("/request.json"))
+            req = json.loads(z.read(name))
+    processed = ((repo / source.ref).parent / "processed").resolve()
+    for f in req.get("source", {}).get("files", []):
+        recorded = Path(f).resolve()
+        if recorded.is_relative_to(processed):
+            return processed / recorded.relative_to(processed).parts[0]
+    return None
 
 
 def _record_event(home: Path, key: str, event: str, **fields) -> None:
@@ -472,7 +496,12 @@ def sync(repo: Path, cfg: Config, tracker: TrackerAdapter) -> SyncReport:
                 # The run exists but the source was never marked (a crash between the two): finish the marking.
                 _status_queued(source, tracker, dup)
                 _record_event(home, key, "request_duplicate", ref=source.ref, run_id=dup)
-            _move_processed(repo, source, report)
+            if source.type == "markdown":
+                # Moved to the path the run recorded, so a crash between `_create` and the move, or a failed move,
+                # still ends with the file where the run reads and writes it.
+                target = _recorded_target(home, key, dup, repo, source)
+                if target is not None:
+                    _move_processed(repo, source, report, target)
             continue
         active = _active_runs_for_ref(home, key, source.ref)
         if active:

@@ -7,6 +7,7 @@ import pytest
 from factory_engine import decisions, notes, state, usage
 from factory_engine.adapters.worker.fake import FakeWorkerAdapter, failed, ok
 from factory_engine.engine import Engine
+from factory_engine.errors import FactoryError
 
 from engine_helpers import TRIAGE_JSON
 from test_verify_report import JUNIT_TWO_PASS
@@ -125,12 +126,23 @@ def test_a_retry_of_a_stage_whose_task_failed_starts_the_task_again_from_a_new_w
     assert state.read_run(run_dir).status == "awaiting_approval"  # verify passed, and the run went on to its pull request
 
 
+CLI_ACTIONS = {
+    "retry": lambda eng: eng.retry(RUN, by="cli"),
+    "goto": lambda eng: eng.goto(RUN, "verify", by="cli"),
+    "skip": lambda eng: eng.skip(RUN, "no-test-results", reason="the owner skipped it", by="cli"),
+    "abort": lambda eng: eng.stop(RUN, reason="the owner stopped it"),
+}
+RUN = "bump-q1w2e"
+
+
+@pytest.mark.parametrize("answer", sorted(ANSWERS))
+@pytest.mark.parametrize("action", sorted(CLI_ACTIONS))
 def test_an_answer_cut_off_before_its_routine_logged_is_not_recorded_as_applied_after_a_cli_action(
-        new_run, repo, cfg, tracker, prs, clock, monkeypatch):
+        new_run, repo, cfg, tracker, prs, clock, monkeypatch, answer, action):
     """Review of round 2: the engine dies after `blocked_answer_started` and before the routine logs its event, so the
-    answer never ran. The owner then retries from the command line, which unblocks the run. The next engine must not
-    record the file's answer as applied: it closes the start as refused, and only the command line's retry is logged."""
-    run_dir, eng = _blocked_and_answered(new_run, repo, cfg, tracker, prs, clock, "abort")
+    answer never ran. The owner then acts from the command line, with the same action as the file or another one. The
+    file's answer is refused, never recorded as applied, and only the command line's event is logged."""
+    run_dir, eng = _blocked_and_answered(new_run, repo, cfg, tracker, prs, clock, answer)
     real = Engine._log_once_per_block
 
     def die(run_dir_, event, **data):
@@ -138,12 +150,19 @@ def test_an_answer_cut_off_before_its_routine_logged_is_not_recorded_as_applied_
 
     monkeypatch.setattr(Engine, "_log_once_per_block", staticmethod(die))
     with pytest.raises(Crash):
-        eng.run(["bump-q1w2e"])
+        eng.run([RUN])
     monkeypatch.setattr(Engine, "_log_once_per_block", staticmethod(real))
     assert state.read_run(run_dir).status == "blocked" and len(_events(run_dir, ANSWER_STARTED)) == 1
-    eng.retry("bump-q1w2e", by="cli")
-    eng.run(["bump-q1w2e"])
+    if answer == "retry" and action == "skip":  # blocked by its task's failure, so `no-test-results` refuses
+        with pytest.raises(FactoryError):
+            CLI_ACTIONS[action](eng)
+        assert decisions.read_decision(run_dir, "verify", 1)["decision"]["status"] == "pending"
+        assert state.read_run(run_dir).status == "blocked" and _events(run_dir, ANSWER_APPLIED) == []
+        return
+    CLI_ACTIONS[action](eng)
+    eng.run([RUN])
     assert _events(run_dir, ANSWER_APPLIED) == []
-    assert _events(run_dir, "run_aborted") == []
-    assert [e["by"] for e in _events(run_dir, "run_retried")] == ["cli"]
     assert len(_events(run_dir, "blocked_answer_refused")) == 1
+    routine = ANSWERS[action][1]
+    assert len(_events(run_dir, routine)) == 1
+    assert all(e.get("by", "cli") == "cli" for e in _events(run_dir, routine))

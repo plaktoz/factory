@@ -318,6 +318,21 @@ def test_a_hook_that_hits_a_file_error_is_logged_and_the_run_goes_on(new_run, re
     assert {e["reason"] for e in events(run_dir, "hook_failed")} == {"[Errno 28] No space left on device"}
 
 
+
+def test_a_hook_whose_folder_cannot_be_made_is_logged_and_the_run_goes_on(new_run, repo, cfg, tracker, prs, clock):
+    """Second review of round 2: making the hook's own folder is part of starting it. A file where the `hooks` folder
+    should be makes that fail with a real OSError, and the run still reaches its stop."""
+    add_plugin(repo, HOOK_PLUGIN, {"hooks/notify.py": "print(1)\n"}, cfg=cfg)
+    run_dir = new_run()
+    (run_dir / "hooks").write_text("not a folder")
+    script, writes = chore_script(run_dir, lint=[ok(run_dir / "tasks" / "lint" / "work" / "lint.txt")])
+    writes["lint"] = {"lint.txt": "ok"}
+    worker = FakeWorkerAdapter(script, writes=writes)
+    eng = Engine(repo, cfg, workers={"fake": worker}, command=worker, tracker=tracker, prs=prs, clock=clock)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    failed = events(run_dir, "hook_failed")
+    assert failed and all(e["exit_code"] is None for e in failed)
+
 @needs_srt
 def test_a_hook_past_hook_timeout_minutes_is_killed_and_logged_as_a_failed_hook(new_run, repo, tmp_path, tracker, prs,
                                                                                 clock):

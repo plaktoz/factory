@@ -207,7 +207,7 @@ class Engine:
 
     def stop(self, run_id: str, *, reason: str) -> None:
         """Abort a run, close its open attempts and record why. A run that has ended is left alone."""
-        with self._held(run_id) as (run_dir, lock):
+        with self._held(run_id) as (run_dir, lock), self._superseding_open_answer(run_dir):
             self._abort(run_dir, lock, reason)
 
     def _abort(self, run_dir: Path, lock: Lock, reason: str) -> None:
@@ -234,7 +234,7 @@ class Engine:
     def retry(self, run_id: str, *, stage: str | None = None, note: str | None = None, by: str = "cli") -> None:
         """Run a blocked stage once more. The note, if any, is queued on that stage's tasks and reaches the worker as
         feedback. Loop counters stay as they are: a retry is one more attempt, not another loop."""
-        with self._held(run_id) as (run_dir, lock):
+        with self._held(run_id) as (run_dir, lock), self._superseding_open_answer(run_dir):
             self._retry(run_dir, lock, stage, note, by)
 
     def _retry(self, run_dir: Path, lock: Lock, stage: str | None, note: str | None, by: str) -> None:
@@ -258,7 +258,7 @@ class Engine:
     def goto(self, run_id: str, stage: str, *, by: str = "cli") -> None:
         """Send a blocked run to any earlier stage. That stage and every later one start again, with no loop limit,
         because a person chose the route."""
-        with self._held(run_id) as (run_dir, lock):
+        with self._held(run_id) as (run_dir, lock), self._superseding_open_answer(run_dir):
             self._goto(run_dir, lock, stage, by)
 
     def _goto(self, run_dir: Path, lock: Lock, stage: str, by: str) -> None:
@@ -279,7 +279,7 @@ class Engine:
         marked refuses, and so does `no-test-results` when the run is blocked for another reason."""
         if not reason or not reason.strip():
             raise FactoryError("config.invalid", "a skip needs a reason", hint='pass --reason "why this gate is passed"')
-        with self._held(run_id) as (run_dir, lock):
+        with self._held(run_id) as (run_dir, lock), self._superseding_open_answer(run_dir):
             self._skip(run_dir, lock, gate, reason, by)
 
     def _skip(self, run_dir: Path, lock: Lock, gate: str, reason: str, by: str) -> None:
@@ -406,6 +406,24 @@ class Engine:
             state.append_event(run_dir, ANSWER_REFUSED, **started.data,
                                reason="the run was no longer blocked when the answer's routine was due to run")
 
+    @contextmanager
+    def _superseding_open_answer(self, run_dir: Path):
+        """A command-line action replaces a file answer that a crash left open. An answer whose routine already ran is
+        closed as applied first. One that never ran closes as refused before the command logs its own event, so a
+        routine event that follows an open start is always the file's own. A command that refuses reopens the file,
+        so the question is not left without an answer to give. The caller holds the run's lock."""
+        self._close_applied_answer(run_dir)
+        started = self._open_answer(run_dir)
+        if started is not None:
+            state.append_event(run_dir, ANSWER_REFUSED, **started.data,
+                               reason="a command-line action acted on the run before the file's answer ran")
+        try:
+            yield
+        except FactoryError:
+            if started is not None:
+                decisions.reopen(run_dir, started.data["stage"], started.data["visit"], by="engine")
+            raise
+
     @staticmethod
     def _stage_of(wf: Workflow, stage_id: str | None) -> Stage:
         found = next((s for s in wf.stages if s.id == stage_id), None)
@@ -517,9 +535,9 @@ class Engine:
         hook_id = f"hook-{plugin}-{index}"
         folder = run_dir / "hooks" / f"{event.seq}-{hook_id}"
         task_dir = folder / "work"
-        task_dir.mkdir(parents=True, exist_ok=True)
         record = {"plugin": plugin, "hook": index, "event_seq": event.seq, "on": event.type}
         try:
+            task_dir.mkdir(parents=True, exist_ok=True)
             # Built inside the try: the schema lets a hook's `run` name neither script nor python, and that is the hook's
             # failure, not the run's.
             run_spec = RunSpec(script=hook["run"].get("script"), python=hook["run"].get("python"),
@@ -536,7 +554,7 @@ class Engine:
         except FactoryError as e:  # srt missing, a bad timeout, a bad `run`, a script not in the plugin
             state.append_event(run_dir, HOOK_FAILED, **record, reason=e.message, exit_code=None)
             return
-        except OSError as e:  # a full disk or a permission error while it starts: the hook's failure, not the run's
+        except OSError as e:  # a full disk or a permission error while its folder is made or it starts: the hook's failure
             state.append_event(run_dir, HOOK_FAILED, **record, reason=str(e), exit_code=None)
             return
         if outcome.exit == "ok":
