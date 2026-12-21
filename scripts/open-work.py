@@ -59,6 +59,8 @@ def classify_issue(issue: dict, *, owner: str, open_issues: set[int], in_flight:
         return out("skip", "kiv: the owner holds it")
     if n in in_flight:
         return out("skip", f"in flight: pull request #{in_flight[n]} carries it")
+    if marks and marks[-1] == "closed":
+        return out("skip", "the owner chose not to build it at decision-sweep; close the issue")
     if marks and marks[-1] == "open":
         return out("decision", "the owner was not sure at the last decision-sweep; the question is in its comment")
     decided = bool(marks)
@@ -100,7 +102,7 @@ def classify_plan(path: str, text: str, exists) -> list[dict]:
     out = []
     boxes = [ln for ln in text.splitlines() if re.match(r"- \[[ x~-]\] ", ln)]
     for k, ln in enumerate(boxes, 1):
-        m = re.match(r"- \[ \] (.*)", ln)
+        m = re.match(r"- \[[ ~]\] (.*)", ln)
         if not m:
             continue
         box = m.group(1)

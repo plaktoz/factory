@@ -127,7 +127,7 @@ function build(){
   const lines=P.prompt==="full"?[P.preamble||("Decisions from the decision page \""+P.title+"\"."),""]:["Decisions on "+P.target+" (from the decision page \""+P.title+"\").","Apply each choice, update everything it touches, and keep related sections consistent. Where I asked a question, answer it and wait for me before applying that item.",""];
   let unsure=0;
   D.forEach(d=>{
-    const s=state[d.id]||{};const ch=s.choice||recOf(d);const note=(s.note||"").trim();
+    const s=state[d.id]||{};const ch=s.choice||recOf(d);const note=(s.note||"").trim().replace(/\n+/g,P.prompt==="full"?"\n      ":" ");
     if(ch==="unsure"){unsure++;lines.push(`${d.id} ${d.title}: NOT SURE.`+(note?` Question: ${note}`:" (no question written)"))}
     else{const o=d.options.find(x=>x.id===ch);
       lines.push(`${d.id} ${d.title}: ${o.name} [${o.id}]`+(o.recommended?" (recommended)":" (not the recommendation)")+(note?`. Note: ${note}`:""))}

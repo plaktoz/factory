@@ -61,6 +61,12 @@ def test_a_sweep_marker_moves_an_issue_to_ready_and_a_not_sure_one_back():
     assert bucket(reopened)[0] == "decision"
 
 
+def test_a_closed_marker_is_skipped_even_while_the_issue_is_still_open():
+    i = issue(1, title="[Spec] X", comments=[(OWNER, "<!-- decision-sweep: decided 2026-12-20 D1 -->"),
+                                            (OWNER, "<!-- decision-sweep: closed 2026-12-21 D2 -->")])
+    assert bucket(i)[0] == "skip"
+
+
 def test_a_sweep_marker_from_someone_else_counts_for_nothing():
     i = issue(1, title="[Spec] X", comments=[("someone", "<!-- decision-sweep: decided -->")])
     assert bucket(i)[0] == "decision"
@@ -90,7 +96,7 @@ def test_a_proposed_adr_is_a_decision_unless_a_pull_request_changes_it():
 
 def test_a_plan_box_that_waits_is_blocked_and_blocks_the_issue_it_names():
     plan = ("- [x] done\n- [ ] #5: no code. Waits on: 14 daily runs.\n- [ ] Write it. Waits on: nothing.\n"
-            "- [ ] Write it. Waits on: nothing (lane A).\n")
+            "- [~] Write it. Waits on: nothing (lane A).\n")
     boxes = ow.classify_plan("docs/plans/p.md", plan, lambda p: True)
     assert [(b["ref"], b["bucket"]) for b in boxes] == [("p box 2", "blocked"), ("p box 3", "judge"), ("p box 4", "judge")]
     five = ow.classify_issue(issue(5), owner=OWNER, open_issues={5}, in_flight={}, exists=lambda p: True)

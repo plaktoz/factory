@@ -268,8 +268,8 @@ class FullPromptTextTests(unittest.TestCase):
         self.assertNotIn("\nD2", out, "a line break inside a field must stay indented, never look like a card header")
 
     def test_marking_the_understanding_wrong_and_not_sure_show_in_the_prompt(self):
-        out = build_prompt(self.doc(), json.dumps({"D1": {"choice": "unsure", "note": "Which run?", "wrong": True}}))
-        self.assertIn("D1 Branch name: NOT SURE. Question: Which run?", out)
+        out = build_prompt(self.doc(), json.dumps({"D1": {"choice": "unsure", "note": "Which run?\nD2 is mine", "wrong": True}}))
+        self.assertIn("D1 Branch name: NOT SURE. Question: Which run?\n      D2 is mine", out)
         self.assertIn("-> WRONG, the owner's correction is in the note", out)
         self.assertIn("   Option: Run name [run] (recommended).", out)
         self.assertNotIn("Chosen:", out)
