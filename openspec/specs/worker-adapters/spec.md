@@ -238,10 +238,10 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: A plugin script and a Python function run under `srt` with the worker'
-- **CRITERION:** A plugin script and a Python function run under `srt` with the worker's read and write rules, and the same argument and exit-code checks hold for them. (not ticked: phase 1b. Plugin scripts and Python functions are phase 1b (`docs/design/phase-1.md`, Phase split). Their exit-code and timeout checks run under srt in test_command_adapter.py (line 331 above), but nothing tests their read and write rules under srt, and no shipped workflow uses a plugin script)
-- **WHEN** the module is built
-- **THEN** this criterion is met
-- **Test:** none, because phase 1b. Plugin scripts and Python functions are phase 1b (`docs/design/phase-1.md`, Phase split). Their exit-code and timeout checks run under srt in test_command_adapter.py (line 331 above), but nothing tests their read and write rules under srt, and no shipped workflow uses a plugin script
+- **CRITERION:** A plugin script and a Python function run under `srt` with the worker's read and write rules, and the same argument and exit-code checks hold for them. (test: factory/engine/tests/workers/test_command_adapter.py::test_a_plugin_script_or_function_cannot_read_the_factory_home[script], [python], ::test_a_plugin_script_or_function_writes_only_inside_the_worktree_and_task_folder[script], [python], ::test_a_plugin_script_argument_with_shell_syntax_reaches_it_as_one_argument_and_creates_no_file, ::test_a_plugin_function_result_arrives_as_its_exit_code_through_srt, ::test_a_plugin_script_exit_1_is_a_check_failure_and_exit_2_a_task_error, real srt; through the engine: factory/engine/tests/engine/test_plugin_tasks.py::test_a_plugin_script_runs_from_its_plugin_folder_and_writes_its_artifact, commit 571c643)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/workers/test_command_adapter.py::test_a_plugin_script_or_function_cannot_read_the_factory_home` passes
+- **Test:** factory/engine/tests/workers/test_command_adapter.py::test_a_plugin_script_or_function_cannot_read_the_factory_home
 
 ### Requirement: A task that runs `npm`, `mvn` or `go` writes its cache under its own `work/` folder, and a write to `~/.npm` s
 The module SHALL meet the criterion named in the scenario below.
@@ -607,7 +607,8 @@ class CommandAdapter(WorkerAdapter):
     name = "command"
     def start(self, ctx: TaskContext, conf: HarnessConfig, log: Path) -> WorkerHandle
         """cmd: argument list; script: by extension and os rules; python: plugin_runner subprocess."""
-# plugin_runner.py: `python -m factory_engine.plugin_runner <plugin dir> <module:function>`
+# plugin_runner.py: `python -m factory_engine.plugin_runner <plugin dir> <module:function>`; CommandAdapter passes the
+#   file's source with `python -c` and the same two arguments (#427), because srt denies reading the run's kit snapshot
 def main() -> int     # JSON in on stdin, JSON out on stdout, exit codes 0, 1, 2
 ```
 
@@ -619,7 +620,8 @@ Acceptance criteria:
 
 **Implementation notes (wave 2 build, 2026-11-15).** These record what the code does where this file is silent or differs from what the first build assumed.
 
-- `TaskContext` in code has the 18 fields of the block above, all required, and six more with defaults: `artifact_name` (the file the task's `out` names), `bash` (the commands a stage grants), `cmd`, `run`, `plugin_dir` (for deterministic tasks) and `question`. The block above does not list these six, and `CommandAdapter` needs them.
+- `TaskContext` in code has the 18 fields of the block above, all required, and six more with defaults: `artifact_name` (the file the task's `out` names), `bash` (the commands a stage grants), `cmd`, `run`, `plugin_dir` (for deterministic tasks) and `question`. The block above does not list these six, and `CommandAdapter` needs them. Later fields with defaults: the three `network_*` fields (module 17A), and `stdin` (#427), the text a plugin hook gets on stdin in place of the task context. The engine sets `plugin_dir` to the repo's folder of the plugin whose stage the task is in, and leaves it `None` for a workflow's own task.
+- `CommandAdapter` starts a plugin Python function as `python -c <plugin_runner.py source> <plugin dir> <module:function>`, not `python -m factory_engine.plugin_runner` (#427). A run's engine is its kit snapshot under the factory home, which `srt` denies reading, so `-m` failed with `No module named 'factory_engine'` when no other copy of the engine was installed (measured 2026-12-21 on a copy of the engine under a denied folder). The runner imports nothing from `factory_engine` (test: `test_a_plugin_function_runs_without_importing_the_engine_package`).
 - `TaskContext.skill` is `None` for a deterministic task. The spec types it as a skill reference only.
 - `AttemptResult.error_kind` carries `binary_missing` for a missing `cmd` or `claude` binary. It is in the `error_kind` list above, so no code is missing from the spec.
 - A sandbox refusal Claude reports on stderr raises `sandbox.*` as a `FactoryError` from `wait`, since no attempt ran. Only stderr is checked, so a worker that quotes the phrase is not mistaken for a sandbox failure.

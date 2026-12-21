@@ -217,6 +217,16 @@ def _merge(run_dir: Path) -> str:
     return "Auto-merge: every rule passed" if doc.get("auto") else f"Human review: {doc.get('reason', 'no reason recorded')}"
 
 
+def _plugins_off(run_dir: Path) -> str | None:
+    """One line for each plugin that was off for the run, with its reason, from the `plugin_off` events the engine
+    records as the run delivers (module 5 Safety (b)). None when every plugin that names the workflow was on."""
+    seen: dict[str, str] = {}
+    for e in read_events(run_dir):
+        if e.type == "plugin_off":
+            seen[str(e.data.get("plugin"))] = str(e.data.get("reason", ""))
+    return "\n".join(f"- {name}: {reason}" for name, reason in sorted(seen.items())) or None
+
+
 def render_summary(run_dir: Path, usage: UsageReport, base: str | None = None, *, delivering: bool = False) -> Path:
     """Write `summary.md` from the run's state and artifacts, and return its path. Rendering twice gives the same text.
 
@@ -240,7 +250,7 @@ def render_summary(run_dir: Path, usage: UsageReport, base: str | None = None, *
         f"## Decisions and notes\n{_decisions_and_notes(run_dir)}",
         f"## Usage\n{_usage(usage, _command_attempts(run_dir))}",
         f"## Merge\n{_merge(run_dir)}",
-    ]) + "\n"
+    ] + ([f"## Plugins off\n{off}"] if (off := _plugins_off(run_dir)) else [])) + "\n"
     path = run_dir / "summary.md"
     write_text_atomic(path, text)
     return path

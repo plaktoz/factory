@@ -20,15 +20,15 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import (decisions, delivery, gates, gitops, housekeeping, loadcfg, notes, notify, rework, shims, skills,
-               state, summary, toolchains, triage)
+from . import (decisions, delivery, gates, gitops, housekeeping, loadcfg, notes, notify, plugins, rework, shims,
+               skills, state, summary, toolchains, triage)
 from . import slots as machine_slots
 from . import leftover
 from . import usage as usage_mod
 from . import workflow as wf_mod
 from .tracks import tick_track_on_pass
 from .adapters.worker.base import AttemptResult, HarnessConfig, TaskContext, WorkerAdapter
-from .adapters.worker.command import CommandAdapter
+from .adapters.worker.command import CHECK_FAILED as SCRIPT_CHECK_FAILED, CommandAdapter, classify_exit
 from .atomic import write_json_atomic
 from .clock import SystemClock
 from .config import Config
@@ -55,6 +55,9 @@ FEEDBACK = "feedback write"  # a rework's feedback record could not be written t
 # The same write for a red-CI rework: its route came from reading the pull request, so the next pass reads it again.
 FEEDBACK_CI = "feedback write (red CI)"
 FEEDBACK_OPERATIONS = frozenset({FEEDBACK, FEEDBACK_CI})  # the waits a saved route in pending-route.json belongs to
+HOOK_DONE, HOOK_FAILED = "hook_done", "hook_failed"
+HOOK_RECORDS = frozenset({HOOK_DONE, HOOK_FAILED})  # the record of each plugin hook run; no hook runs on one
+HOOK_TIMEOUT_MINUTES = 10
 
 
 def _combined_checks(failures: list[tuple[str, GateResult]]) -> GateResult:
@@ -423,7 +426,67 @@ class Engine:
     def _pass(self, run_dir: Path, lock: Lock) -> TickResult:
         result = self._pass_once(run_dir, lock)
         self._tell_source(run_dir)
+        self._run_hooks(run_dir)
         return result
+
+    # ---- plugin hooks ----------------------------------------------------------------------------------------------
+
+    def _run_hooks(self, run_dir: Path) -> None:
+        """Each hook of each plugin on for the run's workflow runs once for each event its `on` names, after the event
+        (module 5). A `hook_done` or `hook_failed` event records the run, so a later pass skips it. A hook only adds
+        those events: it never writes run.json or task.json, and a failure never stops or changes the run."""
+        run = state.read_run(run_dir)
+        if run.workflow is None or run.workflow == TRIAGE:
+            return
+        events = state.read_events(run_dir)
+        ran = {(e.data.get("plugin"), e.data.get("hook"), e.data.get("event_seq"))
+               for e in events if e.type in HOOK_RECORDS}
+        for entry in plugins.applied_to(self.repo, self.cfg, run.workflow):
+            for index, hook in enumerate(entry["manifest"].get("hooks") or []):
+                for event in events:
+                    if (event.type in hook["on"] and event.type not in HOOK_RECORDS
+                            and (entry["name"], index, event.seq) not in ran):
+                        self._run_hook(run, run_dir, entry["name"], index, hook, event)
+
+    def _run_hook(self, run: Run, run_dir: Path, plugin: str, index: int, hook: dict, event: Event) -> None:
+        """One hook run under srt through the command adapter, with the event as JSON on stdin. Its own folder is both its
+        worktree and its task folder, so srt lets it write nowhere the run reads: a hook cannot change the run. It is
+        killed at `hook_timeout_minutes`. Anything short of exit 0 is a `hook_failed` event."""
+        hook_id = f"hook-{plugin}-{index}"
+        folder = run_dir / "hooks" / f"{event.seq}-{hook_id}"
+        task_dir = folder / "work"
+        task_dir.mkdir(parents=True, exist_ok=True)
+        record = {"plugin": plugin, "hook": index, "event_seq": event.seq, "on": event.type}
+        try:
+            # Built inside the try: the schema lets a hook's `run` name neither script nor python, and that is the hook's
+            # failure, not the run's.
+            run_spec = RunSpec(script=hook["run"].get("script"), python=hook["run"].get("python"),
+                               args=list(hook["run"].get("args") or []))
+            ctx = TaskContext(
+                run_id=run.run_id, task_id=hook_id, stage=run.stage or "", attempt=1, skill=None, request=run.request,
+                worktree=task_dir, task_dir=task_dir, scope=[], deny=[],
+                helpers=HelperPolicy("off", 0, [], None), feedback=[], notes=[], progress=None, output_schema=None,
+                model=None, mcp=[], practices=[], run=run_spec, plugin_dir=plugins.plugin_dir(self.repo, plugin),
+                stdin=json.dumps(dataclasses.asdict(event)))
+            timeout_s = int(self._hook_timeout_minutes() * 60)  # read first: a bad value starts no process
+            handle = self.command.start(ctx, HarnessConfig(self.command.name, None, [], {}), folder / "hook.log")
+            outcome = self.command.wait(handle, timeout_s)
+        except FactoryError as e:  # srt missing, a bad timeout, a bad `run`, a script not in the plugin
+            state.append_event(run_dir, HOOK_FAILED, **record, reason=e.message, exit_code=None)
+            return
+        if outcome.exit == "ok":
+            state.append_event(run_dir, HOOK_DONE, **record)
+        else:
+            state.append_event(run_dir, HOOK_FAILED, **record, reason=outcome.exit, exit_code=outcome.exit_code)
+
+    def _hook_timeout_minutes(self) -> float:
+        """`hook_timeout_minutes` from the machine file, 10 when it is unset. The machine file has no schema, so the
+        value is checked here, where it is read (module 3)."""
+        value = (self.cfg.machine or {}).get("hook_timeout_minutes", HOOK_TIMEOUT_MINUTES)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            raise FactoryError("config.invalid", f"hook_timeout_minutes is {value!r}; it must be a number above 0",
+                               hint="set hook_timeout_minutes: 10 in the machine file, or remove it for the default")
+        return float(value)
 
     def _tell_source(self, run_dir: Path) -> None:
         """Tell a GitHub issue where its run is now (module 4, module 11). A stop or a block goes through `notify`,
@@ -705,19 +768,19 @@ class Engine:
         return self._apply(run, run_dir, lock, wf, stage, rework.route(run, wf, stage, "human"), result)
 
     def _failed_check(self, run: Run, run_dir: Path, stage: Stage, spec: TaskSpec) -> GateResult | None:
-        """The check failure of a failed `cmd` task's last attempt, rebuilt by `gates.cmd_gate_result` from the exit code
-        its `task_gate_failed` event holds, its worker.log and its JUnit file, so `failed_tests` and `classnames` are
-        filled. None when the attempt failed as a worker error."""
+        """The check failure of a failed deterministic task's last attempt, rebuilt by `gates.cmd_gate_result` from the exit
+        code its `task_gate_failed` event holds, its worker.log and its JUnit file, so `failed_tests` and `classnames`
+        are filled. None when the attempt failed as a worker error."""
         ts = state.read_task(run_dir, spec.id)
         event = self._check_failure_event(run_dir, spec.id, ts.attempt)
-        if event is None or spec.cmd is None:
+        if event is None or not self._is_deterministic(spec):
             return None
         log = run_dir / "tasks" / spec.id / "worker.log"
         artifact = run_dir / "tasks" / spec.id / "work" / (spec.out or "artifact.json")
         ctx = GateContext(run=run, stage=stage.id, task_id=spec.id, worktree=ts.worktree or run.worktree,
                           task_dir=artifact.parent, artifact=artifact if artifact.is_file() else None,
                           task_base=ts.task_base, scope=list(spec.scope), deny=list(spec.deny), cfg=self.cfg)
-        return gates.cmd_gate_result(list(spec.cmd), event.data["exit_code"],
+        return gates.cmd_gate_result(self._command_of(spec), event.data["exit_code"],
                                      log.read_text(errors="replace") if log.is_file() else "", ctx)
 
     # ---- tasks -----------------------------------------------------------------------------------------------------
@@ -913,7 +976,7 @@ class Engine:
         self._deliver_notes(run_dir, spec, attempt)
         if self._request_copy_for(run_dir, spec):
             self._copy_request(run_dir, spec)
-        if spec.cmd is not None and spec.out:
+        if self._is_deterministic(spec) and spec.out:
             # A command writes its own `out`, so a file left from an earlier loop must not stand for this attempt's.
             (run_dir / "tasks" / spec.id / "work" / spec.out).unlink(missing_ok=True)
         ctx = self._context(run, run_dir, stage, spec, attempt, worktree)
@@ -978,9 +1041,17 @@ class Engine:
             notes=notes.delivered_notes(run_dir, spec.id), progress=None,
             output_schema=next((g.schema for g in stage.gate if g.kind == "schema" and spec.skill), None), model=spec.model,
             mcp=[], practices=self._practices(run, stage, spec), artifact_name=spec.out or "artifact.json", bash=[],
-            cmd=list(spec.cmd) if spec.cmd else None, run=spec.run, plugin_dir=None,
+            cmd=list(spec.cmd) if spec.cmd else None, run=spec.run, plugin_dir=self._plugin_dir(stage),
             question=self._question_of(run_dir, stage, spec), network_domains=list(spec.network_domains),
             network_mach=list(spec.network_mach), network_local_binding=spec.network_local_binding)
+
+    def _plugin_dir(self, stage: Stage) -> Path | None:
+        """The folder of the plugin whose `insert` made this stage, or None for a workflow's own stage (module 5). It is
+        the repo's folder, the one whose hash the load checked: the kit snapshot's copy is under the factory home, which
+        srt denies reading."""
+        if not stage.source.startswith("plugin:"):
+            return None
+        return plugins.plugin_dir(self.repo, stage.source.removeprefix("plugin:"))
 
     def _practices(self, run: Run, stage: Stage, spec: TaskSpec) -> list[skills.SkillRef]:
         """Module 10: a skill task gets the practice pack of each language the run has changed so far. The languages are
@@ -1150,7 +1221,7 @@ class Engine:
             ts.status = "failed"
             state.append_event(run_dir, "task_gate_failed", task_id=spec.id, attempt=ts.attempt, code=CHECK_FAILED,
                                exit_code=outcome.exit_code,
-                               gate=gates.gate_name(GateSpec("cmd", list(spec.cmd or []), None, None, {})))
+                               gate=gates.gate_name(GateSpec("cmd", self._command_of(spec), None, None, {})))
         elif rework.classify(outcome) == "task_retry" and rework.may_retry(ts.attempt, spec.retries):
             ts.status = "pending"
         else:
@@ -1162,12 +1233,25 @@ class Engine:
         return stage is not None and stage.on_fail is not None
 
     @staticmethod
+    def _command_of(spec: TaskSpec) -> list[str]:
+        """What a deterministic task runs, as its gate name shows it: the `cmd` list, or a plugin's script or function
+        with its args."""
+        if spec.cmd is not None:
+            return list(spec.cmd)
+        return [spec.run.script or spec.run.python or "", *spec.run.args] if spec.run else []
+
+    @staticmethod
     def _is_check_failure(run_dir: Path, spec: TaskSpec, outcome: AttemptResult) -> bool:
         """D2: a `cmd` task's non-zero exit is a check failure. A missing binary, a timeout or a kill is not: the command
         did not run to a result. srt starts the command through a shell, so a missing program is exit 127 with "command
         not found", as `gates._adapter_runner` reads it. A test task that wrote no JUnit file is not either: no test ran
-        (pytest missing, a collection crash, an srt denial), so rerunning implement cannot fix it."""
-        if spec.cmd is None or outcome.exit != "failed" or outcome.error_kind is not None or not outcome.exit_code:
+        (pytest missing, a collection crash, an srt denial), so rerunning implement cannot fix it. A plugin script or
+        function is written to the module 5 contract: only its exit 1 is a check failure, and 2 or more is a task error."""
+        if outcome.exit != "failed" or outcome.error_kind is not None or not outcome.exit_code:
+            return False
+        if spec.run is not None:
+            return classify_exit("script", outcome.exit_code) == SCRIPT_CHECK_FAILED
+        if spec.cmd is None:
             return False
         if spec.out and spec.out.endswith(".junit.xml") and not (run_dir / "tasks" / spec.id / "work" / spec.out).is_file():
             return False
@@ -1699,6 +1783,7 @@ class Engine:
         opening = run.pr is None and delivery.sink_of(run) in ("pull_request", "doc")
         if opening:  # the verdict is in the pull request body from the start (owner decision D1, 2026-11-21)
             delivery.evaluate_merge(run_dir, self.cfg, changed=delivery.changed_since_base(run, self.cfg), ci="pending")
+        self._record_plugins_off(run, run_dir)
         summary.render_summary(run_dir, usage_mod.summarize([run_dir]), base=(self.cfg.repo or {}).get("base_branch", "main"),
                                delivering=True)
         reviewers_pending = self._waiting_on(run) == REVIEWERS  # the pull request is open; its reviewers are not asked yet
@@ -1734,6 +1819,14 @@ class Engine:
         state.write_run(run_dir, run, lock=lock)
         state.append_event(run_dir, "run_done", sink=sink.sink, target=sink.target)
         return result
+
+    def _record_plugins_off(self, run: Run, run_dir: Path) -> None:
+        """A `plugin_off` event for each plugin that names the run's workflow and is off, with the reason, so the summary
+        can say why (module 5 Safety (b)). Delivery may run more than once, so a reason already recorded is not repeated."""
+        seen = {(e.data.get("plugin"), e.data.get("reason")) for e in state.read_events(run_dir) if e.type == "plugin_off"}
+        for name, reason in plugins.off_plugins(self.repo, self.cfg, run.workflow or ""):
+            if (name, reason) not in seen:
+                state.append_event(run_dir, "plugin_off", plugin=name, reason=reason)
 
     def _ask_reviewers(self, run: Run, run_dir: Path, lock: Lock, opener: str | None, result: TickResult) -> bool:
         """Ask the run's reviewers, with backoff. False when GitHub stayed down: the run now waits as `retrying`."""

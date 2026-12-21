@@ -56,6 +56,7 @@ class TaskContext:
     run: RunSpec | None = None                    # deterministic tasks: script or python
     plugin_dir: Path | None = None                # the plugin folder a script or python task runs from
     question: str | None = None                   # a task built from a question list (task_template): the question it answers
+    stdin: str | None = None                      # a plugin hook: the event as JSON, given on stdin instead of the context
     network_domains: list[str] = field(default_factory=list)  # hosts this task may reach under srt (module 17A network)
     network_local_binding: bool = False  # this task may use local ports under srt (issue 255)
     network_mach: list[str] = field(default_factory=list)     # Mach services this task may look up under srt (module 17A network)
