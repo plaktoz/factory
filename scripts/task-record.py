@@ -1,7 +1,7 @@
 """Record what one task cost, then read the records later. Run from the repo root:
 
     python3 -I scripts/task-record.py write [--base origin/main]
-    python3 -I scripts/task-record.py report [docs/retro] [--html PATH]
+    python3 -I scripts/task-record.py report [docs/retro] [--html PATH] [--sessions-root DIR]
     python3 -I scripts/task-record.py facts [docs/retro] --out PATH [--sessions-root DIR]
 
 `write` makes docs/retro/<branch>.json from the Claude Code transcripts of the sessions that worked on this branch,
@@ -995,14 +995,17 @@ def _track(pct):
     return f'<div class="track"><div class="bar" style="width:{min(max(pct, 0), 100):.1f}%"></div></div>'
 
 
-def render_html(records):
+def render_html(records, sessions_root=None):
     e = html.escape
     if not records:
         return HTML_HEAD + "<p>No task records.</p></body></html>\n"
     rows = _rows(records)
     groups = list(GROUPS)
     out = [HTML_HEAD, "<h1 style='font-size:22px;margin:0 0 4px'>Task cost</h1>",
-           f"<p class=note>{len(records)} task record(s). Percentages are of active time, which leaves out time away.</p>",
+           f"<p class=note>{len(records)} task record(s). Percentages are of active time, which leaves out time away. "
+           "Each task row holds every session that touched its branch, in full, so a session that worked on several "
+           "branches is in several rows and in the TOTAL row more than once. The sections from facts below count each "
+           "session once.</p>",
            "<h2>Where active time goes</h2><table><tr><th>Task</th><th class=num>Active</th>"
            + "".join(f"<th>{e(g)}</th>" for g in groups) + "</tr>"]
     for name, s in rows:
@@ -1055,7 +1058,7 @@ def render_html(records):
                    f"<td class=num>{f['interrupts']}</td><td class=num>{f['secret_scans']}</td>"
                    f"<td class=num>{len(f['slow'])}</td><td>{hooks}</td></tr>")
     out.append("</table>")
-    out.append(_new_sections(facts(records), e))
+    out.append(_new_sections(facts(records, sessions_root), e))
     out.append("</body></html>\n")
     return "\n".join(out)
 
@@ -1121,6 +1124,7 @@ def main(argv=None):
     r = sub.add_parser("report")
     r.add_argument("folder", nargs="?", default=RETRO)
     r.add_argument("--html", type=Path)
+    r.add_argument("--sessions-root", type=Path, default=Path.home() / ".claude/projects")
     fx = sub.add_parser("facts")
     fx.add_argument("folder", nargs="?", default=RETRO)
     fx.add_argument("--out", type=Path, required=True)
@@ -1138,7 +1142,7 @@ def main(argv=None):
     if a.cmd == "report":
         records = load_records(a.folder)
         if a.html:
-            a.html.write_text(render_html(records), encoding="utf-8")
+            a.html.write_text(render_html(records, a.sessions_root), encoding="utf-8")
             print(f"wrote {a.html}")
         else:
             print(render_text(records))

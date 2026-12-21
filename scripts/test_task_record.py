@@ -1,5 +1,6 @@
 """Run from the repo root: python3 -I -m pytest scripts/test_task_record.py (or with uv: uv run --with pytest ...)."""
 import importlib.util
+import html
 import json
 import subprocess
 from pathlib import Path
@@ -819,6 +820,20 @@ def test_a_session_shared_with_a_file_counted_as_written_is_not_counted_again(tm
     f = tr.facts([both, only], root)
     assert f["sessions"] == {"unique": 2, "read_once": 0, "files_counted_as_written": 1}
     assert f["active_s"] == 80
+
+
+def test_the_report_page_counts_sessions_once_as_the_facts_command_does(tmp_path):
+    """Review of the fold: the retro skill reads the page's facts sections beside facts.json, so both count alike."""
+    root, sid = _session_store(tmp_path)
+    retro = tmp_path / "retro"
+    retro.mkdir()
+    for branch in ("a", "b"):
+        (retro / f"{branch}.json").write_text(json.dumps(_cost_file(root, sid, branch)))
+    page = tmp_path / "data.html"
+    assert tr.main(["report", str(retro), "--html", str(page), "--sessions-root", str(root)]) == 0
+    once = tr._new_sections(tr.facts(tr.load_records(retro), root), html.escape)
+    assert once in page.read_text()
+    assert "in the TOTAL row more than once" in page.read_text()
 
 def test_the_facts_command_counts_sessions_from_the_sessions_root(tmp_path):
     root, sid = _session_store(tmp_path)

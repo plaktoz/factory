@@ -227,18 +227,23 @@ def run(intent):
 
 
 def _is_catch_up(cwd):
-    """True when HEAD's tree is the clean merge of origin/main and an origin/integration-* branch, and nothing is
-    uncommitted (as snapshot sees it): a catch-up adds no work to review. Any git failure: not a catch-up."""
+    """True when HEAD is a merge commit whose parents are an origin/integration-* tip and origin/main, its tree is their
+    clean merge, and nothing is uncommitted (as snapshot sees it): a catch-up adds no work to review. A catch-up that
+    resolves a conflict is reviewed. Any git failure: not a catch-up."""
     try:
         cwd = git(cwd, "rev-parse", "--show-toplevel").strip()
         if git(cwd, "diff", "HEAD", "--", ".", SKIP) or git(cwd, "ls-files", "-o", "--exclude-standard", "--", ".", SKIP):
             return False
         head = git(cwd, "rev-parse", "HEAD^{tree}").strip()
-        refs = git(cwd, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/integration-*").split()
+        parents = git(cwd, "rev-list", "--parents", "-n", "1", "HEAD").split()[1:]
+        main = git(cwd, "rev-parse", "origin/main").strip()
+        refs = git(cwd, "for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/origin/integration-*")
     except RuntimeError:
         return False
-    for ref in refs:
-        try:  # exits 1 on a conflict, which git() raises
+    for ref, tip in (line.split() for line in refs.splitlines()):
+        if parents != [tip, main]:  # HEAD is the merge of origin/main into this batch's tip, and nothing else
+            continue
+        try:  # exits 1 on a conflict, which git() raises: a hand-resolved catch-up is work, and is reviewed
             if git(cwd, "merge-tree", "--write-tree", "origin/main", ref).strip() == head:
                 return True
         except RuntimeError:

@@ -270,6 +270,15 @@ class ReviewTest(unittest.TestCase):
         sh(self.repo, *c, "merge", "-q", "--no-edit", "origin/main")
         return c
 
+    def test_a_branch_with_the_catch_up_tree_that_is_not_that_merge_is_gated(self):
+        """Review of the fold: the same tree, built as one squashed commit on origin/main rather than the merge of the
+        batch tip and origin/main, is new work on main and is reviewed."""
+        c = self.catch_up()
+        sh(self.repo, "git", "checkout", "-q", "-b", "squash", "origin/main")
+        sh(self.repo, "git", "checkout", "catch-up", "--", ".")
+        sh(self.repo, *c, "commit", "-q", "-m", "whole batch as one commit")
+        self.assertEqual(self.gate()["decision"], "block")
+
     def test_a_catch_up_branch_into_an_integration_branch_is_not_gated(self):
         self.catch_up()
         self.assertIsNone(self.gate())
