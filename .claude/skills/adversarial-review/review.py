@@ -226,6 +226,26 @@ def run(intent):
     return 0 if all(ok.values()) else 1
 
 
+def _is_catch_up(cwd):
+    """True when HEAD's tree is the clean merge of origin/main and an origin/integration-* branch, and nothing is
+    uncommitted (as snapshot sees it): a catch-up adds no work to review. Any git failure: not a catch-up."""
+    try:
+        cwd = git(cwd, "rev-parse", "--show-toplevel").strip()
+        if git(cwd, "diff", "HEAD", "--", ".", SKIP) or git(cwd, "ls-files", "-o", "--exclude-standard", "--", ".", SKIP):
+            return False
+        head = git(cwd, "rev-parse", "HEAD^{tree}").strip()
+        refs = git(cwd, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/integration-*").split()
+    except RuntimeError:
+        return False
+    for ref in refs:
+        try:  # exits 1 on a conflict, which git() raises
+            if git(cwd, "merge-tree", "--write-tree", "origin/main", ref).strip() == head:
+                return True
+        except RuntimeError:
+            continue
+    return False
+
+
 def gate():
     """Stop hook. Reads the hook's JSON on stdin, prints a block decision or nothing."""
     try:
@@ -243,7 +263,7 @@ def gate():
     except RuntimeError:
         print(json.dumps({"systemMessage": "Adversarial review gate: no origin/main to diff against, so nothing was checked."}))
         return 0
-    if not diff or (stamp.exists() and stamp.read_text().strip() == fingerprint(diff)):
+    if not diff or (stamp.exists() and stamp.read_text().strip() == fingerprint(diff)) or _is_catch_up(cwd):
         return 0
     if event.get("stop_hook_active"):
         print(json.dumps({"systemMessage": "Adversarial review: this turn ended on a diff no review has seen."}))
