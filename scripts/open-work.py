@@ -26,12 +26,11 @@ from pathlib import Path
 BUCKETS = ("ready", "decision", "blocked", "judge", "skip")
 LIMIT = 500
 # The comment decision-sweep writes back on an issue. The last one on an issue says whether the owner decided it.
-MARKER = re.compile(r"<!-- decision-sweep: (decided|open) -->")
+MARKER = re.compile(r"<!-- decision-sweep: (decided|open|closed)\b[^>]*-->")
 # The phrase every past approval used (#423 to #427), and the one decision-sweep writes back.
-APPROVED = re.compile(r"\bspec approved by the owner\b", re.I)
+APPROVED = re.compile(r"\A\s*spec approved by the owner\b", re.I)
 BLOCKED_BY = re.compile(r"\b(?:blocked (?:by|on)|depends on|waits? on) #(\d+)", re.I)
 PATH = re.compile(r"`([\w./-]+\.\w+|[\w.-]+/[\w./-]+/)`")
-CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d+)", re.I)
 
 
 def item(ref, kind, title, url, bucket, reason, files=()):
@@ -77,12 +76,11 @@ def classify_issue(issue: dict, *, owner: str, open_issues: set[int], in_flight:
 
 
 def in_flight_issues(prs: list[dict]) -> dict[int, int]:
-    """Issue number -> the open pull request that closes it. `Refs #n` only touches an issue, so it stays open work."""
+    """Issue number -> the open pull request that closes it, by GitHub's own closing link. Prose such as "does not
+    close #5" or `Refs #n` leaves the issue open work."""
     out = {}
     for pr in prs:
-        nums = {i["number"] for i in pr.get("closingIssuesReferences") or []}
-        nums |= {int(x) for x in CLOSES.findall(pr.get("body") or "")}
-        for x in nums:
+        for x in {i["number"] for i in pr.get("closingIssuesReferences") or []}:
             out.setdefault(x, pr["number"])
     return out
 
@@ -109,7 +107,7 @@ def classify_plan(path: str, text: str, exists) -> list[dict]:
         wait = re.search(r"Waits on: ([^.]*)", box)
         files = mentioned_paths(box, exists)
         ref = f"{Path(path).stem} box {k}"
-        if wait and wait.group(1).strip().lower() not in ("nothing", ""):
+        if wait and not wait.group(1).strip().lower().startswith("nothing") and wait.group(1).strip():
             out.append(item(ref, "plan", box[:120], path, "blocked", "waits on " + wait.group(1).strip(), files))
         else:
             out.append(item(ref, "plan", box[:120], path, "judge", "an open plan box", files))
@@ -134,7 +132,7 @@ def classify_tasks(text: str, exists) -> list[dict]:
 
 
 def lanes(items: list[dict]) -> list[list[dict]]:
-    """Ready items grouped so that no two lanes share a file. An item with no files is a lane of its own."""
+    """Ready items grouped so that no two lanes share a file. `main` refuses an item with no files before this."""
     ready = [it for it in items if it["bucket"] == "ready"]
     parent = list(range(len(ready)))
 
@@ -182,6 +180,7 @@ def collect(root: Path) -> list[dict]:
     pr_paths = {f["path"]: pr["number"] for pr in prs for f in pr.get("files") or []}
     open_nums = {i["number"] for i in issues}
     out = [classify_issue(i, owner=owner, open_issues=open_nums, in_flight=flight, exists=exists) for i in issues]
+    flag_open_pr_files(out, pr_paths)
     for adr in sorted((root / "docs/adr").glob("*.md")):
         a = classify_adr(f"docs/adr/{adr.name}", adr.read_text(encoding="utf-8"), pr_paths)
         if a:
@@ -189,9 +188,18 @@ def collect(root: Path) -> list[dict]:
     for plan in sorted((root / "docs/plans").glob("*.md")):
         out += classify_plan(f"docs/plans/{plan.name}", plan.read_text(encoding="utf-8"), exists)
     tasks = root / "docs/tasks.md"
-    if tasks.exists():
-        out += classify_tasks(tasks.read_text(encoding="utf-8"), exists)
+    if not tasks.exists():
+        sys.exit(f"open-work: no docs/tasks.md under {root}; run it inside this repo")
+    out += classify_tasks(tasks.read_text(encoding="utf-8"), exists)
     return carry_plan_waits(out)
+
+
+def flag_open_pr_files(items: list[dict], pr_paths: dict[str, int]) -> None:
+    """A ready item whose files an open pull request also changes would conflict with it; say which, so a lane waits."""
+    for it in items:
+        hits = sorted({pr_paths[f] for f in it["files"] if f in pr_paths})
+        if it["bucket"] == "ready" and hits:
+            it["reason"] += "; open pull request " + ", ".join(f"#{n}" for n in hits) + " changes its files"
 
 
 def carry_plan_waits(items: list[dict]) -> list[dict]:
@@ -215,7 +223,8 @@ def print_table(items: list[dict]) -> None:
 
 def main(argv: list[str]) -> int:
     if argv[:1] == ["collect"]:
-        items = collect(Path.cwd())
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+        items = collect(Path(top.stdout.strip()) if top.returncode == 0 else Path.cwd())
         print(json.dumps(items, indent=1)) if "--json" in argv else print_table(items)
         return 0
     if argv[:1] == ["lanes"] and len(argv) == 2:

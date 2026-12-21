@@ -120,7 +120,8 @@ function context(d,o,s){
     d.options.filter(x=>x.id!==o.id).forEach(x=>L.push("   Not chosen: "+x.name+" ["+x.id+"]. "+(x.see||"")))}
   else d.options.forEach(x=>L.push("   Option: "+x.name+" ["+x.id+"]"+(x.recommended?" (recommended)":"")+". "+(x.see||"")));
   if(d.writeback)L.push("   Write back: "+d.writeback);
-  return L;
+  // A field with a line break would start a line that could read as a card header, so its lines stay indented.
+  return L.map(l=>l.replace(/\n+/g,"\n      "));
 }
 function build(){
   const lines=P.prompt==="full"?[P.preamble||("Decisions from the decision page \""+P.title+"\"."),""]:["Decisions on "+P.target+" (from the decision page \""+P.title+"\").","Apply each choice, update everything it touches, and keep related sections consistent. Where I asked a question, answer it and wait for me before applying that item.",""];

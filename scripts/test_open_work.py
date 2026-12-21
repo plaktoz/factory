@@ -29,8 +29,9 @@ def test_kiv_is_skipped_even_when_it_is_also_a_question():
 
 
 def test_an_issue_an_open_pull_request_carries_is_skipped():
-    flight = ow.in_flight_issues([{"number": 9, "body": "Closes #2. Refs #3.", "closingIssuesReferences": [{"number": 1}]}])
-    assert flight == {1: 9, 2: 9}, "Refs #3 only touches #3, so #3 stays open work"
+    flight = ow.in_flight_issues([{"number": 9, "body": "Does not close #3. Closed #4 by hand.",
+                                   "closingIssuesReferences": [{"number": 1}, {"number": 2}]}])
+    assert flight == {1: 9, 2: 9}, "only GitHub's closing links count, not prose that names an issue"
     assert bucket(issue(2), in_flight=flight) == ("skip", "in flight: pull request #9 carries it")
 
 
@@ -46,12 +47,14 @@ def test_an_unapproved_spec_needs_a_decision_and_the_owners_approval_makes_it_re
     spec_issue["comments"] = [{"author": {"login": "someone"}, "body": "Spec approved by the owner"},
                               {"author": {"login": OWNER}, "body": "Not approved yet, see the question above"}]
     assert bucket(spec_issue)[0] == "decision", "only the owner's own approval line counts"
+    spec_issue["comments"].append({"author": {"login": OWNER}, "body": "Still waiting: spec approved by the owner is needed"})
+    assert bucket(spec_issue)[0] == "decision", "the phrase counts only where a comment opens with it"
     spec_issue["comments"].append({"author": {"login": OWNER}, "body": "Spec approved by the owner in chat"})
     assert bucket(spec_issue)[0] == "ready"
 
 
 def test_a_sweep_marker_moves_an_issue_to_ready_and_a_not_sure_one_back():
-    decided = issue(1, comments=[(OWNER, "Decision ...\n<!-- decision-sweep: decided -->")])
+    decided = issue(1, comments=[(OWNER, "Decision ...\n<!-- decision-sweep: decided 2026-12-21 D1 -->")])
     assert bucket(decided) == ("ready", "decided by the owner at decision-sweep")
     reopened = issue(1, comments=[(OWNER, "<!-- decision-sweep: decided -->"),
                                                         (OWNER, "<!-- decision-sweep: open -->")])
@@ -87,7 +90,7 @@ def test_a_proposed_adr_is_a_decision_unless_a_pull_request_changes_it():
 
 def test_a_plan_box_that_waits_is_blocked_and_blocks_the_issue_it_names():
     plan = ("- [x] done\n- [ ] #5: no code. Waits on: 14 daily runs.\n- [ ] Write it. Waits on: nothing.\n"
-            "- [ ] Write it. Waits on: nothing.\n")
+            "- [ ] Write it. Waits on: nothing (lane A).\n")
     boxes = ow.classify_plan("docs/plans/p.md", plan, lambda p: True)
     assert [(b["ref"], b["bucket"]) for b in boxes] == [("p box 2", "blocked"), ("p box 3", "judge"), ("p box 4", "judge")]
     five = ow.classify_issue(issue(5), owner=OWNER, open_issues={5}, in_flight={}, exists=lambda p: True)
@@ -113,6 +116,12 @@ def test_the_lanes_command_refuses_a_ready_item_with_no_files(tmp_path, capsys):
     f.write_text(json.dumps([ow.item("#1", "issue", "t", "", "ready", "", [])]))
     assert ow.main(["lanes", str(f)]) == 1
     assert "no files for #1" in capsys.readouterr().err
+
+
+def test_a_ready_item_whose_files_an_open_pull_request_changes_says_so():
+    items = [ow.item("#1", "issue", "t", "", "ready", "no hold", ["a.py"]), ow.item("#2", "issue", "t", "", "ready", "x", ["b.py"])]
+    ow.flag_open_pr_files(items, {"a.py": 40})
+    assert items[0]["reason"] == "no hold; open pull request #40 changes its files" and items[1]["reason"] == "x"
 
 
 def test_items_that_share_a_file_or_a_folder_share_a_lane():
