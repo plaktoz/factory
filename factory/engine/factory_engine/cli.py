@@ -185,8 +185,9 @@ def _add(args, f) -> _Result:
 def _sync(args, f) -> _Result:
     report = api.sync(_repo_here(args))
     return _Result({"created": [r.run_id for r in report.created], "invalid": report.invalid,
-                    "duplicates": report.duplicates, "changed": report.changed},
-                   message=f"{len(report.created)} new run(s)")
+                    "duplicates": report.duplicates, "changed": report.changed, "unmoved": report.unmoved},
+                   message=f"{len(report.created)} new run(s)"
+                   + "".join(f"\nnot moved to inbox/processed/: {ref}" for ref in report.unmoved))
 
 
 def _run(args, f) -> _Result:
@@ -381,8 +382,10 @@ def _gc(args, f) -> _Result:
     plan = api.gc(_repo_here(args), apply=args.apply)
     return _Result({"applied": args.apply,
                     "items": [{"kind": i.kind, "path": i.path, "run_id": i.run_id} for i in plan.items],
-                    "skipped": [{"path": s.path, "reason": s.reason, "detail": s.detail} for s in plan.skipped]},
-                   message=("applied" if args.apply else "plan only") + f": {len(plan.items)} item(s)")
+                    "skipped": [{"path": s.path, "reason": s.reason, "detail": s.detail} for s in plan.skipped],
+                    "orphans": [{"path": o.path, "run_id": o.run_id, "reason": o.reason} for o in plan.orphans]},
+                   message=("applied" if args.apply else "plan only") + f": {len(plan.items)} item(s)"
+                   + "".join(f"\norphan, not removed: {o.path} ({o.reason})" for o in plan.orphans))
 
 
 def _code_of_status(status: str) -> int:

@@ -194,7 +194,7 @@ def normalize(source: Source, cfg: Config) -> Request         # FactoryError("in
 def create_run(repo: Path, cfg: Config, request: Request, tracker: TrackerAdapter) -> RunRef
     """dedupe (runs, archive; `history.jsonl` holds no source ref) -> run id -> kit snapshot (7) -> state in the factory home (6A), with the worktree path reserved
     but not created (6B creates it when triage ends) -> status back to source."""
-def sync(repo: Path, cfg: Config, tracker: TrackerAdapter) -> SyncReport   # created, invalid, duplicates, changed
+def sync(repo: Path, cfg: Config, tracker: TrackerAdapter) -> SyncReport   # created, invalid, duplicates, changed, unmoved
 def add(repo: Path, cfg: Config, title: str, *, type: str | None = None,
         body: str | None = None, files: list[Path] | None = None) -> RunRef
 # triage.py

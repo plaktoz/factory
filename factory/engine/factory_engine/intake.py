@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -40,6 +41,7 @@ class SyncReport:
     invalid: list[str] = field(default_factory=list)
     duplicates: list[str] = field(default_factory=list)
     changed: list[str] = field(default_factory=list)
+    unmoved: list[str] = field(default_factory=list)  # markdown requests that could not be moved to inbox/processed/
 
 
 def _now() -> str:
@@ -246,6 +248,24 @@ def _set_front_matter(path: Path, updates: dict[str, str | None]) -> None:
         path.write_text(new)
 
 
+def _move_processed(repo: Path, source: Source, report: SyncReport) -> None:
+    """Move a markdown request, or its folder, to `.factory/inbox/processed/` once a run holds it. A move that fails
+    is reported and left for the next sync, which finds the run by its body hash and creates nothing."""
+    if source.type != "markdown":
+        return
+    entry = repo / source.ref
+    processed = entry.parent / "processed"
+    try:
+        processed.mkdir(exist_ok=True)
+        target, n = processed / entry.name, 1
+        while target.exists():
+            n += 1
+            target = processed / f"{entry.stem}-{n}{entry.suffix}"
+        os.rename(entry, target)
+    except OSError:
+        report.unmoved.append(source.ref)
+
+
 def _record_event(home: Path, key: str, event: str, **fields) -> None:
     """Events for a request that has no run yet go to the repo's intake log in the factory home."""
     append_jsonl(home / "intake" / key / "events.jsonl",
@@ -437,6 +457,7 @@ def sync(repo: Path, cfg: Config, tracker: TrackerAdapter) -> SyncReport:
                 # The run exists but the source was never marked (a crash between the two): finish the marking.
                 _status_queued(source, tracker, dup)
                 _record_event(home, key, "request_duplicate", ref=source.ref, run_id=dup)
+            _move_processed(repo, source, report)
             continue
         active = _active_runs_for_ref(home, key, source.ref)
         if active:
@@ -445,6 +466,7 @@ def sync(repo: Path, cfg: Config, tracker: TrackerAdapter) -> SyncReport:
             report.changed.append(source.ref)
             continue
         report.created.append(_create(repo, cfg, request, tracker, home, key))
+        _move_processed(repo, source, report)
     return report
 
 

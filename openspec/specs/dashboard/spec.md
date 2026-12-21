@@ -127,10 +127,10 @@ The module SHALL meet the criterion named in the scenario below.
 - **Test:** factory/launcher/tests/test_dashboard_launchagent.py (nine tests with a recording launchctl runner: the plist, install and reinstall order, remove, Linux refused, and the CLI shape). Not run: a real LaunchAgent load and a kill-then-restart under launchd, which needs the owner's machine state
 
 #### Scenario: a taken port under the agent
-- **CRITERION:** When another program holds the port, the agent's server exits with `dashboard.port_in_use` (the agent runs it in the foreground, so launchd sees the exit and applies its own back-off), and `factory doctor` names the port and the program holding it. (not ticked: the server's exit is tested by `test_the_server_refuses_a_second_start_on_a_taken_port`, but doctor does not yet name the program holding the port; issue #250 edge case)
+- **CRITERION:** When another program holds the port, the agent's server exits with `dashboard.port_in_use` (the agent runs it in the foreground, so launchd sees the exit and applies its own back-off), and `factory doctor` names the port and the program holding it. (test: factory/launcher/tests/test_dashboard_status.py::test_doctor_names_the_program_that_holds_the_dashboard_port, commit ec8b55d; the server's exit is tested by `test_the_server_refuses_a_second_start_on_a_taken_port`; issue #250 edge case)
 - **WHEN** the port is taken and the agent starts
 - **THEN** the server exits with `dashboard.port_in_use`, and doctor names the holder
-- **Test:** none, because the doctor part is not built
+- **Test:** factory/launcher/tests/test_dashboard_status.py::test_doctor_names_the_program_that_holds_the_dashboard_port
 
 #### Scenario: a killed dashboard is restarted by launchd
 - **CRITERION:** After `factory dashboard install`, killing the server makes launchd start it again, and it answers within 10 seconds. (checked live 2026-12-14: `factory dashboard install`, then `kill -9` of the server; launchd started a new pid and port 8765 answered HTTP 200 after 5 s; not covered by the tests; issue #250 acceptance, step 3)
