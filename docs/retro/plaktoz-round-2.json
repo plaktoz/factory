@@ -1,0 +1,451 @@
+{
+  "task": "round-2",
+  "branch": "plaktoz/round-2",
+  "base": "origin/main",
+  "sessions": [
+    "75919a50-7d3d-406e-bb2d-a5cb64f3536b"
+  ],
+  "commits": 27,
+  "lines": {
+    "product": 1685,
+    "spec": 137,
+    "process": 208
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "75919a50-7d3d-406e-bb2d-a5cb64f3536b"
+  ],
+  "time": {
+    "wall_s": 116006.5,
+    "buckets": {
+      "agent_think": 1026.3,
+      "think_reply": 4945.4,
+      "github": 926.0,
+      "investigate": 1949.1,
+      "run_tests": 2278.5,
+      "mixed_shell": 3649.9,
+      "records_checks": 221.6,
+      "delegate": 268.2,
+      "wait_reply": 215.6,
+      "edit_records": 9.3,
+      "commit_hooks": 263.7,
+      "wait_machine": 32475.4,
+      "build_product": 20.2,
+      "deliver_chain": 302.1,
+      "push_hooks": 11.3,
+      "ask_owner": 2.3,
+      "wait_question": 1056.0,
+      "away": 66385.6
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 2184,
+      "output": 516859,
+      "cache_creation": 5112006,
+      "cache_read": 190149133
+    },
+    "subagent": {
+      "input": 1976,
+      "output": 3062624,
+      "cache_creation": 3565825,
+      "cache_read": 120957671
+    },
+    "by_activity": {
+      "github": {
+        "new": 1455711,
+        "reread": 22840458
+      },
+      "investigate": {
+        "new": 8139003,
+        "reread": 148673923
+      },
+      "run_tests": {
+        "new": 1378433,
+        "reread": 39992730
+      },
+      "mixed_shell": {
+        "new": 218876,
+        "reread": 24285518
+      },
+      "records_checks": {
+        "new": 279715,
+        "reread": 14728415
+      },
+      "delegate": {
+        "new": 53991,
+        "reread": 3787579
+      },
+      "think_reply": {
+        "new": 479045,
+        "reread": 36995358
+      },
+      "edit_records": {
+        "new": 6695,
+        "reread": 387822
+      },
+      "commit_hooks": {
+        "new": 74757,
+        "reread": 9573159
+      },
+      "build_product": {
+        "new": 99356,
+        "reread": 2702552
+      },
+      "deliver_chain": {
+        "new": 25221,
+        "reread": 2894181
+      },
+      "push_hooks": {
+        "new": 1584,
+        "reread": 482669
+      },
+      "wait_machine": {
+        "new": 47774,
+        "reread": 3587811
+      },
+      "ask_owner": {
+        "new": 1313,
+        "reread": 174629
+      }
+    }
+  },
+  "prompts": {
+    "harness": 34,
+    "instruction": 2,
+    "handoff": 4,
+    "approve": 1
+  },
+  "owner_decisions": [
+    {
+      "source": "question",
+      "header": "Round 2",
+      "question": "Round 2 specs #423 to #427 still have no approval, and AGENTS.md doesn't let me write their code until you approve. The Stop hook will keep firing until then. How do you want to handle round 2?",
+      "day": "2026-12-20",
+      "theme": "other",
+      "outcome": "overridden",
+      "answer": "Approve all five as written",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "cli-action-closes-an-open-file-answer",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "cf5fd067d"
+    },
+    {
+      "id": "left-request-moves-to-the-recorded-path",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "cf5fd067d"
+    },
+    {
+      "id": "mcp-servers-come-from-the-stage-config",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "0ba74f777"
+    },
+    {
+      "id": "codex-gets-only-keyless-local-mcp",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "0ba74f777"
+    },
+    {
+      "id": "blocked-answer-start-record",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "43e295652"
+    },
+    {
+      "id": "blocked-routine-event-once-per-block",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "43e295652"
+    },
+    {
+      "id": "retry-deletes-the-failed-tasks-branch",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "43e295652"
+    },
+    {
+      "id": "invalid-decision-file-waits",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "fdc6e9b08"
+    },
+    {
+      "id": "plugin-task-runs-from-the-repo-folder",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "571c64359"
+    },
+    {
+      "id": "plugin-runner-passed-as-source",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "571c64359"
+    },
+    {
+      "id": "plugin-hooks-run-after-each-pass",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "571c64359"
+    },
+    {
+      "id": "hook-timeout-in-the-machine-file",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "571c64359"
+    },
+    {
+      "id": "plugin-off-is-an-event",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "571c64359"
+    },
+    {
+      "id": "plugin-script-exit-1-is-a-check-failure",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "571c64359"
+    }
+  ],
+  "friction": {
+    "tool_errors": 8,
+    "interrupts": 0,
+    "secret_scans": 34,
+    "slow": [
+      [
+        196,
+        "cd /Users/tianhonglee/Developer/factory-review/factory/engin"
+      ],
+      [
+        289,
+        "cd /Users/tianhonglee/Developer/factory-review && for c in r"
+      ],
+      [
+        318,
+        "cd /Users/tianhonglee/Developer/factory-review && for b in i"
+      ],
+      [
+        120,
+        "git fetch -q origin && for d in factory-393 factory-396 fact"
+      ],
+      [
+        227,
+        "cd /Users/tianhonglee/Developer/factory-408/factory/engine &"
+      ],
+      [
+        397,
+        "cd /Users/tianhonglee/Developer/factory-review-1b/factory/en"
+      ],
+      [
+        124,
+        "sleep 120; cd /Users/tianhonglee/Developer/factory && r=$(gh"
+      ],
+      [
+        318,
+        "cd /Users/tianhonglee/Developer/factory-412/factory/engine &"
+      ],
+      [
+        190,
+        "cd /Users/tianhonglee/Developer/factory-412 && git fetch -q "
+      ],
+      [
+        209,
+        "cat > /tmp/lanes/verdict-kl.md <<'EOF'\n## Adversarial review"
+      ],
+      [
+        1056,
+        "AskUserQuestion"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.6,
+    "PreToolUse": 81.3,
+    "PostToolUse": 60.7,
+    "PostToolBatch": 54.6,
+    "PostToolUseFailure": 0.4,
+    "Stop": 22.9
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 2,
+      "s": 158.2
+    },
+    "asked": {
+      "n": 1,
+      "s": 57.5
+    }
+  },
+  "question_wait_s": [
+    1056
+  ],
+  "commands": {
+    "gh": {
+      "calls": 154,
+      "s": 1827.2,
+      "pure_calls": 14,
+      "pure_s": 29.7
+    },
+    "gh issue view": {
+      "calls": 30,
+      "s": 102.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 109,
+      "s": 3788.4,
+      "pure_calls": 19,
+      "pure_s": 622.6
+    },
+    "gh issue list": {
+      "calls": 10,
+      "s": 89.8,
+      "pure_calls": 1,
+      "pure_s": 0.9
+    },
+    "gh label list": {
+      "calls": 1,
+      "s": 6.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 88,
+      "s": 1838.0,
+      "pure_calls": 5,
+      "pure_s": 1.1
+    },
+    "gh repo view": {
+      "calls": 1,
+      "s": 2.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue edit": {
+      "calls": 2,
+      "s": 14.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 65,
+      "s": 693.8,
+      "pure_calls": 7,
+      "pure_s": 10.9
+    },
+    "gh issue create": {
+      "calls": 6,
+      "s": 24.2,
+      "pure_calls": 4,
+      "pure_s": 9.0
+    },
+    "gh pr list": {
+      "calls": 4,
+      "s": 5.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 24,
+      "s": 440.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 15,
+      "s": 85.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 33,
+      "s": 1570.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 13,
+      "s": 573.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr edit": {
+      "calls": 3,
+      "s": 41.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr view": {
+      "calls": 34,
+      "s": 224.0,
+      "pure_calls": 3,
+      "pure_s": 3.3
+    },
+    "gh pr comment": {
+      "calls": 2,
+      "s": 4.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr checks": {
+      "calls": 15,
+      "s": 381.2,
+      "pure_calls": 1,
+      "pure_s": 1.4
+    },
+    "gh run view": {
+      "calls": 10,
+      "s": 34.0,
+      "pure_calls": 4,
+      "pure_s": 12.8
+    },
+    "gh run rerun": {
+      "calls": 1,
+      "s": 63.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue comment": {
+      "calls": 3,
+      "s": 19.5,
+      "pure_calls": 1,
+      "pure_s": 2.2
+    },
+    "gh run list": {
+      "calls": 3,
+      "s": 131.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr update-branch": {
+      "calls": 1,
+      "s": 24.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 68,
+    "s": 587.5
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 29,
+      "s": 32437.7
+    },
+    "over_30min": {
+      "n": 4,
+      "s": 23508.1
+    }
+  }
+}
