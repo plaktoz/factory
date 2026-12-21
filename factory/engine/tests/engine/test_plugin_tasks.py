@@ -385,3 +385,47 @@ def test_a_hook_whose_run_names_neither_script_nor_python_is_a_failed_hook_and_t
     assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
     [failed] = events(run_dir, "hook_failed")
     assert failed["reason"] == "run: set exactly one of script and python"
+
+
+def _edit_plugin_when(task_id, folder, script, writes, repo, cfg, tracker, prs, clock):
+    worker = FakeWorkerAdapter(script, writes=writes)
+    real_start = worker.start
+
+    def start(ctx, conf, log):
+        if ctx.task_id == task_id:
+            (folder / "scripts" / "scan.py").write_text("print('edited mid-run')\n")
+        return real_start(ctx, conf, log)
+
+    worker.start = start
+    eng = Engine(repo, cfg, workers={"fake": worker}, command=worker, tracker=tracker, prs=prs, clock=clock)
+    return eng, worker
+
+
+def test_a_plugin_edited_before_its_stage_starts_never_runs_and_the_run_finishes(new_run, repo, cfg, tracker, prs,
+                                                                                 clock):
+    """#445: a plugin edited mid-run goes off at the next load, so its unreviewed code never runs, and the run goes
+    on through the stages that are left."""
+    folder = add_plugin(repo, plugin_yaml("      - {id: scan, run: {script: scripts/scan.py}, out: scan.json}\n"),
+                        {"scripts/scan.py": "print(1)\n"}, cfg=cfg)
+    run_dir = new_run()
+    script, writes = chore_script(run_dir, scan=[ok(run_dir / "tasks" / "scan" / "work" / "scan.json")])
+    writes["scan"] = {"scan.json": "{}"}
+    eng, worker = _edit_plugin_when("change", folder, script, writes, repo, cfg, tracker, prs, clock)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    assert "scan" not in [c.task_id for c in worker.started]
+    assert [e["plugin"] for e in events(run_dir, "plugin_off")] == ["extra"]
+
+
+def test_a_plugin_edited_while_its_stage_runs_leaves_the_run_to_finish(new_run, repo, cfg, tracker, prs, clock):
+    """#445: the stage that was running when its plugin changed ends, its stage leaves the workflow at the next load,
+    and the run reaches its stop instead of naming a stage the workflow no longer has."""
+    folder = add_plugin(repo, plugin_yaml("      - {id: scan, run: {script: scripts/scan.py}, out: scan.json}\n"),
+                        {"scripts/scan.py": "print(1)\n"}, cfg=cfg)
+    run_dir = new_run()
+    script, writes = chore_script(run_dir, scan=[ok(run_dir / "tasks" / "scan" / "work" / "scan.json")])
+    writes["scan"] = {"scan.json": "{}"}
+    eng, worker = _edit_plugin_when("scan", folder, script, writes, repo, cfg, tracker, prs, clock)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    assert [c.task_id for c in worker.started][-1] == "check"
+    assert state.read_run(run_dir).stage == "verify"
+    assert [e["plugin"] for e in events(run_dir, "plugin_off")] == ["extra"]
