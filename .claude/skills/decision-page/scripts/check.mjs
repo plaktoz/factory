@@ -63,7 +63,25 @@ const out = await page.$eval("#prompt", e => e.value);
 ok(await page.$eval("#out", e => getComputedStyle(e).display !== "none"), "prompt panel is shown");
 ok(new RegExp(`^${first} .*\\[${other}\\] \\(not the recommendation\\)`, "m").test(out), "changed choice appears as 'not the recommendation'");
 ok(new RegExp(`^${last} .*NOT SURE\\. Question: check-question`, "m").test(out), "unsure card carries its question");
-ok((out.match(/\(recommended\)/g) || []).length === cards - 2, "all other cards stay recommended");
+const full = await page.evaluate(() => JSON.parse(document.getElementById("data").textContent).prompt === "full");
+if (full) {
+  // A full prompt stands alone: each card names its source, Claude's understanding and every option turned down.
+  const heads = (out.match(/^\S+ .*(\(recommended\)|\(not the recommendation\)|NOT SURE)/gm) || []).length;
+  ok(heads === cards && (out.match(/^   Source: /gm) || []).length === cards, "full prompt: a header and a Source line per card");
+  ok(new RegExp(`^${first} [^\\n]*\\n(   .*\\n)*   Not chosen: `, "m").test(out), "full prompt: a decided card lists what was not chosen");
+  const wrong = await page.$(`input[data-wrong="${first}"]`);
+  if (wrong) {
+    await click(`input[data-wrong="${first}"]`);
+    await page.click("#gen");
+    const again = await page.$eval("#prompt", e => e.value);
+    ok(/understanding: .* -> WRONG/.test(again), "full prompt: 'This is wrong' marks the understanding wrong");
+    await click(`input[data-wrong="${first}"]`);
+  }
+  // In full mode the trailing "(recommended)" also appears on "Option:" lines of an unsure card, so count headers only.
+  ok((out.match(/^\S+ .*\(recommended\)$/gm) || []).length === cards - 2, "all other cards stay recommended");
+} else {
+  ok((out.match(/\(recommended\)/g) || []).length === cards - 2, "all other cards stay recommended");
+}
 
 await page.reload();
 ok((await page.$eval(`input[name="${first}"]:checked`, e => e.value)) === other, "choice survives a reload");

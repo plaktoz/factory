@@ -1,0 +1,113 @@
+"""Run from the repo root: python3 -I -m pytest scripts/test_open_work.py"""
+import importlib.util
+import json
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("open_work", Path(__file__).with_name("open-work.py"))
+ow = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ow)
+
+OWNER = "owner"
+
+
+def issue(n, title="A bug", labels=(), body="", comments=()):
+    return {"number": n, "title": title, "labels": [{"name": x} for x in labels], "body": body, "url": f"u/{n}",
+            "comments": [{"author": {"login": a}, "body": b} for a, b in comments]}
+
+
+def bucket(i, open_issues=(), in_flight=None, exists=lambda p: True):
+    it = ow.classify_issue(i, owner=OWNER, open_issues=set(open_issues), in_flight=in_flight or {}, exists=exists)
+    return it["bucket"], it["reason"]
+
+
+def test_a_plain_bug_is_ready():
+    assert bucket(issue(1))[0] == "ready"
+
+
+def test_kiv_is_skipped_even_when_it_is_also_a_question():
+    assert bucket(issue(1, labels=("kiv", "question"))) == ("skip", "kiv: the owner holds it")
+
+
+def test_an_issue_an_open_pull_request_carries_is_skipped():
+    flight = ow.in_flight_issues([{"number": 9, "body": "Refs #2", "closingIssuesReferences": [{"number": 1}]}])
+    assert flight == {1: 9, 2: 9}
+    assert bucket(issue(2), in_flight=flight) == ("skip", "in flight: pull request #9 carries it")
+
+
+def test_a_question_label_needs_a_decision():
+    assert bucket(issue(1, labels=("question",)))[0] == "decision"
+
+
+def test_an_unapproved_spec_needs_a_decision_and_the_owners_approval_makes_it_ready():
+    spec_issue = issue(1, title="[Spec] Rename it")
+    assert bucket(spec_issue)[0] == "decision"
+    spec_issue["comments"] = [{"author": {"login": "someone"}, "body": "Spec approved by the owner"},
+                              {"author": {"login": OWNER}, "body": "Not approved yet, see the question above"}]
+    assert bucket(spec_issue)[0] == "decision", "only the owner's own approval line counts"
+    spec_issue["comments"].append({"author": {"login": OWNER}, "body": "Spec approved by the owner in chat"})
+    assert bucket(spec_issue)[0] == "ready"
+
+
+def test_a_super_decide_comment_moves_a_question_to_ready_and_a_not_sure_one_back():
+    decided = issue(1, labels=("question",), comments=[(OWNER, "Decision ...\n<!-- decision-sweep: decided -->")])
+    assert bucket(decided) == ("ready", "decided by the owner at decision-sweep")
+    reopened = issue(1, labels=("question",), comments=[(OWNER, "<!-- decision-sweep: decided -->"),
+                                                        (OWNER, "<!-- decision-sweep: open -->")])
+    assert bucket(reopened)[0] == "decision"
+
+
+def test_a_super_decide_marker_from_someone_else_counts_for_nothing():
+    i = issue(1, labels=("question",), comments=[("someone", "<!-- decision-sweep: decided -->")])
+    assert bucket(i)[0] == "decision"
+
+
+def test_blocked_by_an_open_issue_is_blocked_and_by_a_closed_one_is_ready():
+    i = issue(1, body="Blocked by #7. Depends on #8.")
+    assert bucket(i, open_issues={1, 7, 8}) == ("blocked", "blocked by #7, #8")
+    assert bucket(i, open_issues={1})[0] == "ready"
+
+
+def test_lane_files_are_the_backticked_paths_that_exist():
+    i = issue(1, body="See `docs/x.md`, `no/such.py` and `a/dir/`.")
+    it = ow.classify_issue(i, owner=OWNER, open_issues=set(), in_flight={}, exists=lambda p: p != "no/such.py")
+    assert it["files"] == ["a/dir/", "docs/x.md"]
+
+
+def test_a_proposed_adr_is_a_decision_unless_a_pull_request_changes_it():
+    text = "---\nstatus: proposed\n---\n# Do the thing\n"
+    assert ow.classify_adr("docs/adr/a.md", text, {})["bucket"] == "decision"
+    assert ow.classify_adr("docs/adr/a.md", text, {"docs/adr/a.md": 4})["bucket"] == "skip"
+    assert ow.classify_adr("docs/adr/a.md", "---\nstatus: accepted\n---\n", {}) is None
+
+
+def test_a_plan_box_that_waits_is_blocked_and_blocks_the_issue_it_names():
+    plan = "- [x] done\n- [ ] #5: no code. Waits on: 14 daily runs.\n- [ ] Write it. Waits on: nothing.\n"
+    boxes = ow.classify_plan("docs/plans/p.md", plan, lambda p: True)
+    assert [(b["ref"], b["bucket"]) for b in boxes] == [("p box 2", "blocked"), ("p box 3", "judge")]
+    five = ow.classify_issue(issue(5), owner=OWNER, open_issues={5}, in_flight={}, exists=lambda p: True)
+    ow.carry_plan_waits([five, *boxes])
+    assert five["bucket"] == "blocked" and "14 daily runs" in five["reason"]
+
+
+def test_tasks_md_open_and_started_items_are_judged_and_done_ones_left_out():
+    text = ("## Resume here\n\n**Not done:**\n\n1. **Old** history.\n2. **Built** `[x]`.\n"
+            "3. **Tutorial** `[~]` left: part 3.\n4. **Pilot** `[ ]` open.\n\n## Log\n- 5. **x** `[ ]`\n")
+    got = [(t["ref"], t["reason"]) for t in ow.classify_tasks(text, lambda p: True)]
+    assert got == [("tasks.md 3", "started, read what is left"), ("tasks.md 4", "open")]
+
+
+def test_items_that_share_a_file_or_a_folder_share_a_lane():
+    def ready(ref, *files):
+        return ow.item(ref, "issue", ref, "", "ready", "", files)
+    items = [ready("#1", "a.py"), ready("#2", "b.py"), ready("#3", "a.py", "c.py"), ready("#4", "c.py"),
+             ready("#5", "skills/x/"), ready("#6", "skills/x/run.sh"), ready("#7"),
+             ow.item("#8", "issue", "", "", "decision", "", ["a.py"])]
+    got = [[it["ref"] for it in g] for g in ow.lanes(items)]
+    assert got == [["#1", "#3", "#4"], ["#5", "#6"], ["#2"], ["#7"]]
+
+
+def test_the_lanes_command_reads_the_collect_json(tmp_path, capsys):
+    f = tmp_path / "items.json"
+    f.write_text(json.dumps([ow.item("#1", "issue", "t", "", "ready", "", ["a.py"])]))
+    assert ow.main(["lanes", str(f)]) == 0
+    assert capsys.readouterr().out.strip() == "Lane A: #1  files: a.py"

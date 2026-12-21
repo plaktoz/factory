@@ -195,5 +195,29 @@ class RealErrorTests(unittest.TestCase):
         self.assertIn("cannot read", r.stderr)
 
 
+class FullPromptTests(unittest.TestCase):
+    """`"prompt": "full"` is the mode decision-sweep uses: the prompt carries each card's context."""
+
+    def test_a_full_prompt_card_without_its_context_warns_and_still_renders(self):
+        doc = copy.deepcopy(PAGE)
+        doc["prompt"] = "full"
+        r, html = render(doc)
+        self.assertEqual(r.returncode, 0)
+        for k in ("source", "understanding", "writeback"):
+            self.assertIn(f"D1: '{k}' is missing", r.stderr)
+        self.assertIn('"prompt": "full"', html)
+
+    def test_a_full_prompt_card_with_its_context_prints_no_warning(self):
+        doc = with_card(source="issue #9, https://example.test/9", understanding="The owner wants one name.",
+                        writeback="Comment on #9 and remove the question label.")
+        doc["prompt"] = "full"
+        r, _ = render_args(doc, "--strict")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_a_short_prompt_page_needs_no_context_fields(self):
+        r, _ = render_args(copy.deepcopy(PAGE), "--strict")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

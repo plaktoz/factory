@@ -55,6 +55,7 @@ def validate(doc):
     if len(ds) > MAX_CARDS:
         warn(f"page: {len(ds)} cards; the guidance is at most {MAX_CARDS} a page, and decide the rest at the "
              "recommendation and log each in docs/decisions.md")
+    full = doc.get("prompt") == "full"
     ids_on_page = {d.get("id") for d in ds}
     seen = set()
     for d in ds:
@@ -81,6 +82,9 @@ def validate(doc):
                 bare = re.sub(r'"[^"]*"|\([^)]*\)', " ", d[k])
                 stray = [m for m in INTERNAL_ID.findall(bare) if m not in ids_on_page]
                 if stray: warn(f"{i}: '{k}' names {', '.join(stray)} without saying what it is; use plain words")
+        if full:
+            # A full prompt is read after the page and the branch are gone, so each card says where it came from.
+            for k in ("source", "understanding", "writeback"): need(d, k, i)
         opts = d.get("options")
         if not isinstance(opts, list) or not opts or not all(isinstance(o, dict) for o in opts):
             fail(f"{i}: 'options' must be a non-empty list of objects")

@@ -17,6 +17,7 @@ h1{font-size:22px;margin:0 0 4px}
 .card h2{font-size:17px;margin:0 0 2px}
 .tag{font-size:12px;color:var(--mute);margin:0 0 10px}
 .ctx{margin:0 0 12px}
+label.wrong{display:block;margin-top:6px;font-size:13px;color:var(--mute);cursor:pointer}
 .ctx b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin-bottom:2px}
 .opts{display:grid;gap:8px}
 label.opt{display:block;border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer}
@@ -87,6 +88,7 @@ D.forEach(d=>{
    (d.question?`<p class="q">${esc(d.question)}</p>`:"")+
    ((d.today||d.after)?`<div class="ta">`+(d.today?`<div><b>Today</b>${esc(d.today)}</div>`:"")+(d.after?`<div><b>After the recommended option</b>${esc(d.after)}</div>`:"")+`</div>`:"")+
    (d.preview?`<div class="pv"><b>What it looks like</b><pre>${esc(d.preview)}</pre></div>`:"")+
+   (d.understanding?`<div class="ctx"><b>Claude's understanding</b>${esc(d.understanding)}<label class="wrong"><input type="checkbox" data-wrong="${esc(d.id)}" ${state[d.id]&&state[d.id].wrong?"checked":""}> This is wrong (say what in the note)</label></div>`:"")+
    (d.context?`<div class="ctx"><b>Context</b>${esc(d.context)}</div>`:"")+
    `<div class="opts">`+d.options.map(o=>
      `<label class="opt"><input type="radio" name="${esc(d.id)}" value="${esc(o.id)}" ${o.id===cur?"checked":""}>`+
@@ -103,17 +105,32 @@ D.forEach(d=>{
 list.addEventListener("input",e=>{
   const t=e.target;
   if(t.type==="radio"){state[t.name]=Object.assign(state[t.name]||{},{choice:t.value})}
+  else if(t.dataset.wrong){state[t.dataset.wrong]=Object.assign(state[t.dataset.wrong]||{},{wrong:t.checked})}
   else if(t.dataset.q){state[t.dataset.q]=Object.assign(state[t.dataset.q]||{},{note:t.value})}
   save();
 });
+// A full prompt stands alone: every line a later session needs once the page and the branch are gone.
+function context(d,o,s){
+  const L=[];
+  if(d.source)L.push("   Source: "+d.source);
+  if(d.question)L.push("   Question: "+d.question);
+  if(d.understanding)L.push("   Claude's understanding: "+d.understanding+" -> "+(s.wrong?"WRONG, the owner's correction is in the note":"not marked wrong by the owner"));
+  if(d.today)L.push("   Today: "+d.today);
+  if(o){L.push("   Chosen: "+o.name+". "+(o.see||"")+(o.asks?" Asks of the owner: "+o.asks:""));
+    d.options.filter(x=>x.id!==o.id).forEach(x=>L.push("   Not chosen: "+x.name+" ["+x.id+"]. "+(x.see||"")))}
+  else d.options.forEach(x=>L.push("   Option: "+x.name+" ["+x.id+"]"+(x.recommended?" (recommended)":"")+". "+(x.see||"")));
+  if(d.writeback)L.push("   Write back: "+d.writeback);
+  return L;
+}
 function build(){
-  const lines=["Decisions on "+P.target+" (from the decision page \""+P.title+"\").","Apply each choice, update everything it touches, and keep related sections consistent. Where I asked a question, answer it and wait for me before applying that item.",""];
+  const lines=P.prompt==="full"?[P.preamble||("Decisions from the decision page \""+P.title+"\"."),""]:["Decisions on "+P.target+" (from the decision page \""+P.title+"\").","Apply each choice, update everything it touches, and keep related sections consistent. Where I asked a question, answer it and wait for me before applying that item.",""];
   let unsure=0;
   D.forEach(d=>{
     const s=state[d.id]||{};const ch=s.choice||recOf(d);const note=(s.note||"").trim();
     if(ch==="unsure"){unsure++;lines.push(`${d.id} ${d.title}: NOT SURE.`+(note?` Question: ${note}`:" (no question written)"))}
     else{const o=d.options.find(x=>x.id===ch);
       lines.push(`${d.id} ${d.title}: ${o.name} [${o.id}]`+(o.recommended?" (recommended)":" (not the recommendation)")+(note?`. Note: ${note}`:""))}
+    if(P.prompt==="full"){lines.push(...context(d,ch==="unsure"?null:d.options.find(x=>x.id===ch),s),"")}
   });
   document.getElementById("count").textContent=`${D.length} decisions, ${unsure} unsure`;
   return lines.join("\n");
