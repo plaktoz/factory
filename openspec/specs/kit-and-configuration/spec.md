@@ -201,7 +201,7 @@ The module SHALL meet the criterion named in the scenario below.
 ### Requirement: `doctor` names the problem and the pinned version when `openspec` is missing or is not 2.2.0
 
 #### Scenario: `doctor` checks the pinned OpenSpec CLI
-- **CRITERION:** With no `openspec` on PATH, or a version other than 2.2.0, `factory doctor` fails the `openspec` check, names the problem and the pinned version 2.2.0, and does not install anything. With 2.2.0 it passes. The check is in `api.doctor`, not in module 3's `kit.doctor`. (test: factory/engine/tests/kit/test_kit.py::test_doctor_passes_the_pinned_openspec_version, ::test_doctor_names_the_problem_and_the_pin_when_openspec_is_another_version, ::test_doctor_names_the_problem_and_the_pin_when_openspec_is_not_on_path, ::test_the_driver_adds_the_openspec_check_to_doctor, commit COMMIT)
+- **CRITERION:** With no `openspec` on PATH, or a version other than 2.2.0, `factory doctor` fails the `openspec` check, names the problem and the pinned version 2.2.0, and does not install anything. With 2.2.0 it passes. The check is in `api.doctor`, not in module 3's `kit.doctor`. (test: factory/engine/tests/kit/test_kit.py::test_doctor_passes_the_pinned_openspec_version, ::test_doctor_names_the_problem_and_the_pin_when_openspec_is_another_version, ::test_doctor_names_the_problem_and_the_pin_when_openspec_is_not_on_path, ::test_the_driver_adds_the_openspec_check_to_doctor, commit ec8b55d)
 - **WHEN** `factory doctor` runs
 - **THEN** the `openspec` check reports the found version and the pin
 - **Test:** factory/engine/tests/kit/test_kit.py::test_doctor_names_the_problem_and_the_pin_when_openspec_is_another_version

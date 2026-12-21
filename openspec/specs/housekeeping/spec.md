@@ -94,13 +94,13 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: `factory gc` prints each orphan and removes nothing
-- **CRITERION:** `factory gc` prints the path of each orphan worktree, with or without `--apply`, and does not remove it. (test: factory/engine/tests/housekeeping/test_housekeeping.py::test_gc_prints_each_orphan_and_removes_nothing, commit COMMIT)
+- **CRITERION:** `factory gc` prints the path of each orphan worktree, with or without `--apply`, and does not remove it. (test: factory/engine/tests/housekeeping/test_housekeeping.py::test_gc_prints_each_orphan_and_removes_nothing, commit ec8b55d)
 - **WHEN** a worktree's `.factory-run.json` points to no run and `factory gc` runs
 - **THEN** its path is printed and the folder is still there
 - **Test:** factory/engine/tests/housekeeping/test_housekeeping.py::test_gc_prints_each_orphan_and_removes_nothing
 
 #### Scenario: A processed markdown request moves to `.factory/inbox/processed/`
-- **CRITERION:** A markdown request that intake picks up is in `.factory/inbox/processed/` and a second sync does not pick it up again. A request that cannot be moved is reported in `unmoved`, and intake neither creates a second run nor loops on it. (test: factory/engine/tests/intake/test_intake.py::test_a_picked_up_markdown_request_moves_to_processed_and_a_second_sync_ignores_it, ::test_a_picked_up_inbox_folder_moves_whole_to_processed, ::test_a_request_named_like_a_processed_one_does_not_overwrite_it, ::test_a_request_that_cannot_be_moved_is_reported_and_intake_does_not_loop_on_it, commit COMMIT)
+- **CRITERION:** A markdown request that intake picks up is in `.factory/inbox/processed/` and a second sync does not pick it up again. A request that cannot be moved is reported in `unmoved`, and intake neither creates a second run nor loops on it. (test: factory/engine/tests/intake/test_intake.py::test_a_picked_up_markdown_request_moves_to_processed_and_a_second_sync_ignores_it, ::test_a_picked_up_inbox_folder_moves_whole_to_processed, ::test_a_request_named_like_a_processed_one_does_not_overwrite_it, ::test_a_request_that_cannot_be_moved_is_reported_and_intake_does_not_loop_on_it, commit ec8b55d)
 - **WHEN** a markdown request is in the inbox and `factory sync` runs twice
 - **THEN** the file is in `processed/` after the first sync, and the second creates no run
 - **Test:** factory/engine/tests/intake/test_intake.py::test_a_picked_up_markdown_request_moves_to_processed_and_a_second_sync_ignores_it
