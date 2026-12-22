@@ -262,6 +262,16 @@ def gate():
     cwd = event.get("cwd") or os.getcwd()
     if subprocess.run(["git", "rev-parse", "--git-dir"], cwd=cwd, capture_output=True).returncode:
         return 0  # not a git repo: nothing to gate
+    # At most one block per chain of stops (docs/decisions.md `stop-hooks-block-once-per-chain`). A stop with
+    # stop_hook_active false starts a chain: the gate's record of its last block is cleared before anything else.
+    session = hashlib.sha256(str(event.get("session_id") or "").encode()).hexdigest()[:16]
+    blocked = stamp_path(cwd).with_name(f"adversarial-review-blocked-{session}")  # a chain is one session's
+    chained = bool(event.get("stop_hook_active"))
+    if not chained:
+        try:
+            blocked.unlink(missing_ok=True)
+        except OSError:
+            pass
     try:
         diff, *_ = snapshot(cwd)
         stamp = stamp_path(cwd)
@@ -270,9 +280,16 @@ def gate():
         return 0
     if not diff or (stamp.exists() and stamp.read_text().strip() == fingerprint(diff)) or _is_catch_up(cwd):
         return 0
-    if event.get("stop_hook_active"):
+    if chained and blocked.exists():
         print(json.dumps({"systemMessage": "Adversarial review: this turn ended on a diff no review has seen."}))
         return 0
+    try:
+        blocked.write_text("blocked\n")
+    except OSError:
+        if chained:  # no record can be kept, so block only a chain's first stop: never an endless loop
+            print(json.dumps({"systemMessage": "Adversarial review: this turn ended on a diff no review has seen "
+                                               "(the gate could not write its record in the git folder)."}))
+            return 0
     print(json.dumps({"decision": "block", "reason": (
         "This branch has changes no adversarial review has seen. Run the adversarial-review skill "
         "(.claude/skills/adversarial-review/SKILL.md) before handing control back. If the turn only answered "
