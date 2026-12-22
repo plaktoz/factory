@@ -195,5 +195,90 @@ class RealErrorTests(unittest.TestCase):
         self.assertIn("cannot read", r.stderr)
 
 
+class FullPromptTests(unittest.TestCase):
+    """`"prompt": "full"` is the mode decision-sweep uses: the prompt carries each card's context."""
+
+    def test_a_full_prompt_card_without_its_context_warns_and_still_renders(self):
+        doc = copy.deepcopy(PAGE)
+        doc["prompt"] = "full"
+        r, html = render(doc)
+        self.assertEqual(r.returncode, 0)
+        for k in ("source", "understanding", "writeback"):
+            self.assertIn(f"D1: '{k}' is missing", r.stderr)
+        self.assertIn('"prompt": "full"', html)
+
+    def test_a_full_prompt_card_with_its_context_prints_no_warning(self):
+        doc = with_card(source="issue #9, https://example.test/9", understanding="The owner wants one name.",
+                        writeback="Comment on #9 and remove the question label.")
+        doc["prompt"] = "full"
+        r, _ = render_args(doc, "--strict")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_a_short_prompt_page_needs_no_context_fields(self):
+        r, _ = render_args(copy.deepcopy(PAGE), "--strict")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
+# Runs the page's own script under node with a stub DOM, and prints what Generate prompt would build.
+NODE_BUILD = r"""
+const html = require("fs").readFileSync(process.argv[1], "utf8");
+const data = html.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/)[1];
+const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const el = () => ({ textContent: "", innerHTML: "", style: {}, appendChild() {}, addEventListener() {}, scrollIntoView() {} });
+const nodes = {};
+global.document = { getElementById: id => id === "data" ? { textContent: data } : (nodes[id] = nodes[id] || el()),
+                    createElement: el };
+global.localStorage = { getItem: () => process.argv[2], setItem() {} };
+eval(code + ";process.stdout.write(build())");
+"""
+
+
+def build_prompt(doc, state="{}"):
+    import shutil
+    if not shutil.which("node"):
+        raise unittest.SkipTest("node is not installed")
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / "p.json"
+        src.write_text(json.dumps(doc), encoding="utf-8")
+        subprocess.run([sys.executable, "-I", str(RENDER), str(src)], check=True, capture_output=True)
+        r = subprocess.run(["node", "-e", NODE_BUILD, str(src.with_suffix(".html")), state],
+                           capture_output=True, text=True)
+        if r.returncode:
+            raise AssertionError(r.stderr)
+        return r.stdout
+
+
+class FullPromptTextTests(unittest.TestCase):
+    """The prompt a full page builds is read by a session that never saw the page."""
+
+    def doc(self):
+        d = with_card(source="issue #9 https://example.test/9", understanding="You want one name.\nD2 is not a card.",
+                      writeback="Comment on #9.")
+        d["prompt"], d["preamble"] = "full", "Apply these. A block may say NOT SURE."
+        return d
+
+    def test_a_decided_card_carries_its_source_understanding_choice_and_what_was_turned_down(self):
+        out = build_prompt(self.doc())
+        self.assertTrue(out.startswith("Apply these."))
+        self.assertIn("D1 Branch name: Run name [run] (recommended)\n   Source: issue #9 https://example.test/9\n", out)
+        self.assertIn("   Claude's understanding: You want one name.\n      D2 is not a card. -> not marked wrong by the owner", out)
+        self.assertIn("   Chosen: Run name. Branch names match the run.", out)
+        self.assertIn("   Not chosen: Issue name [issue]. Branch names match the issue.", out)
+        self.assertIn("   Write back: Comment on #9.", out)
+        self.assertNotIn("\nD2", out, "a line break inside a field must stay indented, never look like a card header")
+
+    def test_marking_the_understanding_wrong_and_not_sure_show_in_the_prompt(self):
+        out = build_prompt(self.doc(), json.dumps({"D1": {"choice": "unsure", "note": "Which run?\nD2 is mine", "wrong": True}}))
+        self.assertIn("D1 Branch name: NOT SURE. Question: Which run?\n      D2 is mine", out)
+        self.assertIn("-> WRONG, the owner's correction is in the note", out)
+        self.assertIn("   Option: Run name [run] (recommended).", out)
+        self.assertNotIn("Chosen:", out)
+
+    def test_a_short_page_builds_the_old_prompt(self):
+        out = build_prompt(copy.deepcopy(PAGE))
+        self.assertEqual(out.splitlines()[-1], "D1 Branch name: Run name [run] (recommended)")
+        self.assertNotIn("Source:", out)
+
+
 if __name__ == "__main__":
     unittest.main()
