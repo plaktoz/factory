@@ -53,6 +53,29 @@ def test_an_unapproved_spec_needs_a_decision_and_the_owners_approval_makes_it_re
     assert bucket(spec_issue)[0] == "ready"
 
 
+FORM_BODY = "### Goal\n\nRename it.\n\n### Not included\n\nNone.\n\n### Contracts\n\nNone.\n\n### acceptance\n\n- [ ] AC-1\n"
+BOLD_BODY = "**Goal.** Rename it.\n\n**Not included.** None.\n\n**Contracts** None.\n\n**Acceptance.**\n- [ ] AC-1\n"
+
+
+def test_a_body_with_the_four_spec_headings_from_the_issue_form_needs_a_decision():
+    assert bucket(issue(1, body=FORM_BODY)) == ("decision", "spec waits on the owner's approval")
+
+
+def test_a_body_with_the_four_spec_fields_as_bold_leads_needs_a_decision():
+    assert bucket(issue(1, body=BOLD_BODY)) == ("decision", "spec waits on the owner's approval")
+
+
+def test_the_owners_approval_line_moves_a_spec_shaped_body_to_ready():
+    i = issue(1, body=BOLD_BODY, comments=[(OWNER, "Spec approved by the owner 2026-12-22")])
+    assert bucket(i)[0] == "ready"
+
+
+def test_a_body_that_names_only_some_spec_fields_or_says_them_in_prose_is_ready():
+    i = issue(1, body="The goal is to stop the crash. The acceptance test is below.\n\n"
+                      "### Goal\n\nFix it.\n\n**Acceptance.** It passes.\n")
+    assert bucket(i)[0] == "ready"
+
+
 def test_a_sweep_marker_moves_an_issue_to_ready_and_a_not_sure_one_back():
     decided = issue(1, comments=[(OWNER, "Decision ...\n<!-- decision-sweep: decided 2026-12-21 D1 -->")])
     assert bucket(decided) == ("ready", "decided by the owner at decision-sweep")

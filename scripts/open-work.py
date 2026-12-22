@@ -6,8 +6,8 @@
 
 Buckets, decided by the first rule that fits (`classify_issue` holds the order):
   skip      labelled `kiv`, or an open pull request already carries it
-  decision  labelled `question`, a `[Spec]` issue the owner has not approved, a proposed ADR, or a decision-sweep answer
-            marked NOT SURE
+  decision  labelled `question`, a spec the owner has not approved (a `[Spec]` title, or a body with all four spec
+            fields), a proposed ADR, or a decision-sweep answer marked NOT SURE
   blocked   names an open issue it is blocked by or depends on, or a plan box that waits on something
   ready     everything else from GitHub: work a session can start now
   judge     a `docs/tasks.md` item; its prose says what it waits on, so the agent reads it and moves it
@@ -30,6 +30,9 @@ MARKER = re.compile(r"<!-- decision-sweep: (decided|open|closed)\b[^>]*-->")
 # The phrase every past approval used (#423 to #427), and the one decision-sweep writes back.
 APPROVED = re.compile(r"\A\s*spec approved by the owner\b", re.I)
 BLOCKED_BY = re.compile(r"\b(?:blocked (?:by|on)|depends on|waits? on) #(\d+)", re.I)
+# The four fields of a spec (.github/ISSUE_TEMPLATE/spec.yml), as the form's `### Goal` heading or a `**Goal.**` lead.
+SPEC_FIELDS = [re.compile(rf"^(?:#+[ \t]*{f}[ \t]*\r?$|\*\*{f}\.?\*\*)", re.I | re.M)
+               for f in ("Goal", "Not included", "Contracts", "Acceptance")]
 PATH = re.compile(r"`([\w./-]+\.\w+|[\w.-]+/[\w./-]+/)`")
 
 
@@ -67,7 +70,8 @@ def classify_issue(issue: dict, *, owner: str, open_issues: set[int], in_flight:
     # A sweep removes the question label when it records a decision, so a question label on the issue is a new question.
     if "question" in labels:
         return out("decision", "labelled question")
-    if title.startswith("[Spec]") and not decided and not any(APPROVED.search(b) for b in by_owner):
+    is_spec = title.startswith("[Spec]") or all(f.search(body) for f in SPEC_FIELDS)
+    if is_spec and not decided and not any(APPROVED.search(b) for b in by_owner):
         return out("decision", "spec waits on the owner's approval")
     linked = {b["number"] for b in (issue.get("blockedBy") or {}).get("nodes") or []}
     written = {int(b) for text in [body, *(c.get("body") or "" for c in comments)] for b in BLOCKED_BY.findall(text)}
