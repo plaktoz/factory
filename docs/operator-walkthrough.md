@@ -7,12 +7,12 @@ This is the sequence from a clean machine to a merged fix, using a repo called `
 **Once per machine**
 
 1. **Prerequisites.** Python 3.10+, `git`, `gh` (for GitHub requests), and the `claude` CLI. Log it in, or prepare its API key.
-2. **Install the factory CLI.** Install it once with `pipx install factory-cli`. This launcher finds the kit in each repo's `factory/` folder and runs that repo's engine version, so repos upgrade independently. It also carries the dashboard, since one dashboard serves every repo.
-3. **Machine config.** Run `factory config init`, which creates `~/.factory/config.yaml` and an env file. Then fill in:
+2. **Install the factory CLI.** Clone this repo, then install the launcher from the checkout: `uv venv ~/factory-venv && VIRTUAL_ENV=~/factory-venv uv pip install -e <factory repo>/factory/launcher`, and put `~/factory-venv/bin` on your PATH. No `factory-cli` package is published. This launcher finds the kit in each repo's `factory/` folder and runs that repo's engine version, so repos upgrade independently. It also carries the dashboard, since one dashboard serves every repo.
+3. **Machine config.** Run `factory config init`, which creates `~/.factory/config.yaml` with `repos: []` and a `tick` default. It does not create an env file or set modes on the folder. Then fill in:
    - `harnesses` (command paths, models, `${...}` keys)
    - `worktree_root: /home/me/dev/worktree`
    - `tick.every_minutes`
-   - the keys in the env file, readable only by you
+   - the keys: create the env file yourself and run `chmod 600` on it
 4. **Check.** Run `factory doctor --as-scheduler`. It must pass before scheduling, because cron starts with an empty environment.
 
 **Once per repo**
