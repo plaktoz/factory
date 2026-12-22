@@ -115,6 +115,7 @@ Not started, by owner scope: waves 1 to 4, phase 1b items, phase 2.
 
 ## Older Log entries
 
+- 2026-12-20 (#398, PR #420 via batch #422, merged `82782d6`): the review's time limit grows with the diff (900 s at least, 20 s per KB, 3600 s at most, and `REVIEW_TIMEOUT` still overrides it). A Claude lens streams `stream-json`, so a timeout keeps what it wrote, marked PARTIAL and `timed_out` in `meta.json`. The run still fails. Each lens runs in its own session, and any exit from `wait_all` kills every lens group. Evidence: `test_review.py` 22 of 22 (5 new tests, each red before).
 - 2026-12-20 (#403 defects 1 and 3, PR #438, merged `1baaf96`): task-record.py finds a branch's sessions across project folders in this repo and by Agent-Run id prefix (29 of 95 empty cost files now find one), copies the five wait and command fields, and marks a record with no session. Decision cost-file-finds-sessions-by-repo-and-trailer. Left: defect 2, waiting on ADR 2026-12-20-retro-counts-each-session-once (held by the retro session), so #403 stays open.
 - 2026-12-20 (#408, PR #433, merged `52d8af3`): the three killed-at-its-timeout tests wait for their child to run before timing it out (under load: 3 of 3 rounds passed after, 2 of 3 failed before). The adapter was correct; the tests timed srt's startup.
 - 2026-12-20 (#404, PR #432, merged `7eefa00`): the retro page's evidence paths wrap, so the page fits a 390 px screen (439 px before, 375 px after, headless Chrome). Test: test_a_long_evidence_path_can_wrap_so_the_page_fits_a_phone.
