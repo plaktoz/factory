@@ -88,6 +88,26 @@ class ReviewTest(unittest.TestCase):
         self.gate(stop_hook_active=True)  # the turn ends with a warning
         self.assertEqual(self.gate()["decision"], "block")  # the next turn is gated again
 
+    def test_a_reviewed_first_stop_still_clears_the_last_turns_record(self):
+        # Turn A: blocked, reviewed, ended. Turn B: a reviewed first stop, another hook blocks, then new edits.
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.gate()
+        self.assertEqual(self.review("run", "add x").returncode, 0)
+        self.assertIsNone(self.gate())
+        (self.repo / "new.py").write_text("x = 2\n")
+        self.assertEqual(self.gate(stop_hook_active=True)["decision"], "block")
+
+    def test_an_unwritable_record_blocks_only_the_chains_first_stop(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        git_dir = Path(subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=self.repo, capture_output=True,
+                                      text=True).stdout.strip())
+        (git_dir / "adversarial-review-blocked").mkdir()  # a directory: write_text fails, unlink fails
+        try:
+            self.assertEqual(self.gate()["decision"], "block")
+            self.assertNotIn("decision", self.gate(stop_hook_active=True))
+        finally:
+            (git_dir / "adversarial-review-blocked").rmdir()
+
     def test_a_reviewer_process_is_never_gated(self):
         (self.repo / "new.py").write_text("x = 1\n")
         p = self.review("gate", stdin="{}", ADVERSARIAL_REVIEWER="1")

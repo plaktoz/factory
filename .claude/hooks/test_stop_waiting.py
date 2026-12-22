@@ -34,6 +34,7 @@ class StopWaitingTest(unittest.TestCase):
                      "I'll continue once the review is done.",
                      "Once the agent finishes, I'll continue.",
                      "Nothing waits on you. I'll wait for the review agent to finish.",
+                     "Nothing else waits on you. I'll wait for the agent.",
                      "The other session pushed PR #460; I'll wait for it to merge.",
                      "Waiting on PR #460 from the other session to merge before I continue."):
             with self.subTest(text=text):
@@ -50,6 +51,11 @@ class StopWaitingTest(unittest.TestCase):
                      "Implemented X and committed 3a1b2c. I'm waiting for your decision on the schema ADR.",
                      "Committed the fix locally. I'll hold off on pushing until you say so.",
                      "I'd wait until CI is green on #470.",
+                     "Waiting on the owner:\n- merge batch #454",
+                     "Waiting on you: approve the ADR.",
+                     "Pushed the branch and opened #470; I'll wait for auto-merge.",
+                     "Done. Merged PR #470. I'll continue with #471 next session.",
+                     "PR #470 is open (https://github.com/o/r/pull/470); I'll check back when CI is green.",
                      "Opened https://github.com/plaktoz/factory/pull/469; I'll wait for its checks.",
                      "Delivered pull request #469 and I will wait for auto-merge.",
                      "Done. All tests pass."):
@@ -77,11 +83,6 @@ class StopWaitingTest(unittest.TestCase):
         out = self.stop("I'll wait for the agent to finish.", stop_hook_active=True)
         self.assertEqual(out["decision"], "block")
 
-    def test_a_record_from_an_interrupted_turn_does_not_carry_over(self):
-        self.assertEqual(self.stop("I'll wait for the agent.")["decision"], "block")
-        # the owner interrupts; no second stop comes. The next turn's first stop is checked afresh.
-        self.assertEqual(self.stop("I'll wait for the agent.")["decision"], "block")
-
     def test_sessions_are_counted_apart_and_no_session_never_blocks(self):
         self.assertEqual(self.stop("I'll wait for the agent.")["decision"], "block")
         self.session = str(uuid.uuid4())
@@ -89,10 +90,14 @@ class StopWaitingTest(unittest.TestCase):
         self.session = ""
         self.assertIsNone(self.stop("I'll wait for the agent."))
 
-    def test_a_missing_message_is_reported_not_checked(self):
-        code, out = self.run_hook(json.dumps({"hook_event_name": "Stop", "session_id": self.session}))
-        self.assertEqual(code, 0)
+    def test_a_missing_message_is_reported_once_per_chain_and_clears_the_last_record(self):
+        self.assertEqual(self.stop("I'll wait for the agent.")["decision"], "block")
+        event = {"hook_event_name": "Stop", "session_id": self.session}
+        code, out = self.run_hook(json.dumps(event))
         self.assertIn("nothing was checked", json.loads(out)["systemMessage"])
+        self.assertEqual(self.run_hook(json.dumps({**event, "stop_hook_active": True})), (0, ""))
+        # the first stop of that chain cleared the last turn's record, so a later wait in the chain is still checked
+        self.assertEqual(self.stop("I'll wait for the agent.", stop_hook_active=True)["decision"], "block")
 
     def test_bad_input_and_non_owner_processes_pass_silently(self):  # AC-4
         self.assertEqual(self.run_hook("not json"), (0, ""))

@@ -23,11 +23,11 @@ WAIT = re.compile(
     re.I | re.M)
 HANDBACK = re.compile(
     r"\?\s*$"  # a line that ends in a question
-    r"|(?<!nothing )(?<!nothing now )\bwaits? on (?:you|the owner)\b"
+    r"|^(?!.*\bnothing\b)[^\n]*\b(?:waits?|waiting) on (?:you|the owner)\b"
     r"|\b(?:wait|waits|waiting|needs|need)(?: for)? your (?:call|decision|answer|approval|merge|review|go-ahead)\b"
     r"|\buntil you (?:say|decide|answer|approve|merge)\b"
-    r"|\bI (?:opened|delivered|merged|pushed)\b[^\n]{0,80}?(?:https://github\.com/\S+/pull/\d+|\bPR #\d+|\bpull request #\d+)"
-    r"|^\s*(?:Opened|Delivered|Merged)\b[^\n]{0,80}?(?:https://github\.com/\S+/pull/\d+|\bPR #\d+|\bpull request #\d+)",
+    r"|(?:^|\bI |[.;]\s+)(?:opened|delivered|merged|pushed)\b[^\n]{0,80}?(?:/pull/\d+|\bPR #\d+|\bpull request #\d+|#\d+)"
+    r"|\bPR #\d+ is (?:open|merged|up)\b",
     re.I | re.M)
 REASON = (
     "This turn ends only to say the session will wait. AGENTS.md lets a turn end only to ask a question, to list "
@@ -43,17 +43,17 @@ def marker(session):
 
 def verdict(event):
     """The hook's output for this Stop event, or None to let the turn end in silence."""
-    text = event.get("last_assistant_message")
-    if not isinstance(text, str):
-        return {"systemMessage": NO_TEXT}
     session = event.get("session_id")
     if not isinstance(session, str) or not session:
         return None  # no session to keep the once-only record for: never block
     mark = marker(session)
     if not event.get("stop_hook_active"):
-        mark.unlink(missing_ok=True)  # a new chain of stops: a record from an earlier turn does not count
+        mark.unlink(missing_ok=True)  # a new chain of stops, cleared first: a record from an earlier turn never counts
     elif mark.exists():
         return None  # it already blocked in this chain
+    text = event.get("last_assistant_message")
+    if not isinstance(text, str):
+        return None if event.get("stop_hook_active") else {"systemMessage": NO_TEXT}  # warn once per chain
     text = text.replace("\u2019", "'")
     if not WAIT.search(text) or HANDBACK.search(text):
         return None

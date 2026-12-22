@@ -262,6 +262,15 @@ def gate():
     cwd = event.get("cwd") or os.getcwd()
     if subprocess.run(["git", "rev-parse", "--git-dir"], cwd=cwd, capture_output=True).returncode:
         return 0  # not a git repo: nothing to gate
+    # At most one block per chain of stops (docs/decisions.md `stop-hooks-block-once-per-chain`). A stop with
+    # stop_hook_active false starts a chain: the gate's record of its last block is cleared before anything else.
+    blocked = stamp_path(cwd).with_name("adversarial-review-blocked")
+    chained = bool(event.get("stop_hook_active"))
+    if not chained:
+        try:
+            blocked.unlink(missing_ok=True)
+        except OSError:
+            pass
     try:
         diff, *_ = snapshot(cwd)
         stamp = stamp_path(cwd)
@@ -270,18 +279,16 @@ def gate():
         return 0
     if not diff or (stamp.exists() and stamp.read_text().strip() == fingerprint(diff)) or _is_catch_up(cwd):
         return 0
-    # At most one block per chain of stops (process spec row 2026-12-22-decision-sweep D5): a stop with
-    # stop_hook_active false starts a chain and clears the gate's own record of its block.
-    blocked = stamp.with_name("adversarial-review-blocked")
-    if not event.get("stop_hook_active"):
-        blocked.unlink(missing_ok=True)
-    elif blocked.exists():
+    if chained and blocked.exists():
         print(json.dumps({"systemMessage": "Adversarial review: this turn ended on a diff no review has seen."}))
         return 0
     try:
         blocked.write_text("blocked\n")
     except OSError:
-        pass  # the block still goes out: the gate fails closed
+        if chained:  # no record can be kept, so block only a chain's first stop: never an endless loop
+            print(json.dumps({"systemMessage": "Adversarial review: this turn ended on a diff no review has seen "
+                                               "(the gate could not write its record in the git folder)."}))
+            return 0
     print(json.dumps({"decision": "block", "reason": (
         "This branch has changes no adversarial review has seen. Run the adversarial-review skill "
         "(.claude/skills/adversarial-review/SKILL.md) before handing control back. If the turn only answered "
