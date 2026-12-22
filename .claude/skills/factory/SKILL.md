@@ -8,7 +8,7 @@ Map the user's words to one `factory` command, run it, and report what it printe
 ## Rules
 
 - Run only the commands below. Never edit `.factory/`, `run.json`, `task.json`, `decisions/` or any other state file.
-- Never start a worker or an engine by hand. A command that needs an engine starts it. `factory decide` starts one when the answer moves a run.
+- Never start a worker or an engine by hand. A command that needs an engine starts it. `factory add` already starts one, so never follow it with `factory run <run-id>`: that exits 5 because the engine holds the lock. Pass `--no-run` to `add` only to create the run without an engine. `factory decide` starts one when the answer moves a run.
 - Show the CLI's message as it is. Quote its `code` and `hint` when it fails.
 - If the chat ends, the run goes on. Nothing here holds a lock.
 
@@ -16,8 +16,9 @@ Map the user's words to one `factory` command, run it, and report what it printe
 
 | The user says | Run |
 | --- | --- |
-| "run bug-fix on issue 42", "fix this bug" | `factory add "<title>" --type bug --body <file>`, then `factory run <run-id>` |
-| "do this chore", "bump X" | `factory add "<title>" --type chore`, then `factory run <run-id>` |
+| "run bug-fix on issue 42", "fix this bug" | `factory add "<title>" --type bug --body <file>` (it starts the engine) |
+| "do this chore", "bump X" | `factory add "<title>" --type chore` (it starts the engine) |
+| "add this feature", "build this enhancement" | `factory add "<title>" --type feature --files req.md` (it starts the engine). Put `change: <id>` in the front matter of `req.md`: the folder name under `openspec/changes/`, plain lowercase letters, digits, `-`, `.` or `_`. Without the key the `spec` stage fails with `change.not_named` |
 | "sync the issues and inbox" | `factory sync` |
 | "what is running", "status" | `factory status` (add the run id for one run) |
 | "what needs me", "inbox" | `factory inbox` |
