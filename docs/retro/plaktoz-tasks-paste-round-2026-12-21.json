@@ -5,28 +5,28 @@
   "sessions": [
     "1a2b0294-8f95-49b8-b1a3-28c74b49b1b8"
   ],
-  "commits": 1,
+  "commits": 3,
   "lines": {
     "product": 0,
     "spec": 0,
-    "process": 4
+    "process": 5
   },
   "adrs_added": 0,
   "agent_runs": [
     "1a2b0294-8f95-49b8-b1a3-28c74b49b1b8"
   ],
   "time": {
-    "wall_s": 84170.9,
+    "wall_s": 84343.3,
     "buckets": {
       "agent_think": 615.3,
-      "think_reply": 29364.1,
-      "investigate": 1308.2,
+      "think_reply": 29377.3,
+      "investigate": 1327.6,
       "github": 406.5,
-      "mixed_shell": 945.1,
+      "mixed_shell": 957.4,
       "records_checks": 162.4,
       "build_product": 213.8,
       "run_tests": 518.6,
-      "wait_machine": 1216.2,
+      "wait_machine": 1343.5,
       "commit_hooks": 82.5,
       "wait_reply": 223.5,
       "delegate": 88.4,
@@ -38,10 +38,10 @@
   },
   "tokens": {
     "main": {
-      "input": 650,
-      "output": 266908,
-      "cache_creation": 971839,
-      "cache_read": 59600306
+      "input": 668,
+      "output": 268950,
+      "cache_creation": 976613,
+      "cache_read": 61174441
     },
     "subagent": {
       "input": 276,
@@ -51,16 +51,16 @@
     },
     "by_activity": {
       "investigate": {
-        "new": 934572,
-        "reread": 28011292
+        "new": 939362,
+        "reread": 28992746
       },
       "github": {
         "new": 552659,
         "reread": 8628108
       },
       "mixed_shell": {
-        "new": 77722,
-        "reread": 7111957
+        "new": 79020,
+        "reread": 7311270
       },
       "records_checks": {
         "new": 71373,
@@ -83,8 +83,8 @@
         "reread": 1836651
       },
       "think_reply": {
-        "new": 57129,
-        "reread": 5069439
+        "new": 57875,
+        "reread": 5462807
       },
       "delegate": {
         "new": 15445,
@@ -105,7 +105,7 @@
     }
   },
   "prompts": {
-    "harness": 10,
+    "harness": 11,
     "instruction": 3,
     "deliver": 2,
     "handoff": 1
@@ -115,7 +115,7 @@
   "friction": {
     "tool_errors": 6,
     "interrupts": 0,
-    "secret_scans": 26,
+    "secret_scans": 27,
     "slow": [
       [
         240,
@@ -133,11 +133,11 @@
   },
   "hooks": {
     "SessionStart": 0.5,
-    "PreToolUse": 29.7,
-    "PostToolUse": 24.5,
-    "PostToolBatch": 22.8,
+    "PreToolUse": 30.3,
+    "PostToolUse": 24.9,
+    "PostToolBatch": 23.2,
     "PostToolUseFailure": 0.3,
-    "Stop": 7.8
+    "Stop": 8.3
   },
   "reply_gaps": {
     "status": {
@@ -166,8 +166,8 @@
       "pure_s": 4.2
     },
     "records": {
-      "calls": 43,
-      "s": 541.4,
+      "calls": 44,
+      "s": 548.0,
       "pure_calls": 0,
       "pure_s": 0.0
     },
@@ -190,8 +190,8 @@
       "pure_s": 64.2
     },
     "git commit": {
-      "calls": 22,
-      "s": 104.4,
+      "calls": 23,
+      "s": 111.0,
       "pure_calls": 4,
       "pure_s": 5.3
     },
@@ -268,8 +268,8 @@
   },
   "notify_gaps": {
     "idle": {
-      "n": 5,
-      "s": 435.8
+      "n": 6,
+      "s": 563.2
     }
   }
 }
