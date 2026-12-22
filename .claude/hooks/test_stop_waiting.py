@@ -35,6 +35,9 @@ class StopWaitingTest(unittest.TestCase):
                      "Once the agent finishes, I'll continue.",
                      "Nothing waits on you. I'll wait for the review agent to finish.",
                      "Nothing else waits on you. I'll wait for the agent.",
+                     "No work waits on you. I'll wait for the review agent.",
+                     "Pushed the fix for #468 to the branch. I'll wait for CI to go green.",
+                     "I merged origin/main into the branch; issue #468 stays open. I'll wait for CI.",
                      "The other session pushed PR #460; I'll wait for it to merge.",
                      "Waiting on PR #460 from the other session to merge before I continue."):
             with self.subTest(text=text):
@@ -53,7 +56,7 @@ class StopWaitingTest(unittest.TestCase):
                      "I'd wait until CI is green on #470.",
                      "Waiting on the owner:\n- merge batch #454",
                      "Waiting on you: approve the ADR.",
-                     "Pushed the branch and opened #470; I'll wait for auto-merge.",
+                     "Pushed the branch and opened PR #470; I'll wait for auto-merge.",
                      "Done. Merged PR #470. I'll continue with #471 next session.",
                      "PR #470 is open (https://github.com/o/r/pull/470); I'll check back when CI is green.",
                      "Opened https://github.com/plaktoz/factory/pull/469; I'll wait for its checks.",
@@ -66,7 +69,8 @@ class StopWaitingTest(unittest.TestCase):
         for text in ("Done, committed locally. The watcher will poll every 5 s.",
                      "The invariant will hold after the fix.",
                      "Answer: the engine retries once the worker finishes.",
-                     "The fix removes the spin waiting for the lock."):
+                     "The fix removes the spin waiting for the lock.",
+                     "Fixed the hook so that `I'll wait for the agent` is sent back. Done, committed locally."):
             with self.subTest(text=text):
                 self.assertIsNone(self.stop(text))
 

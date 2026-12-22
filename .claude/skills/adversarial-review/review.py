@@ -264,7 +264,8 @@ def gate():
         return 0  # not a git repo: nothing to gate
     # At most one block per chain of stops (docs/decisions.md `stop-hooks-block-once-per-chain`). A stop with
     # stop_hook_active false starts a chain: the gate's record of its last block is cleared before anything else.
-    blocked = stamp_path(cwd).with_name("adversarial-review-blocked")
+    session = hashlib.sha256(str(event.get("session_id") or "").encode()).hexdigest()[:16]
+    blocked = stamp_path(cwd).with_name(f"adversarial-review-blocked-{session}")  # a chain is one session's
     chained = bool(event.get("stop_hook_active"))
     if not chained:
         try:

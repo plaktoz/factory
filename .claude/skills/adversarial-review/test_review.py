@@ -97,16 +97,25 @@ class ReviewTest(unittest.TestCase):
         (self.repo / "new.py").write_text("x = 2\n")
         self.assertEqual(self.gate(stop_hook_active=True)["decision"], "block")
 
-    def test_an_unwritable_record_blocks_only_the_chains_first_stop(self):
+    def test_an_unwritable_git_folder_blocks_only_the_chains_first_stop(self):
         (self.repo / "new.py").write_text("x = 1\n")
         git_dir = Path(subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=self.repo, capture_output=True,
                                       text=True).stdout.strip())
-        (git_dir / "adversarial-review-blocked").mkdir()  # a directory: write_text fails, unlink fails
+        git_dir.chmod(0o555)  # no record can be written, and none exists
         try:
             self.assertEqual(self.gate()["decision"], "block")
-            self.assertNotIn("decision", self.gate(stop_hook_active=True))
+            out = self.gate(stop_hook_active=True)
+            self.assertNotIn("decision", out)
+            self.assertIn("could not write its record", out["systemMessage"])
         finally:
-            (git_dir / "adversarial-review-blocked").rmdir()
+            git_dir.chmod(0o755)
+
+    def test_each_session_in_a_worktree_has_its_own_chain(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.assertEqual(self.gate(session_id="a")["decision"], "block")
+        self.assertEqual(self.gate(session_id="b", stop_hook_active=True)["decision"], "block")  # b's own chain
+        self.gate(session_id="b")  # b starts a new chain; a's record stays
+        self.assertNotIn("decision", self.gate(session_id="a", stop_hook_active=True))
 
     def test_a_reviewer_process_is_never_gated(self):
         (self.repo / "new.py").write_text("x = 1\n")

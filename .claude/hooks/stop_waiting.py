@@ -1,8 +1,8 @@
 """Stop hook: send back, once, a turn that ends only to say the session will wait.
 
 AGENTS.md ("Ending a turn") lets a turn end only to ask a question, to list what waits on the owner, or to deliver a
-pull request. The rule, its reason and how it shares the Stop event with the review gate are process spec row
-`2026-12-22-decision-sweep D5 build-the-hook`; issue #468.
+pull request. The rule and its reason: process spec row `2026-12-22-decision-sweep D5 build-the-hook`. How it
+shares the Stop event with the review gate: `stop-hooks-block-once-per-chain` in docs/decisions.md. Issue #468.
 
 Reads the hook's JSON on stdin and prints a block decision, a warning, or nothing.
 """
@@ -23,10 +23,10 @@ WAIT = re.compile(
     re.I | re.M)
 HANDBACK = re.compile(
     r"\?\s*$"  # a line that ends in a question
-    r"|^(?!.*\bnothing\b)[^\n]*\b(?:waits?|waiting) on (?:you|the owner)\b"
+    r"|^(?!.*\b(?:nothing|no\b|none)\b)[^\n]*\b(?:waits?|waiting) on (?:you|the owner)\b"
     r"|\b(?:wait|waits|waiting|needs|need)(?: for)? your (?:call|decision|answer|approval|merge|review|go-ahead)\b"
     r"|\buntil you (?:say|decide|answer|approve|merge)\b"
-    r"|(?:^|\bI |[.;]\s+)(?:opened|delivered|merged|pushed)\b[^\n]{0,80}?(?:/pull/\d+|\bPR #\d+|\bpull request #\d+|#\d+)"
+    r"|(?:^|\bI |\band |[.;,]\s+)(?:opened|delivered|merged)\b[^\n]{0,80}?(?:/pull/\d+|\bPR #\d+|\bpull request #\d+)"
     r"|\bPR #\d+ is (?:open|merged|up)\b",
     re.I | re.M)
 REASON = (
@@ -54,10 +54,10 @@ def verdict(event):
     text = event.get("last_assistant_message")
     if not isinstance(text, str):
         return None if event.get("stop_hook_active") else {"systemMessage": NO_TEXT}  # warn once per chain
-    text = text.replace("\u2019", "'")
+    text = re.sub(r"`[^`]*`", "", text.replace("\u2019", "'"))  # a quoted phrase is not the session speaking
     if not WAIT.search(text) or HANDBACK.search(text):
         return None
-    mark.write_text("blocked\n")
+    os.close(os.open(mark, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600))
     return {"decision": "block", "reason": REASON}
 
 
