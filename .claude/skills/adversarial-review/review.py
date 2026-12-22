@@ -270,9 +270,14 @@ def gate():
         return 0
     if not diff or (stamp.exists() and stamp.read_text().strip() == fingerprint(diff)) or _is_catch_up(cwd):
         return 0
-    if event.get("stop_hook_active"):
+    blocked = stamp.with_name("adversarial-review-blocked")
+    if event.get("stop_hook_active") and blocked.exists() and blocked.read_text().strip() == fingerprint(diff):
+        # The gate's own block on this same diff: let the turn end. stop_hook_active alone is not enough, because
+        # another Stop hook's block sets it too (.claude/hooks/stop_waiting.py), and the work done after that block
+        # would then end unreviewed.
         print(json.dumps({"systemMessage": "Adversarial review: this turn ended on a diff no review has seen."}))
         return 0
+    blocked.write_text(fingerprint(diff) + "\n")
     print(json.dumps({"decision": "block", "reason": (
         "This branch has changes no adversarial review has seen. Run the adversarial-review skill "
         "(.claude/skills/adversarial-review/SKILL.md) before handing control back. If the turn only answered "

@@ -64,9 +64,19 @@ class ReviewTest(unittest.TestCase):
 
     def test_a_second_stop_in_the_same_turn_ends_with_a_warning_not_a_block(self):
         (self.repo / "new.py").write_text("x = 1\n")
+        self.assertEqual(self.gate()["decision"], "block")
         out = self.gate(stop_hook_active=True)
         self.assertNotIn("decision", out)
         self.assertIn("no review", out["systemMessage"])
+
+    def test_another_hooks_block_does_not_use_up_the_gates_block(self):
+        # stop_hook_active is set by any Stop hook's block; the gate lets a turn end only after its own block on
+        # the same diff, so work done after another hook's block is still gated.
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.assertEqual(self.gate(stop_hook_active=True)["decision"], "block")
+        self.assertEqual(self.gate()["decision"], "block")
+        (self.repo / "new.py").write_text("x = 2\n")
+        self.assertEqual(self.gate(stop_hook_active=True)["decision"], "block")
 
     def test_a_reviewer_process_is_never_gated(self):
         (self.repo / "new.py").write_text("x = 1\n")
