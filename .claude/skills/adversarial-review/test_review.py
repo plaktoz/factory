@@ -70,13 +70,23 @@ class ReviewTest(unittest.TestCase):
         self.assertIn("no review", out["systemMessage"])
 
     def test_another_hooks_block_does_not_use_up_the_gates_block(self):
-        # stop_hook_active is set by any Stop hook's block; the gate lets a turn end only after its own block on
-        # the same diff, so work done after another hook's block is still gated.
+        # stop_hook_active is set by any Stop hook's block, so the gate counts only its own block in the chain.
         (self.repo / "new.py").write_text("x = 1\n")
         self.assertEqual(self.gate(stop_hook_active=True)["decision"], "block")
+        self.assertNotIn("decision", self.gate(stop_hook_active=True))
+
+    def test_a_changing_diff_is_blocked_once_per_chain_not_at_every_stop(self):
+        (self.repo / "new.py").write_text("x = 1\n")
         self.assertEqual(self.gate()["decision"], "block")
         (self.repo / "new.py").write_text("x = 2\n")
-        self.assertEqual(self.gate(stop_hook_active=True)["decision"], "block")
+        self.assertNotIn("decision", self.gate(stop_hook_active=True))
+        self.assertNotIn("decision", self.gate(stop_hook_active=True))
+
+    def test_a_new_turn_clears_the_last_turns_record(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.gate()
+        self.gate(stop_hook_active=True)  # the turn ends with a warning
+        self.assertEqual(self.gate()["decision"], "block")  # the next turn is gated again
 
     def test_a_reviewer_process_is_never_gated(self):
         (self.repo / "new.py").write_text("x = 1\n")

@@ -1,14 +1,10 @@
 """Stop hook: send back, once, a turn that ends only to say the session will wait.
 
 AGENTS.md ("Ending a turn") lets a turn end only to ask a question, to list what waits on the owner, or to deliver a
-pull request. The costing retro (#443 F6) found turns that ended just to say "I'll wait for the agent", so the owner
-had to restart them. Owner decision: decision-sweep 2026-12-22, card D5 (build-the-hook), issue #468.
+pull request. The rule, its reason and how it shares the Stop event with the review gate are process spec row
+`2026-12-22-decision-sweep D5 build-the-hook`; issue #468.
 
-Reads the hook's JSON on stdin and prints a block decision, a warning, or nothing. It never blocks two stops in a row
-of one session, because a wait on a background task the harness reports on is a real reason to end a turn. It keeps
-its own record of that block instead of reading `stop_hook_active`: Claude Code runs a group's Stop hooks in
-parallel and sets that flag after any of them blocks, so the review gate's block would otherwise switch this hook
-off, and this hook's block would switch the gate off.
+Reads the hook's JSON on stdin and prints a block decision, a warning, or nothing.
 """
 import hashlib
 import json
@@ -18,18 +14,20 @@ import sys
 import tempfile
 from pathlib import Path
 
-ME = r"(?:I'll|I will|I'm going to|I am going to|I'm|I am|let me|I'd|we'll|we will)"
+ME = r"(?:I'll|I will|I'm going to|I am going to|I'm|I am|let me|we'll|we will)"
 WAIT = re.compile(
     ME + r"\s+(?:now\s+|just\s+|then\s+)?(?:keep\s+|be\s+)?"
-    r"(?:wait|waiting|check back|checking back|poll|polling|stand by|standing by|hold off|notified|pick (?:it|this) up)\b"
+    r"(?:wait|waiting|check back|checking back|poll|polling|stand by|standing by|notified|pick (?:it|this) up)\b"
     r"|^\s*(?:still\s+)?(?:waiting|standing by)\s+(?:for|on|until)\b"
-    r"|" + ME + r"\s+(?:continue|resume|carry on)\s+(?:when|once|after)\b",
+    r"|" + ME + r"\s+(?:continue|resume|carry on)\b",
     re.I | re.M)
 HANDBACK = re.compile(
     r"\?\s*$"  # a line that ends in a question
-    r"|\bwhat waits on (?:you|the owner)\b|\bwaits? on (?:you|the owner)\b"
-    r"|\b(?:needs|waits for) your (?:call|decision|answer|approval|merge|review)\b"
-    r"|\b(?:opened|delivered|merged|pushed|sent)\b[^\n]{0,80}?(?:https://github\.com/\S+/pull/\d+|\bPR #\d+|\bpull request #\d+)",
+    r"|(?<!nothing )(?<!nothing now )\bwaits? on (?:you|the owner)\b"
+    r"|\b(?:wait|waits|waiting|needs|need)(?: for)? your (?:call|decision|answer|approval|merge|review|go-ahead)\b"
+    r"|\buntil you (?:say|decide|answer|approve|merge)\b"
+    r"|\bI (?:opened|delivered|merged|pushed)\b[^\n]{0,80}?(?:https://github\.com/\S+/pull/\d+|\bPR #\d+|\bpull request #\d+)"
+    r"|^\s*(?:Opened|Delivered|Merged)\b[^\n]{0,80}?(?:https://github\.com/\S+/pull/\d+|\bPR #\d+|\bpull request #\d+)",
     re.I | re.M)
 REASON = (
     "This turn ends only to say the session will wait. AGENTS.md lets a turn end only to ask a question, to list "
@@ -38,11 +36,9 @@ REASON = (
 NO_TEXT = "Waiting-only check: the Stop event had no last_assistant_message, so nothing was checked."
 
 
-def marker(event):
-    """This session's record that the hook blocked its last stop, in the system temp folder."""
-    session = str(event.get("session_id") or "")
-    key = hashlib.sha256(session.encode()).hexdigest()[:32]
-    return Path(tempfile.gettempdir(), f"claude-stop-waiting-{key}")
+def marker(session):
+    """This session's record that the hook blocked in the current chain of stops, in the system temp folder."""
+    return Path(tempfile.gettempdir(), f"claude-stop-waiting-{hashlib.sha256(session.encode()).hexdigest()[:32]}")
 
 
 def verdict(event):
@@ -50,11 +46,15 @@ def verdict(event):
     text = event.get("last_assistant_message")
     if not isinstance(text, str):
         return {"systemMessage": NO_TEXT}
+    session = event.get("session_id")
+    if not isinstance(session, str) or not session:
+        return None  # no session to keep the once-only record for: never block
+    mark = marker(session)
+    if not event.get("stop_hook_active"):
+        mark.unlink(missing_ok=True)  # a new chain of stops: a record from an earlier turn does not count
+    elif mark.exists():
+        return None  # it already blocked in this chain
     text = text.replace("\u2019", "'")
-    mark = marker(event)
-    if mark.exists():
-        mark.unlink(missing_ok=True)  # it blocked the last stop: let this one end
-        return None
     if not WAIT.search(text) or HANDBACK.search(text):
         return None
     mark.write_text("blocked\n")
@@ -73,7 +73,7 @@ def main():
     try:
         out = verdict(event)
     except OSError:
-        return 0  # the marker could not be read or written: never stop a turn over this hook's own state
+        return 0  # the marker could not be read or written: a nudge fails open
     if out:
         print(json.dumps(out))
     return 0
