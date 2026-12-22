@@ -255,6 +255,50 @@ class ReviewTest(unittest.TestCase):
         subprocess.run([*c, "merge", "-q", "--no-edit", "-X", "ours", "origin/main"], cwd=self.repo, capture_output=True)
         self.assertEqual(self.gate()["decision"], "block")
 
+    def catch_up(self):
+        """Check out a branch that merges a moved origin/main into origin/integration-2026-12-21, nothing else."""
+        c = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+        sh(self.repo, "git", "checkout", "-q", "-b", "integration")
+        (self.repo / "item.py").write_text("i = 1\n")
+        sh(self.repo, "git", "add", "item.py"); sh(self.repo, *c, "commit", "-q", "-m", "batch item")
+        sh(self.repo, "git", "update-ref", "refs/remotes/origin/integration-2026-12-21", "HEAD")
+        sh(self.repo, "git", "checkout", "-q", "main")
+        (self.repo / "main.py").write_text("m = 1\n")
+        sh(self.repo, "git", "add", "main.py"); sh(self.repo, *c, "commit", "-q", "-m", "main moves")
+        sh(self.repo, "git", "update-ref", "refs/remotes/origin/main", "HEAD")
+        sh(self.repo, "git", "checkout", "-q", "-b", "catch-up", "origin/integration-2026-12-21")
+        sh(self.repo, *c, "merge", "-q", "--no-edit", "origin/main")
+        return c
+
+    def test_a_branch_with_the_catch_up_tree_that_is_not_that_merge_is_gated(self):
+        """Review of the fold: the same tree, built as one squashed commit on origin/main rather than the merge of the
+        batch tip and origin/main, is new work on main and is reviewed."""
+        c = self.catch_up()
+        sh(self.repo, "git", "checkout", "-q", "-b", "squash", "origin/main")
+        sh(self.repo, "git", "checkout", "catch-up", "--", ".")
+        sh(self.repo, *c, "commit", "-q", "-m", "whole batch as one commit")
+        self.assertEqual(self.gate()["decision"], "block")
+
+    def test_a_catch_up_branch_into_an_integration_branch_is_not_gated(self):
+        self.catch_up()
+        self.assertIsNone(self.gate())
+
+    def test_a_catch_up_branch_with_one_more_commit_is_gated(self):
+        c = self.catch_up()
+        (self.repo / "item.py").write_text("i = 2\n")
+        sh(self.repo, "git", "add", "item.py"); sh(self.repo, *c, "commit", "-q", "-m", "extra work")
+        self.assertEqual(self.gate()["decision"], "block")
+
+    def test_a_catch_up_branch_with_an_uncommitted_edit_is_gated(self):
+        self.catch_up()
+        (self.repo / "item.py").write_text("i = 2\n")
+        self.assertEqual(self.gate()["decision"], "block")
+
+    def test_a_branch_that_differs_from_main_with_no_integration_branch_is_gated(self):
+        self.catch_up()
+        sh(self.repo, "git", "update-ref", "-d", "refs/remotes/origin/integration-2026-12-21")
+        self.assertEqual(self.gate()["decision"], "block")
+
 
 if __name__ == "__main__":
     unittest.main()

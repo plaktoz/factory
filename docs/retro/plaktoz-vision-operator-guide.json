@@ -1,0 +1,229 @@
+{
+  "task": "vision-operator-guide",
+  "branch": "plaktoz/vision-operator-guide",
+  "base": "origin/main",
+  "sessions": [
+    "abbfb1bf-0dab-40b8-8f35-f8ba54cd4b4d"
+  ],
+  "commits": 2,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 2
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "abbfb1bf-0dab-40b8-8f35-f8ba54cd4b4d"
+  ],
+  "time": {
+    "wall_s": 82312.8,
+    "buckets": {
+      "agent_think": 27302.3,
+      "think_reply": 2274.3,
+      "investigate": 838.0,
+      "delegate": 76.4,
+      "wait_machine": 1137.1,
+      "github": 41.8,
+      "wait_reply": 1279.4,
+      "records_checks": 24.7,
+      "mixed_shell": 369.9,
+      "commit_hooks": 28.6,
+      "build_product": 49.0,
+      "run_tests": 117.1,
+      "deliver_chain": 34.7,
+      "away": 48739.3
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 278,
+      "output": 296271,
+      "cache_creation": 1099065,
+      "cache_read": 29036631
+    },
+    "subagent": {
+      "input": 174,
+      "output": 51379,
+      "cache_creation": 376460,
+      "cache_read": 8303167
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 1586474,
+        "reread": 23387544
+      },
+      "delegate": {
+        "new": 12845,
+        "reread": 122207
+      },
+      "think_reply": {
+        "new": 68951,
+        "reread": 1560687
+      },
+      "github": {
+        "new": 74311,
+        "reread": 2314142
+      },
+      "records_checks": {
+        "new": 19334,
+        "reread": 2217035
+      },
+      "mixed_shell": {
+        "new": 21340,
+        "reread": 3668651
+      },
+      "commit_hooks": {
+        "new": 9883,
+        "reread": 796962
+      },
+      "build_product": {
+        "new": 10248,
+        "reread": 562915
+      },
+      "run_tests": {
+        "new": 15732,
+        "reread": 2056926
+      },
+      "deliver_chain": {
+        "new": 4509,
+        "reread": 652729
+      }
+    }
+  },
+  "prompts": {
+    "harness": 6,
+    "instruction": 2,
+    "deliver": 2,
+    "approve": 2
+  },
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "vision-names-the-guide",
+      "importance": "low",
+      "category": "reversible choice",
+      "commit": "a9f9c5cf6"
+    }
+  ],
+  "friction": {
+    "tool_errors": 4,
+    "interrupts": 0,
+    "secret_scans": 9,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 13.1,
+    "PostToolUse": 10.5,
+    "PostToolBatch": 10.2,
+    "Stop": 1.2,
+    "PostToolUseFailure": 0.2
+  },
+  "reply_gaps": {
+    "asked": {
+      "n": 1,
+      "s": 1112.3
+    },
+    "status": {
+      "n": 1,
+      "s": 167.2
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 14,
+      "s": 220.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 4,
+      "s": 4.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh label list": {
+      "calls": 2,
+      "s": 7.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh repo view": {
+      "calls": 1,
+      "s": 1.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 1,
+      "s": 3.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 18,
+      "s": 118.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 12,
+      "s": 177.3,
+      "pure_calls": 2,
+      "pure_s": 76.1
+    },
+    "git commit": {
+      "calls": 8,
+      "s": 31.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 2,
+      "s": 115.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 2,
+      "s": 115.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 3,
+      "s": 193.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 1,
+      "s": 65.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh run view": {
+      "calls": 1,
+      "s": 20.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr list": {
+      "calls": 1,
+      "s": 2.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 3,
+    "s": 22.6
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 5,
+      "s": 1137.1
+    }
+  }
+}

@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Factory field guide</title>
+<meta name="description" content="How to operate the factory, then how its code turns a request into a pull request.">
+<style>
+/* Layout: one 1040px column. Part A reads top to bottom as a procedure; Part B is a set of instruments. */
+:root{
+  --bg:#f4f6f8; --surface:#ffffff; --sunk:#eaedf1; --fg:#141a22; --muted:#566170; --line:#d6dbe2;
+  --accent:#2350c4; --accent-bg:#e6ecfb; --on-accent:#ffffff;
+  --wait:#9a4a04; --wait-bg:#fcefdc; --ok:#1c7346; --ok-bg:#e2f3e9; --bad:#b02417; --bad-bg:#fbe7e4;
+  --display:"Avenir Next","Segoe UI Semibold","Helvetica Neue",system-ui,sans-serif;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0f1318; --surface:#161b22; --sunk:#1d232c; --fg:#e5e9ef; --muted:#9aa4b1; --line:#2b323c;
+  --accent:#86a8ff; --accent-bg:#1b2540; --on-accent:#0f1318;
+  --wait:#f2a65e; --wait-bg:#2f2216; --ok:#63cc94; --ok-bg:#14281d; --bad:#ff8b7c; --bad-bg:#2f1714; color-scheme:dark}}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-padding-top:56px}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1040px;margin:0 auto}
+h1,h2,h3,h4{font-family:var(--display);text-wrap:balance;line-height:1.2;margin:0;font-weight:700}
+h1{font-size:2.1rem;letter-spacing:-.01em}
+h2{font-size:1.75rem}
+h3{font-size:1.15rem}
+h4{font-size:.98rem}
+p{margin:0;max-width:70ch}
+a{color:var(--accent)}
+code,kbd{font-family:var(--mono);font-size:.86em;background:var(--sunk);padding:.08em .35em;border-radius:4px;overflow-wrap:anywhere}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.muted{color:var(--muted)}
+.eyebrow{font:600 .72rem/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);margin-inline:calc(-1*max(16px,env(safe-area-inset-left,0px)));padding-inline:max(16px,env(safe-area-inset-left,0px))}
+.nav .wrap{display:flex;gap:4px 16px;align-items:center;flex-wrap:wrap;padding-block:10px}
+.nav b{font-family:var(--display);font-size:.95rem;margin-right:auto}
+.nav a{font-size:.85rem;color:var(--muted);text-decoration:none}
+.nav a:hover{color:var(--fg)}
+
+header.hero{padding-block:40px 26px;display:grid;gap:14px}
+.lede{font-size:1.08rem;color:var(--muted);max-width:64ch}
+.model{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:8px}
+.model div{border-top:2px solid var(--fg);padding-top:10px}
+.model b{display:block;font-family:var(--display);margin-bottom:2px}
+.model span{color:var(--muted);font-size:.92rem}
+
+section{padding-block:30px;border-top:1px solid var(--line);display:grid;gap:14px}
+.part{padding-block:40px 4px;border-top:2px solid var(--fg);display:grid;gap:6px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.stack{display:grid;gap:10px;align-content:start;min-width:0}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:760px){.cols,.model{grid-template-columns:1fr}}
+
+.code{position:relative;min-width:0}
+.code pre{margin:0;background:var(--sunk);border-radius:8px;padding:12px 14px;overflow-x:auto;font:13px/1.55 var(--mono)}
+.code pre .c{color:var(--muted)}
+.code.out pre{background:transparent;border:1px dashed var(--line)}
+.code.out::before{content:"output";position:absolute;top:-8px;left:10px;font:600 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--bg);padding:0 4px}
+.panel .code.out::before{background:var(--surface)}
+.copy{position:absolute;top:6px;right:6px;font:500 11px var(--mono);background:var(--surface);color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer}
+.copy:hover{color:var(--fg)}
+
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:16px;counter-reset:s}
+ol.steps>li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 12px;counter-increment:s}
+ol.steps>li::before{content:counter(s);font:600 .8rem/26px var(--mono);text-align:center;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);color:var(--muted)}
+ol.steps>li.ticked::before{content:"✓";background:var(--ok-bg);color:var(--ok);border-color:transparent}
+ol.steps>li>div{display:grid;gap:8px;min-width:0}
+.tick{justify-self:start;font:500 12px var(--body);color:var(--muted);background:none;border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
+li.ticked .tick{color:var(--ok);border-color:var(--ok)}
+ul.tight{margin:0;padding-left:1.1em;display:grid;gap:4px}
+.note{border-left:3px solid var(--wait);background:var(--wait-bg);padding:8px 12px;border-radius:0 6px 6px 0;font-size:.92rem}
+details{border:1px solid var(--line);border-radius:8px;padding:10px 14px;background:var(--surface)}
+details summary{cursor:pointer;font-weight:600}
+details[open] summary{margin-bottom:12px}
+details>div{display:grid;gap:12px}
+
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{font:500 .88rem var(--body);background:var(--surface);color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+.tabs button[aria-selected="true"],.tabs button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.tabpanel{display:grid;gap:12px}
+.tabpanel>h4.nojs{display:none}
+.js-off .tabpanel>h4.nojs{display:block}
+
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child code{white-space:nowrap;overflow-wrap:normal}
+th{font:600 .7rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+.chip{display:inline-block;font:500 .72rem/1.6 var(--mono);padding:0 7px;border-radius:999px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.wait{background:var(--wait-bg);color:var(--wait)}
+.chip.bad{background:var(--bad-bg);color:var(--bad)} .chip.acc{background:var(--accent-bg);color:var(--accent)}
+
+label.f{display:grid;gap:4px;font-size:.82rem;color:var(--muted)}
+input[type=text],select,textarea{font:14px var(--body);color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:7px 9px;width:100%}
+textarea{resize:vertical;min-height:58px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.row>*{flex:1 1 160px;min-width:0}
+.checks{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:.88rem}
+.checks label{display:flex;gap:5px;align-items:center}
+.btn{font:600 .88rem var(--body);background:var(--accent);color:var(--on-accent);border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
+.btn.ghost{background:var(--surface);color:var(--fg);border:1px solid var(--line)}
+.btn.ok{background:var(--ok);color:var(--on-accent)} .btn.bad{background:var(--bad);color:var(--on-accent)} .btn.wait{background:var(--wait);color:var(--on-accent)}
+
+.sim{display:grid;gap:14px}
+.track{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pill{font:500 12.5px/1.2 var(--mono);border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;display:grid;gap:3px;transition:background .25s,border-color .25s,color .25s}
+.pill small{font-size:10.5px;color:var(--muted)}
+.pill.sys{border-style:dashed}
+.pill.active{border-color:var(--accent);color:var(--accent);animation:pulse 1.2s ease-in-out infinite}
+.pill.done{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.pill.wait{background:var(--wait-bg);color:var(--wait);border-color:var(--wait)}
+.pill.fail{background:var(--bad-bg);color:var(--bad);border-color:var(--bad);animation:shake .4s}
+.pill.done small,.pill.wait small,.pill.fail small{color:inherit;opacity:.8}
+.arrow{color:var(--muted);font-size:12px}
+@keyframes pulse{50%{box-shadow:0 0 0 4px var(--accent-bg)}}
+@keyframes shake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.sim-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px}
+@media (max-width:760px){.sim-grid{grid-template-columns:1fr}}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:.88rem;margin:0}
+.kv dt{color:var(--muted);font-family:var(--mono);font-size:.8rem;padding-top:2px}
+.kv dd{margin:0;min-width:0}
+.log{font:12px/1.6 var(--mono);background:var(--sunk);border-radius:8px;padding:10px 12px;height:240px;overflow:auto}
+.log div{display:grid;grid-template-columns:2.2em 11.5em minmax(0,1fr);gap:8px;animation:fade .35s}
+.log .n{color:var(--muted)} .log .t{color:var(--accent)} .log .t.bad{color:var(--bad)} .log .t.wait{color:var(--wait)} .log .t.ok{color:var(--ok)}
+@keyframes fade{from{opacity:0;transform:translateY(3px)}}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-height:38px}
+.hint{font:12.5px/1.5 var(--mono);background:var(--sunk);border-radius:6px;padding:8px 10px;white-space:pre-wrap;word-break:break-word;margin:0}
+
+.result{display:grid;gap:8px;padding:12px 14px;border-radius:8px;background:var(--sunk)}
+.result .big{font:600 1.05rem var(--mono)}
+.meter{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--accent);transition:width .35s}
+.warn{font-size:.88rem;color:var(--wait)}
+
+.tree{font:13px/1.9 var(--mono);display:grid;min-width:0;overflow-x:auto}
+.tree button{all:unset;cursor:pointer;border-radius:4px;padding:0 4px;white-space:pre}
+.tree button:hover,.tree button[aria-pressed="true"]{background:var(--accent-bg);color:var(--accent)}
+.tree button:focus-visible{outline:2px solid var(--accent)}
+.tree .g{color:var(--muted);white-space:pre}
+
+.cmds{display:flex;flex-wrap:wrap;gap:6px}
+.cmds button{font:500 12.5px var(--mono);background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer}
+.cmds button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+.route{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.route div{border:1px solid var(--line);border-radius:8px;padding:10px;font-size:.85rem;transition:all .25s;min-width:0}
+.route div b{display:block;font-family:var(--mono);font-size:.78rem;margin-bottom:2px}
+.route div.on{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
+@media (max-width:760px){.route{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.loop{margin:0;padding:0;list-style:none}
+.loop li{display:grid;grid-template-columns:8em minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.loop li b{font-family:var(--mono);font-size:.82rem}
+.loop li p{font-size:.92rem}
+.loop li span.where{display:block;font:12px var(--mono);color:var(--muted);margin-top:2px}
+@media (max-width:600px){.loop li{grid-template-columns:1fr;gap:2px}}
+
+footer{padding-block:30px 50px;color:var(--muted);font-size:.85rem;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion: reduce){*,*::before{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="js-off">
+<nav class="nav" aria-label="Sections">
+  <div class="wrap">
+    <b>Factory field guide</b>
+    <a href="#install">Install</a>
+    <a href="#first-run">First run</a>
+    <a href="#ask">Ask for work</a>
+    <a href="#answer">Answer it</a>
+    <a href="#sim">Simulator</a>
+    <a href="#code">Code</a>
+    <a href="#gotchas">Gotchas</a>
+  </div>
+</nav>
+
+<div class="wrap">
+<header class="hero">
+  <span class="eyebrow">For operators and contributors</span>
+  <h1>Factory field guide</h1>
+  <p class="lede">You give the factory a request, and it turns that request into a reviewed pull request. Part A covers running it, from install to a merged pull request. Part B covers how the code does that work.</p>
+  <div class="model">
+    <div><b>A deterministic engine</b><span>Python moves each run through a YAML workflow. It writes all the state and never calls an LLM itself.</span></div>
+    <div><b>Bounded workers</b><span><code>claude -p</code> does one task at a time, in its own worktree and sandbox. A worker never touches git or GitHub.</span></div>
+    <div><b>You, at the stops</b><span>When a run needs you, it waits and shows you the command to answer. After you answer, it continues.</span></div>
+  </div>
+  <p class="muted">The commands and outputs come from real runs on macOS on 2026-11-21 and 2026-11-22. Run ids and times will differ on your machine.</p>
+</header>
+
+<!-- ============================ PART A ============================ -->
+<div class="part" id="operate">
+  <span class="eyebrow">Part A</span>
+  <h2>Operate the factory</h2>
+  <p class="muted">Work through the steps in order. Use the checkbox on each step to mark it done; this browser remembers the marks.</p>
+</div>
+
+<section id="before">
+  <h3>Before you start</h3>
+  <div class="cols">
+    <ul class="tight">
+      <li><code>git</code>, <code>gh</code> (check with <code>gh auth status</code>), <code>uv</code> and Python 3.10 or newer.</li>
+      <li>Node 22.12 or newer and the sandbox: <code>npm install -g @anthropic-ai/sandbox-runtime@0.0.83</code>.</li>
+      <li>The Claude Code CLI on your PATH: <code>npm install -g @anthropic-ai/claude-code</code>, then <code>claude --version</code>.</li>
+      <li>Set <code>ANTHROPIC_API_KEY</code>, or set both <code>ANTHROPIC_AUTH_TOKEN</code> and <code>ANTHROPIC_BASE_URL</code>. Logging in to Claude Code does not work in phase 1.</li>
+      <li>An empty private GitHub repo for practice, such as <code>you/factory-scratch</code>.</li>
+    </ul>
+    <div class="stack">
+      <div class="note">On Windows, use WSL2. See <a href="#windows">Windows</a> below.</div>
+      <div class="tbl"><table>
+        <tr><th>Place</th><th>What it is</th></tr>
+        <tr><td><code>$FACTORY_SRC</code></td><td>Your checkout of this repo. Keep it where it is: the install points at it.</td></tr>
+        <tr><td><code>~/factory-venv</code></td><td>The installed <code>factory</code> command. It holds no run state.</td></tr>
+        <tr><td><code>~/.factory</code></td><td>The factory home, one per machine, shared by every repo. Change it with <code>$FACTORY_HOME</code>.</td></tr>
+        <tr><td>Your repo</td><td>Holds <code>factory/</code> (the kit) and <code>.factory/config/</code>. Commit both.</td></tr>
+      </table></div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <h3>Install once per machine</h3>
+  <ol class="steps" data-group="machine">
+    <li><div><span>Clone this repo, then point <code>FACTORY_SRC</code> at the clone.</span>
+      <div class="code"><pre>export FACTORY_SRC=~/Developer/factory</pre></div><button class="tick" type="button">Mark done</button></div></li>
+    <li><div><span>Install the <code>factory</code> command. Add the <code>export</code> line to your shell profile. Each run's first stage calls <code>factory triage</code>, so if <code>factory</code> is not on the PATH, the run fails with <code>command not found</code> and blocks at triage.</span>
+      <div class="code"><pre>uv venv ~/factory-venv
+VIRTUAL_ENV=~/factory-venv uv pip install -e "$FACTORY_SRC/factory/launcher"
+export PATH=~/factory-venv/bin:$PATH</pre></div><button class="tick" type="button">Mark done</button></div></li>
+    <li><div><span>Check the machine. The checks cover git, gh, the credentials, openspec 2.2.0, the sandbox, <code>claude</code> and a test worker. If the <code>credentials</code> check fails, set the variables listed above.</span>
+      <div class="code"><pre>factory doctor --no-repo</pre></div><button class="tick" type="button">Mark done</button></div></li>
+  </ol>
+  <details>
+    <summary>Keep a trial apart from your real runs</summary>
+    <div>
+      <p>Set <code>FACTORY_HOME</code> before your first <code>factory</code> command. It moves the runs, kits and <code>dashboard.json</code>. It does not move the worktrees: those stay in <code>~/.factory/worktrees</code> until you set <code>worktree_root</code> in the machine file.</p>
+      <div class="code"><pre>export FACTORY_HOME=~/factory-home-try
+factory config init      <span class="c"># writes $FACTORY_HOME/config.yaml</span></pre></div>
+    </div>
+  </details>
+</section>
+
+<section id="first-run">
+  <h3>First run: a chore on a scratch repo</h3>
+  <ol class="steps" data-group="scratch">
+    <li><div><span>Make a repo with a <code>main</code> branch and a <code>scripts/check</code> script. The <code>verify</code> stage runs that script, and the script must follow two rules:</span>
+      <ul class="tight"><li>It writes <code>check.log</code> to <code>$FACTORY_TASK_DIR</code>. If it exits 0 without writing that file, the stage counts as failed.</li><li>It leaves no files in the worktree. If a check writes <code>__pycache__</code>, the factory discards its work.</li></ul>
+      <div class="code"><pre>mkdir scratch &amp;&amp; cd scratch
+git init -q -b main
+mkdir src scripts
+printf 'def greet(name):\n    return "hello " + name\n' &gt; src/hello.py
+cat &gt; scripts/check &lt;&lt;'EOF'
+#!/bin/sh
+PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0, "src"); import hello; assert hello.greet("a") == "hello a"' &gt; "${FACTORY_TASK_DIR:-.}/check.log" 2&gt;&amp;1
+EOF
+chmod +x scripts/check
+git add . &amp;&amp; git commit -q -m "add hello"</pre></div><button class="tick" type="button">Mark done</button></div></li>
+    <li><div><span>Copy the kit into the repo, then commit it. A run reads the kit from the committed <code>main</code>, not from your working tree. If you skip the commit, <code>factory add</code> fails with <code>config.invalid: main has no factory/ or .factory/config/ folder</code>. If your branch has another name, rename it with <code>git branch -m main</code>.</span>
+      <div class="code"><pre>factory init</pre></div>
+      <div class="code out"><pre>4 created, 0 unchanged</pre></div>
+      <div class="code"><pre>git add factory .factory &amp;&amp; git commit -q -m "add the factory kit"</pre></div><button class="tick" type="button">Mark done</button></div></li>
+    <li><div><span>Push the repo and connect it to GitHub. <code>init --github</code> creates the <code>factory</code> and <code>factory:*</code> labels and adds the repo to the machine's repo list. After that, <code>factory doctor</code> should pass every check.</span>
+      <div class="code"><pre>git remote add origin https://github.com/you/factory-scratch.git
+git push -u origin main
+factory init --github</pre></div><button class="tick" type="button">Mark done</button></div></li>
+    <li><div><span>Add a request, then run it. <code>--no-run</code> creates the run without starting it. <code>factory run</code> prints nothing while it works and returns after about a minute.</span>
+      <div class="code"><pre>factory add "Greet with an exclamation mark" --type chore --no-run</pre></div>
+      <div class="code out"><pre>created run greet-with-an-exclamation-mark-6v61l</pre></div>
+      <div class="code"><pre>factory run --all</pre></div>
+      <div class="code out"><pre>greet-with-an-exclamation-mark-zavus awaiting_approval
+hint: factory inbox lists the decisions to answer</pre></div>
+      <p class="muted">The run goes through three stages: <code>triage</code> confirms the request is a chore, <code>implement</code> has a worker edit <code>src/hello.py</code> with the <code>scope-diff</code> and <code>lint-clean</code> gates, and <code>verify</code> runs <code>scripts/check</code>.</p>
+      <button class="tick" type="button">Mark done</button></div></li>
+    <li><div><span>Review and merge the pull request. A chore is not in the merge policy's <code>auto</code> list, so you merge it yourself. The run only learns about the merge at the next tick.</span>
+      <div class="code"><pre>factory inbox</pre></div>
+      <div class="code out"><pre>greet-with-an-exclamation-mark-zavus [merge_review] Pull request #4 waits for review: https://github.com/you/factory-scratch/pull/4</pre></div>
+      <div class="code"><pre>gh pr merge &lt;pr-number&gt; --merge
+factory tick</pre></div>
+      <div class="code out"><pre>started 1, resumed 0</pre></div>
+      <p class="muted"><code>factory status --json</code> now shows the run as <code>done</code>. Without <code>--json</code>, <code>status</code> prints only a count. If your base branch is not the repo's default branch, the pull request body's <code>What changed</code> section reads <code>Not available: the run's worktree could not be read</code>.</p>
+      <button class="tick" type="button">Mark done</button></div></li>
+  </ol>
+  <details>
+    <summary>Keep it running: schedule and dashboard</summary>
+    <div>
+      <div class="code"><pre>factory schedule install --every 10m   <span class="c"># launchd entry (macOS) or systemd timer (Linux) running tick --all-repos</span>
+factory watch --every 10m --all-repos  <span class="c"># or: the same in a terminal you leave open</span>
+factory dashboard --detach --port 8765 <span class="c"># prints a URL with a token</span></pre></div>
+      <p>The dashboard is read-only and refreshes every 5 seconds. It shows the counters, what needs you (each item with its command), and every run. A run waiting on its pull request is listed under <i>Needs you</i>: its status is <code>awaiting_approval</code> and its item kind is <code>merge_review</code>. Until a tick runs, a warning reads <code>no tick has been recorded yet</code>. The token is in <code>dashboard.json</code> under the factory home. The API wants the token in the <code>X-Factory-Token</code> header, not in the address.</p>
+      <p>On macOS, <code>factory dashboard install</code> keeps the dashboard running from login, with the same token across restarts. Other subcommands: <code>dashboard status</code>, <code>dashboard remove</code> and <code>--rotate-token</code>. Logs go to <code>logs/dashboard.launchd.log</code>.</p>
+    </div>
+  </details>
+</section>
+
+<section id="existing">
+  <h3>Add the factory to a project you already have</h3>
+  <p>Try it on a copy first. Clone the project, point <code>origin</code> at a private GitHub repo of your own, and push <code>main</code> there. Then, inside the copy, run step 2 of the first run and the <code>factory init --github</code> line from step 3. <code>init</code> does not touch your <code>AGENTS.md</code>, CI or config. These changes came from a real run on a Python library with 175 tests:</p>
+  <ol class="steps" data-group="existing">
+    <li><div><span>Keep your linter out of <code>factory/</code>, because the kit contains Python of its own. Before this change, <code>ruff check .</code> went from passing to 1,672 errors. Also limit your test runner to your own folders, for example with <code>testpaths = ["tests"]</code>.</span>
+      <div class="code"><pre>[tool.ruff]
+extend-exclude = ["factory"]</pre></div><button class="tick" type="button">Mark done</button></div></li>
+    <li><div><span>Put the project's own tools on the PATH. <code>factory doctor</code> calls <code>ruff</code> and <code>pytest</code> by name, so tools inside <code>.venv</code> fail the check until you do.</span>
+      <div class="code out"><pre>failed: 7 of 8 checks passed
+hint: toolchain:python:ruff: install ruff; the python profile needs it</pre></div>
+      <div class="code"><pre>export PATH="$PWD/.venv/bin:$PATH"
+factory doctor</pre></div>
+      <div class="code out"><pre>8 of 8 checks passed</pre></div><button class="tick" type="button">Mark done</button></div></li>
+    <li><div><span>Write <code>scripts/check</code> for a sandbox with no network. <code>uv run</code> fails there, either because it cannot write <code>~/.cache/uv</code> or because it cannot download packages. Call the installed tools directly and turn their caches off.</span>
+      <div class="code"><pre>cat &gt; scripts/check &lt;&lt;'EOF'
+#!/bin/sh
+set -e
+export PYTHONDONTWRITEBYTECODE=1
+{
+  pytest -q -p no:cacheprovider
+  ruff check --no-cache src tests scripts
+  ruff format --no-cache --check src tests scripts
+} &gt; "${FACTORY_TASK_DIR:-.}/check.log" 2&gt;&amp;1
+EOF
+chmod +x scripts/check
+mkdir -p /tmp/taskdir     <span class="c"># run it the way the engine does</span>
+env -i HOME="$HOME" PATH="$PATH" FACTORY_TASK_DIR=/tmp/taskdir ./scripts/check; echo $?
+git status --short        <span class="c"># must show nothing new</span></pre></div><button class="tick" type="button">Mark done</button></div></li>
+    <li><div><span>Commit the changes on <code>main</code> and push them, then give the factory a small, real task from your project.</span>
+      <div class="code"><pre>git add scripts/check pyproject.toml &amp;&amp; git commit -m "add the factory's verify step"
+git push origin main     <span class="c"># a run reads origin/main, not your local main</span>
+factory add "Test that a non-empty prompt is refused when the context window is zero" --type chore --no-run
+factory run --all</pre></div>
+      <p class="muted">In the real run, the worker added one test in the project's own style. <code>summary.md</code> read <code>Scope check passed · Gates 3 passed, 0 failed</code>. A pull request step needs <code>origin</code> to point at GitHub. With a local folder as the remote, the step failed with <code>git.auth_expired</code>. Not tried: a repo with branch protection or required CI checks.</p>
+      <button class="tick" type="button">Mark done</button></div></li>
+  </ol>
+</section>
+
+<section id="ask">
+  <h3>Ask for work</h3>
+  <p>A request can come from the CLI, a GitHub issue or an inbox file, and each request becomes one run. <code>factory add</code> starts the run straight away unless you pass <code>--no-run</code>. Issues and inbox files wait until <code>factory sync</code> or the next tick picks them up.</p>
+  <div class="tabs" role="tablist" aria-label="Request type" hidden>
+    <button role="tab" type="button" id="t-chore" aria-selected="true" aria-controls="p-chore">Chore</button>
+    <button role="tab" type="button" id="t-bug" aria-selected="false" aria-controls="p-bug">Bug fix</button>
+    <button role="tab" type="button" id="t-feat" aria-selected="false" aria-controls="p-feat">Enhancement</button>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="p-chore" aria-labelledby="t-chore">
+    <h4 class="nojs">Chore</h4>
+    <p>A chore is a small, contained change. The <code>chore</code> workflow runs <code>implement</code> and <code>verify</code>, then opens a pull request. You don't approve anything until the pull request.</p>
+    <div class="code"><pre>factory add "Bump the ruff pin to 0.8" --type chore</pre></div>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="p-bug" aria-labelledby="t-bug">
+    <h4 class="nojs">Bug fix</h4>
+    <p>An issue labelled <code>factory</code> and <code>bug</code> runs the <code>bug-fix</code> workflow. The kit's copy of <code>bug-fix.yaml</code> is an example for one repo layout. It calls <code>services/api/**</code>, <code>web/**</code>, <code>scripts/repro-fails.sh</code> and some <code>make</code> targets. In a repo that lacks them, the run blocks at <code>reproduce</code>:</p>
+    <div class="code out"><pre>gate_failed  cmd: [scripts/repro-fails.sh]  gate.exit_code  exit_code: 127
+run_blocked  reproduce failed and has no on_fail edge</pre></div>
+    <p>To fit your repo, add your own copy at <code>.factory/config/workflows/bug-fix.yaml</code>. The engine looks there before the kit's <code>workflows/</code>. This copy fits the scratch repo:</p>
+    <div class="code"><pre>mkdir -p .factory/config/workflows
+cat &gt; .factory/config/workflows/bug-fix.yaml &lt;&lt;'YAML'
+name: bug-fix
+type: bug
+sink: pull_request
+policy:
+  write: true
+  deny_paths: [".github/**"]
+defaults:
+  retries: 2
+  timeout_minutes: 30
+  checkpoint_every_minutes: 10
+  max_restarts: 3
+stages:
+  - id: reproduce
+    tasks: [{id: repro, skill: reproduce, scope: ["scripts/**", "tests/**"], out: repro.json}]
+    gate: [{cmd: [scripts/repro-fails.sh]}]
+  - id: fix
+    needs: [reproduce]
+    tasks: [{id: change, skill: fix, scope: ["src/**"], out: fix.json}]
+    gate: [{check: scope-diff}]
+  - id: verify
+    needs: [fix]
+    tasks: [{id: check, cmd: [scripts/check], out: check.log}]
+    on_fail: {goto: fix, max: 2}
+YAML
+cat &gt; scripts/repro-fails.sh &lt;&lt;'SH'
+#!/bin/sh
+# Passes only when the reproduction fails.
+if PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0, "src"); import hello; assert hello.greet("") == "hello, friend!"' &gt;/dev/null 2&gt;&amp;1; then
+  echo "the reproduction passes, so the bug is not reproduced" &gt;&amp;2
+  exit 1
+fi
+SH
+chmod +x scripts/repro-fails.sh
+git add .factory/config/workflows scripts/repro-fails.sh
+git commit -q -m "add a bug-fix workflow for this repo"
+git pull -q --rebase origin main   <span class="c"># main moved when you merged the first PR</span>
+git push -q origin HEAD:main</pre></div>
+    <p class="muted">The <code>scope</code> on <code>reproduce</code> lets the worker write a test file. Without it, the worker can only describe the bug. Commit and push before you file the issue, because a run keeps the config it was created with.</p>
+    <div class="code"><pre>gh issue create --title "greet() returns 'hello !' for an empty name" --label factory --label bug \
+  --body "greet('') returns 'hello !'. It should return 'hello, friend!' when the name is empty. Add a check for the empty name."
+factory sync</pre></div>
+    <div class="code out"><pre>1 new run(s)</pre></div>
+    <div class="code"><pre>factory sync --json        <span class="c"># the run id is under data.created; repeating is safe</span>
+factory run &lt;run-id&gt;</pre></div>
+    <p class="muted"><code>sync</code> picks up every open issue that has the <code>factory</code> label, old ones included. If it reports <code>0 new run(s)</code> right after you file the issue, run it again: GitHub's issue list can lag. In the real run, the worker wrote a failing test, then the fix (<code>if not name: return "hello, friend!"</code>), and the run stopped at the merge review after about 90 seconds. The pull request body ends with <code>Closes #&lt;issue&gt;</code>.</p>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="p-feat" aria-labelledby="t-feat">
+    <h4 class="nojs">Enhancement</h4>
+    <p>A feature is built from an <b>OpenSpec change that is already merged</b> on <code>main</code>. Name the change in the request's front matter. <code>factory add</code> has no <code>--change</code> flag, and an issue can't name a change at all, so use <code>--files</code> or an inbox file.</p>
+    <div class="code"><pre>---
+title: Add CSV export to reports
+type: feature
+change: add-csv-export          <span class="c"># folder under openspec/changes/</span>
+runbooks: [contract, backend]   <span class="c"># leave out for feature-oneshot</span>
+---
+Users want to download a report as CSV.</pre></div>
+    <div class="code"><pre>factory add "Add CSV export to reports" --files req.md
+<span class="c"># or put req.md in .factory/inbox/ and wait for the tick</span></pre></div>
+    <div class="tbl"><table>
+      <tr><th>You give</th><th>Workflow</th><th>Stops for you</th></tr>
+      <tr><td>A small change, with <code>--type chore</code></td><td><code>chore</code></td><td>The pull request only</td></tr>
+      <tr><td>A feature with no <code>runbooks</code></td><td><code>feature-oneshot</code></td><td>The pull request only</td></tr>
+      <tr><td>A feature with <code>runbooks</code> (<code>contract</code>, <code>backend</code>, <code>frontend</code>)</td><td><code>feature</code></td><td>The plan (<code>tasks.md</code>), then the pull request</td></tr>
+    </table></div>
+  </div>
+</section>
+
+<section id="answer">
+  <h3>Watch it and answer it</h3>
+  <div class="cols">
+    <div class="panel stack">
+      <span class="eyebrow">When a run waits for you</span>
+      <div class="code"><pre>factory inbox                <span class="c"># what waits, across all repos</span>
+factory open &lt;run&gt;           <span class="c"># the decision page, with the full command</span>
+factory decide &lt;run&gt; --packet &lt;sha&gt; D1=&lt;option&gt; --notes "..."</pre></div>
+      <p class="muted">The packet sha appears on the decision page and in the stop's notice. The default merge policy is <code>human</code>, so you merge each pull request yourself, then a tick ends the run.</p>
+    </div>
+    <div class="panel stack">
+      <span class="eyebrow">When a run is blocked</span>
+      <div class="code"><pre>factory status --json        <span class="c"># names the stage</span>
+factory events &lt;run&gt; --json  <span class="c"># what happened, newest last</span>
+factory where &lt;run&gt;          <span class="c"># run folder, worktree, branch</span></pre></div>
+      <p class="muted">Read <code>tasks/&lt;task&gt;/worker.log</code> first, then any <code>discarded-&lt;n&gt;.patch</code>. Then run one of these:</p>
+      <div class="code"><pre>factory retry &lt;run&gt;
+factory goto &lt;run&gt; &lt;stage&gt;
+factory note &lt;run&gt; &lt;task&gt; "text"
+factory abort &lt;run&gt;</pre></div>
+    </div>
+  </div>
+  <p class="muted">The issue's label tracks the run: <code>factory:queued</code>, <code>factory:running</code>, then <code>factory:needs-human</code> with a comment at each stop. A blocked run gets <code>factory:blocked</code>, with the retry command in a comment. The run ends at <code>factory:done</code> or <code>factory:failed</code>.</p>
+</section>
+
+<section id="sim">
+  <h3>Run simulator</h3>
+  <p>The simulator runs a request through a real workflow. Its stages, gates and rework edges are read from <code>factory/workflows/*.yaml</code>. Pick a stage to fail and watch which stage the run goes back to. Answer the stops the way you would with <code>factory decide</code>.</p>
+  <noscript><p class="note">The simulator needs JavaScript. Everything in Part A works without it.</p></noscript>
+  <div class="panel sim">
+    <div class="row">
+      <label class="f">Workflow<select id="simWf"></select></label>
+      <label class="f">Make this stage fail<select id="simFail"></select></label>
+      <label class="f">How often<select id="simMode"><option value="once">once</option><option value="always">every time</option></select></label>
+      <div class="actions" style="flex:2 1 260px"><button class="btn" type="button" id="simPlay">Play</button><button class="btn ghost" type="button" id="simStep">Step</button><button class="btn ghost" type="button" id="simReset">Reset</button></div>
+    </div>
+    <div class="track" id="simTrack" aria-live="polite"></div>
+    <div class="sim-grid">
+      <div class="stack">
+        <dl class="kv" id="simState"></dl>
+        <div class="actions" id="simActions"></div>
+        <div class="stack"><span class="eyebrow">What you would type</span><pre class="hint" id="simHint"></pre></div>
+      </div>
+      <div class="stack">
+        <span class="eyebrow">events.jsonl (shortened)</span>
+        <div class="log" id="simLog"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="repos">
+  <h3>Several repos on one machine</h3>
+  <p>To add another repo, repeat <code>factory init</code>, the commit, and <code>factory init --github</code>. All repos share one factory home, and each repo gets its own folders inside it.</p>
+  <div class="tbl"><table>
+    <tr><th>Shared across repos</th><th>Per repo</th></tr>
+    <tr><td><code>factory inbox</code>, the dashboard, <code>tick</code> and the schedule. Only one tick runs at a time (<code>tick.lock</code>). Run ids are unique across the home.</td><td><code>status</code>, <code>add</code>, <code>sync</code> and <code>init</code> act on the current folder, or on <code>--repo</code>. A command that takes a run id finds that run's repo by itself. Each repo has its own kit, config and <code>concurrency</code>.</td></tr>
+  </table></div>
+  <ul class="tight">
+    <li><code>tick --all-repos</code> syncs the repos that <code>init --github</code> registered, plus any repo that already has a run.</li>
+    <li>Worktrees are grouped by folder name, so <code>~/work/app</code> and <code>~/personal/app</code> share <code>worktrees/app/</code>. To see which repo a worktree belongs to, run <code>factory where &lt;run&gt;</code>.</li>
+    <li>Two clones of one remote share a single run folder, because the repo key comes from <code>origin</code>. To keep them apart, set <code>repo_key</code> in <code>factory.yaml</code>.</li>
+    <li>If you move or delete a repo, its runs stay behind and show as <code>repo_missing</code>. Abort them.</li>
+  </ul>
+</section>
+
+<section id="windows">
+  <h3>Windows</h3>
+  <p>Phase 1 runs on macOS and Linux only; native Windows support is planned for phase 2. On Windows, use WSL2. Nobody has tried these steps yet.</p>
+  <ul class="tight">
+    <li>In an administrator PowerShell, run <code>wsl --install -d Ubuntu</code> and restart. Do every step inside Ubuntu, and install every tool there too.</li>
+    <li>Keep your repos in the Linux home folder, not under <code>/mnt/c</code>, because file modes such as the executable bit on <code>scripts/check</code> may not work there.</li>
+    <li>Open the dashboard URL in a Windows browser. If systemd is not running, use <code>factory watch</code> instead of <code>schedule install</code>.</li>
+    <li><code>srt</code> on Linux needs a few system packages that its install notes list. <code>factory doctor</code> names a missing one.</li>
+  </ul>
+</section>
+
+<section id="cleanup">
+  <h3>Clean up</h3>
+  <div class="code"><pre>factory abort &lt;run&gt;                            <span class="c"># each open run (factory status --json lists them)</span>
+factory schedule remove                        <span class="c"># prints removed, or nothing to remove</span>
+kill &lt;pid&gt;                                     <span class="c"># a --detach dashboard; pid is in dashboard.json. Not pkill -f</span>
+factory dashboard remove                       <span class="c"># an installed dashboard: launchd restarts it after kill</span>
+gh auth refresh -h github.com -s delete_repo   <span class="c"># once, if gh lacks the scope</span>
+gh repo delete you/factory-scratch --yes
+rm -rf scratch factory-try</pre></div>
+  <p class="muted">Every repo shares the factory home, so delete <code>~/.factory</code> only when this tutorial's runs are the only ones in it. Delete <code>~/factory-venv</code> once you stop using the <code>factory</code> command. Keep the checkout for as long as any repo still uses it.</p>
+</section>
+
+<!-- ============================ PART B ============================ -->
+<div class="part" id="code">
+  <span class="eyebrow">Part B</span>
+  <h2>Understand the code</h2>
+  <p class="muted">The kit contains two Python packages. <code>factory/launcher</code> is installed once on each machine. <code>factory/engine</code> is copied into every repo. Paths below are relative to <code>factory/</code>.</p>
+</div>
+
+<section id="router">
+  <h3>Which program runs a command</h3>
+  <p>Every command starts in the launcher's <code>cli.py</code>. The launcher handles machine commands itself and hands everything else to <code>python -m factory_engine</code>. It sets <code>PYTHONPATH</code> to choose which copy of the engine runs: the run's snapshot when an argument is an existing run id, otherwise the repo's kit. Click a command to see its usual route.</p>
+  <div class="panel stack">
+    <div class="cmds" id="cmdList"></div>
+    <div class="route" id="cmdRoute">
+      <div data-r="launcher"><b>launcher</b>Runs inside the launcher. These commands act on the whole machine.</div>
+      <div data-r="installed"><b>installed engine</b>Runs from <code>$FACTORY_SRC</code>, the source <code>init</code> copies the kit from.</div>
+      <div data-r="repo"><b>repo kit</b>Runs <code>&lt;repo&gt;/factory/engine</code>, for commands that create runs or read a repo's runs.</div>
+      <div data-r="snapshot"><b>run snapshot</b>Runs <code>~/.factory/kits/&lt;hash&gt;</code> when an argument is a run id. A run keeps the kit it started with.</div>
+    </div>
+    <p id="cmdWhy" class="muted"></p>
+  </div>
+</section>
+
+<section id="layout">
+  <h3>Where things live</h3>
+  <p>A run uses two places: your repo and the factory home. Click a path to see what it holds.</p>
+  <div class="cols">
+    <div class="panel tree" id="tree"></div>
+    <div class="panel stack">
+      <span class="eyebrow" id="treeTitle">Select a path</span>
+      <p id="treeBody" class="muted">Start with <code>kits/&lt;hash&gt;/</code>. It explains why you commit the kit before you start a run.</p>
+    </div>
+  </div>
+</section>
+
+<section id="triage">
+  <h3>Triage playground</h3>
+  <p>A new run starts with <code>workflow: null</code>, and its first stage chooses one. <code>triage.triage_rules</code> tries four rules in order and stops at the first rule that decides. A test runs this playground's code against <code>triage_rules</code> on sample requests.</p>
+  <div class="panel stack">
+    <div class="tabs" id="chan">
+      <button type="button" aria-pressed="true" data-c="cli">factory add</button>
+      <button type="button" aria-pressed="false" data-c="github">GitHub issue</button>
+      <button type="button" aria-pressed="false" data-c="inbox">Inbox file</button>
+    </div>
+    <label class="f">Title<input type="text" id="trTitle" value="Fix: add support for empty names"></label>
+    <label class="f">Body<textarea id="trBody">greet('') returns 'hello !'</textarea></label>
+    <div class="row">
+      <label class="f" data-only="cli"><span><code>--type</code></span><select id="trType"></select></label>
+      <label class="f" data-only="inbox"><span>front matter <code>type:</code></span><select id="trFm"></select></label>
+      <div data-only="github" class="f"><span>Type labels</span><div class="checks" id="trLabels"></div></div>
+      <div data-only="inbox" class="f"><span>front matter</span><div class="checks"><label><input type="checkbox" id="trRunbooks"> <code>runbooks:</code> listed</label></div></div>
+    </div>
+    <div class="result" id="trOut" aria-live="polite"></div>
+  </div>
+</section>
+
+<section id="loop">
+  <h3>The run loop</h3>
+  <p>Each run has its own engine process. The process holds the run's lock until the run ends or <i>parks</i>, meaning it waits for you, is blocked, or is retrying. Then the process exits, and the next tick or <code>factory decide</code> starts a new one.</p>
+  <ol class="loop" id="loopList"></ol>
+</section>
+
+<section id="tick">
+  <h3>The tick's decision table</h3>
+  <p>The tick never runs a worker. For each run, it reads the run's status and lock and decides whether to start an engine. A test runs this table's code against <code>decide()</code> in <code>launcher/factory_launcher/tick.py</code> for every status in the run schema.</p>
+  <div class="panel stack">
+    <div class="row">
+      <label class="f">run.json status<select id="tkStatus"></select></label>
+      <label class="f">lock<select id="tkLock"><option>free</option><option>live</option><option>stale</option></select></label>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="tkAns"> decision file has an answer</label>
+      <label><input type="checkbox" id="tkPr"> pull request merged, closed or red</label>
+      <label><input type="checkbox" id="tkRepo" checked> repo folder exists</label>
+    </div>
+    <div class="result"><span class="big" id="tkOut"></span><span class="muted" id="tkWhy"></span></div>
+  </div>
+</section>
+
+<section id="modules">
+  <h3>Module map</h3>
+  <label class="f">Filter<input type="text" id="modFilter" placeholder="e.g. gate, PR, triage, lock"></label>
+  <div class="tbl"><table id="modTable"><thead><tr><th>File</th><th>Job</th><th>Start reading at</th></tr></thead><tbody></tbody></table></div>
+  <p class="muted">Modules never import <code>engine.py</code> or <code>api.py</code>; only the drivers combine modules. Each module's contract lives in its capability under <code>openspec/specs/</code>.</p>
+</section>
+
+<section id="gotchas">
+  <h3>Gotchas</h3>
+  <div class="tbl"><table>
+    <tr><th>What</th><th>Why it bites</th><th>Status</th></tr>
+    <tr><td>Commit the kit before the first run</td><td><code>snapshot_kit</code> reads <code>origin/main</code>. If the kit isn't there, the run fails with <code>config.invalid</code>.</td><td><span class="chip">by design</span></td></tr>
+    <tr><td><code>factory</code> not on the PATH</td><td>The triage <code>rules</code> task fails with <code>command not found</code>.</td><td><span class="chip">by design</span></td></tr>
+    <tr><td>The kit's <code>bug-fix.yaml</code></td><td>It is written for one repo layout. Override it in <code>.factory/config/workflows/</code>.</td><td><span class="chip wait">example</span></td></tr>
+    <tr><td>A feature filed as an issue</td><td>An issue can't name a change, so <code>spec</code> fails with <code>change.not_named</code>.</td><td><span class="chip">by design</span></td></tr>
+    <tr><td>A title with mixed keywords</td><td>"Fix: add support…" matches both <code>bug</code> and <code>feature</code>, so the LLM decides. Pass <code>--type</code> or a label.</td><td><span class="chip">by design</span></td></tr>
+    <tr><td><code>research</code> and <code>new-app</code></td><td>Triage maps these types, but the kit has no workflow file for either.</td><td><span class="chip wait">not built</span></td></tr>
+    <tr><td><code>helpers-ledger</code> gate</td><td><code>_parse_gate</code> passes <code>args={}</code>, so the gate allows 0 helpers.</td><td><span class="chip bad">issue #455</span></td></tr>
+    <tr><td>The <code>factory</code> chat skill</td><td>It runs <code>factory run</code> after <code>add</code>, but the engine is already running, so the second command exits with code 5.</td><td><span class="chip bad">issue #456</span></td></tr>
+    <tr><td><code>pipx install factory-cli</code></td><td>The operator walkthrough names this package, but it doesn't exist. Install from the checkout instead.</td><td><span class="chip bad">issue #457</span></td></tr>
+    <tr><td>The pull request merged, but the run still waits</td><td>Only a tick notices a merge.</td><td><span class="chip">by design</span></td></tr>
+  </table></div>
+</section>
+
+<footer>This page replaces <code>docs/tutorial.md</code>. <code>scripts/test_guide_matches_code.py</code> regenerates the workflow data from the YAML and checks the rest of the data block, and runs this page's tick and triage logic in Node against <code>tick.decide</code> and <code>triage_rules</code>. Prose outside the data block, such as the Part A steps, is checked only by reading. To refresh the workflow data after a YAML change, run <code>python3 scripts/test_guide_matches_code.py --write</code>.</footer>
+</div>
+
+<script type="application/json" id="guide-data">{"workflows":{"_triage":[{"id":"triage","tasks":[{"id":"rules","cmd":["factory","triage"]},{"id":"classify","skill":"classify"}],"gate":[{"check":"type-resolved"}],"approval":"when-low-confidence"}],"bug-fix":[{"id":"reproduce","tasks":[{"id":"repro","skill":"reproduce"}],"gate":[{"cmd":["scripts/repro-fails.sh"]}]},{"id":"root-cause","tasks":[{"id":"cause","skill":"root-cause"}],"gate":[{"schema":"stage-report"},{"check":"evidence-cites-code"}]},{"id":"propose","tasks":[{"id":"plan","skill":"propose"}],"approval":"human","on_reject":"root-cause"},{"id":"fix","tasks":[{"id":"backend","skill":"fix"},{"id":"frontend","skill":"fix"}],"gate":[{"cmd":["make","build"]},{"check":"scope-diff"},{"check":"helpers-ledger"}],"on_fail":{"goto":"root-cause","max":2},"on_conflict":{"goto":"fix","max":1}},{"id":"verify","tasks":[{"id":"be-tests","cmd":["make","test-api"]},{"id":"fe-tests","cmd":["npm","--prefix","web","test"]},{"id":"e2e","cmd":["make","e2e"]}],"gate":[{"cmd":["scripts/repro-now-passes.sh"]},{"schema":"test-report"}],"on_fail":{"goto":"fix","max":3}},{"id":"review","tasks":[{"id":"standards","skill":"review-standards"},{"id":"spec","skill":"review-spec"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"fix","max":1}}],"chore":[{"id":"implement","tasks":[{"id":"change","skill":"implement"}],"gate":[{"check":"scope-diff"},{"check":"lint-clean"}],"on_fail":{"goto":"implement","max":2}},{"id":"verify","tasks":[{"id":"check","cmd":["scripts/check"]}],"on_fail":{"goto":"implement","max":2}}],"feature":[{"id":"spec","tasks":[{"id":"validate","cmd":["factory","change","validate"]}]},{"id":"plan","tasks":[{"id":"plan","skill":"plan"}],"gate":[{"check":"scope-diff"}],"approval":"human","on_fail":{"goto":"plan","max":2},"on_reject":"plan"},{"id":"implement","tasks_from":"tracks","gate":[{"check":"scope-diff"},{"check":"lint-clean"}],"on_fail":{"goto":"implement","max":2,"route":"owning-tracks"}},{"id":"verify","tasks_from":"languages","gate":[{"schema":"test-report"}],"on_fail":{"goto":"implement","max":2,"route":"owning-tracks"}},{"id":"review","tasks":[{"id":"standards","skill":"review-standards"},{"id":"spec","skill":"review-spec"},{"id":"doubt","skill":"doubt"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"security","tasks":[{"id":"security","skill":"review-security"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"archive","tasks":[{"id":"archive","cmd":["factory","change","archive"]}]}],"feature-oneshot":[{"id":"spec","tasks":[{"id":"validate","cmd":["factory","change","validate"]}]},{"id":"implement","tasks":[{"id":"change","skill":"implement"}],"gate":[{"check":"scope-diff"},{"check":"lint-clean"}],"on_fail":{"goto":"implement","max":2}},{"id":"verify","tasks_from":"languages","gate":[{"schema":"test-report"}],"on_fail":{"goto":"implement","max":2}},{"id":"review","tasks":[{"id":"standards","skill":"review-standards"},{"id":"spec","skill":"review-spec"},{"id":"doubt","skill":"doubt"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"security","tasks":[{"id":"security","skill":"review-security"}],"gate":[{"check":"no-blocking-findings"}],"on_fail":{"goto":"implement","max":1}},{"id":"archive","tasks":[{"id":"archive","cmd":["factory","change","archive"]}]}]},"type_workflow":{"bug":"bug-fix","feature":"feature","new-app":"new-app","chore":"chore","research":"research"},"one_shot":"feature-oneshot","keywords":{"bug":["bug","fix","fails","failing","crash","broken","regression","error","exception"],"chore":["chore","bump","upgrade","cleanup","dependency","rename"],"feature":["feature","add","support","implement","enable"],"research":["research","investigate","compare","evaluate","spike"],"new-app":["scaffold","bootstrap","from scratch","new app"]},"confidence":{"rule":1.0,"keyword":0.9,"llm_below":0.8},"commands":{"launcher":["tick","watch","schedule","dashboard","inbox","doctor","config","triage","change"],"installed":["init","upgrade","doctor"],"notes":{"tick":"One scheduled pass: sync every repo, then start or resume the runs that can move.","watch":"Runs tick in a loop in the foreground.","schedule":"Writes the launchd or systemd entry that runs tick --all-repos.","dashboard":"Starts the read-only web view for every repo.","inbox":"Lists what waits on you, across all repos.","doctor":"Checks the machine, and the repo if you are in one.","config":"Writes the machine file, ~/.factory/config.yaml.","triage":"The rules task inside the triage stage. Writes triage.json.","change":"The spec and archive stages' command for an OpenSpec change.","init":"Copies the kit from the installed engine's folder and writes .factory/config/. With --github it also creates the labels and registers the repo.","upgrade":"Copies the kit again from the installed engine's folder.","add":"Creates a run from the CLI and starts it, unless you pass --no-run.","sync":"Reads labelled issues and inbox files and creates runs. Starts no engine.","status":"Lists the runs and stages in this repo. Add --json.","run":"Drives a run, or every run with --all, in this terminal until it ends or parks.","decide":"Answers a human stop and starts the engine.","check":"Re-reads a decision file and shows its state.","open":"Opens the decision page in a browser.","note":"Queues a note for a task. A running worker restarts from a checkpoint to read it.","retry":"Runs a blocked stage once more.","goto":"Sends a blocked run back to a stage.","skip":"Passes a skippable gate, with a reason.","abort":"Ends a run as aborted.","resume":"Continues a run whose engine died.","where":"Prints every path of a run.","events":"Prints a run's recent events."},"snapshot":["run","decide","check","open","note","retry","goto","skip","abort","resume","where","events"]},"tick":{"statuses":["pending","running","retrying","awaiting_approval","blocked","done","failed","aborted"],"locks":["free","live","stale"],"rules":[{"repo_missing":true,"action":"repo missing","why":"The repo folder is gone. The run is reported as repo_missing and skipped."},{"status":["done","failed","aborted"],"action":"nothing","why":"The run has ended."},{"status":["pending"],"lock":["free"],"action":"start","why":"A new run. The tick spawns python -m factory_engine run <id>."},{"status":["running"],"lock":["stale"],"action":"resume","why":"run.json says running, but no process holds the lock, so the engine died. Resume recovers first."},{"status":["awaiting_approval"],"lock":["free"],"when":"answered_or_pr","action":"start","why":"You answered, or the pull request was merged, closed or turned red."},{"status":["blocked"],"lock":["free"],"when":"answered","action":"start","why":"Your answer to the blocked packet is on disk."},{"status":["retrying"],"lock":["free"],"action":"start","why":"An infrastructure wait. Try again."}],"otherwise":{"action":"nothing","why":"Nothing for an engine to do: it is waiting, or an engine already holds the lock."}},"loop":[["lock","engine/factory_engine/engine.py","_drive","Takes an flock on <run_dir>/lock and calls _pass_once until the run ends or parks. state.write_run refuses a caller that does not hold the lock."],["recover","engine/factory_engine/engine.py","_recover","Closes any attempt that a crash cut short, kills the leftover worker group when its start time matches, and resets the worktree to the last checkpoint."],["triage","engine/factory_engine/engine.py","_triage","Runs _triage.yaml, then sets run.workflow and makes the run branch, named after the run id."],["tasks","engine/factory_engine/engine.py","_execute_tasks","Stages run one at a time in file order; a stage's needs is only a readiness check. Tasks inside a stage form a DAG and run in parallel, within concurrency (4 per repo) and max_workers (6 per machine). Each slot is a file lock."],["worker","engine/factory_engine/engine.py","_start_task","Each task gets its own worktree on branch <run>--<task> and a prompt from build_prompt (skill, request, scope, feedback, notes, output schema). claude -p --permission-mode dontAsk runs in the sandbox and writes its output to $FACTORY_TASK_DIR."],["result","engine/factory_engine/engine.py","_record_result","On success: format the changed files, checkpoint, mark the task done. On failure: reset to the checkpoint, save discarded-N.patch, and retry (2 for a skill task, 0 for a cmd task)."],["join + gates","engine/factory_engine/engine.py","_join_and_gate","Applies each task's diff to the run branch with git apply --3way. A merge conflict follows on_conflict, with its own loop count. Then it runs the gates (cmd, schema, check); the first failing gate resets the branch to pre_join."],["rework","engine/factory_engine/rework.py","route","Follows on_fail.goto and counts each loop in run.loops; past max the run blocks. It resets the target stage and every later stage (visit + 1), and writes feedback the next prompt reads."],["human stop","engine/factory_engine/engine.py","_human_stop","Writes decisions/<stage>.<visit>.yaml and an HTML page, then exits. Your answer is approved, rework (on_reject), reject (abort) or question (the stage runs again)."],["finish","engine/factory_engine/engine.py","_finish","Writes merge.json and summary.md (with Closes #N), pushes the branch and opens the pull request. The run then waits on the pull request."],["merge review","engine/factory_engine/engine.py","_merge_review","The tick reads the pull request. Merged: done. Closed: aborted. Red CI: the last stage's on_fail. Green and allowed by the merge policy: squash-merge."]],"modules":[["launcher/factory_launcher/cli.py","The command router: runs machine commands, hands the rest to an engine",["_dispatch","_tick_repos","_register_repo"]],["launcher/factory_launcher/tick.py","The scheduled pass: sync, then start or resume engines",["decide","tick"]],["launcher/factory_launcher/schedule.py","Writes the launchd plist or systemd timer",["install"]],["launcher/factory_launcher/server/app.py","Dashboard API: read state; POST decide, note, retry, goto, skip, abort",["_build_command"]],["engine/factory_engine/cli.py","The engine's commands",["_init","_add","_decide"]],["engine/factory_engine/api.py","The front door both CLIs call",["add","sync","decide","spawn_engine","doctor"]],["engine/factory_engine/kit.py","Copies the kit and writes the starter config",["init_repo","_copy_kit","upgrade"]],["engine/factory_engine/intake.py","Turns sources into requests and requests into runs",["normalize","sync","add","_create"]],["engine/factory_engine/gh.py","GitHub tracker: issues, labels, comments",["GitHubTracker","ensure_labels","list_new"]],["engine/factory_engine/triage.py","Rules and keywords that pick the workflow",["triage_rules","workflow_for","KEYWORDS"]],["engine/factory_engine/workflow.py","Loads and checks workflow YAML; expands tasks",["load_workflow","_parse_gate","expand_helpers"]],["engine/factory_engine/engine.py","The run loop and the only state writer",["_drive","_pass_once","_join_and_gate","_finish"]],["engine/factory_engine/state.py","State files, schema-checked and written atomically",["write_run","init_run"]],["engine/factory_engine/lock.py","The run lock",["lock_status"]],["engine/factory_engine/slots.py","Worker slots as file locks, shared across processes",["machine_pool","repo_pool"]],["engine/factory_engine/prompt.py","Builds the worker prompt; the helpers-ledger check",["build_prompt","check_helpers_ledger"]],["engine/factory_engine/adapters/worker/claude.py","Starts claude -p for a skill task",["ClaudeAdapter"]],["engine/factory_engine/adapters/worker/command.py","Runs cmd tasks and gates under srt",["CommandAdapter"]],["engine/factory_engine/gitops.py","Kit snapshot, worktrees, checkpoints, joins",["snapshot_kit","create_task_worktree","join"]],["engine/factory_engine/gates.py","Runs a stage's gates in order",["run_gates"]],["engine/factory_engine/checks.py","The registry of named checks",["CHECKS"]],["engine/factory_engine/rework.py","Classifies a failure and routes it along an edge",["classify","route","_go","write_feedback"]],["engine/factory_engine/decisions.py","Decision packets and the answers to them",["request","record","evaluate"]],["engine/factory_engine/delivery.py","Opens the PR; evaluates the merge policy",["write_sink","open_pr","evaluate_merge"]],["engine/factory_engine/summary.py","The PR body",["render_summary"]],["engine/factory_engine/skills.py","Finds the skill for a task",["resolve_skill"]],["engine/factory_engine/shims.py","Writes .claude/skills shims into each worktree",["generate_shims"]],["engine/factory_engine/toolchains.py","Detects languages from factory/languages/*.yaml",["detect","doctor_checks"]],["engine/factory_engine/usage.py","Token and attempt records, written before each attempt",["start_attempt"]]]}</script>
+<script id="guide-logic">
+/* Pure functions over the data block. scripts/test_guide_matches_code.py runs them in Node against the code. */
+var GuideLogic=(function(){
+  var WORD=/[\p{L}\p{N}_]/u;
+  function hasWord(text,w){var i=text.indexOf(w);
+    while(i!==-1){var a=i===0||!WORD.test(text[i-1]),b=i+w.length>=text.length||!WORD.test(text[i+w.length]);
+      if(a&&b)return true;i=text.indexOf(w,i+1)}return false}
+  function keywordHits(D,text){var hits={};Object.keys(D.keywords).forEach(function(t){
+    var h=D.keywords[t].filter(function(w){return hasWord(text,w)});if(h.length)hits[t]=h});return hits}
+  function workflowFor(D,type,runbooks){return type==="feature"&&!runbooks?D.one_shot:D.type_workflow[type]}
+  /* req: {title, body, labels, type, type_source, runbooks}; same order as triage.triage_rules */
+  function triage(D,req){var text=(req.title+"\n"+req.body).toLowerCase(),R=D.confidence;
+    var res=function(t,c,s){return {type:t,workflow:workflowFor(D,t,req.runbooks),confidence:c,type_source:s}};
+    if(req.type&&req.type_source==="explicit")return res(req.type,R.rule,"explicit");
+    var lab={};(req.labels||[]).forEach(function(l){l=l.trim().toLowerCase();if(D.type_workflow.hasOwnProperty(l))lab[l]=1});
+    var labelled=Object.keys(lab).sort();
+    if(labelled.length===1)return res(labelled[0],R.rule,"label");
+    if(req.type&&req.type_source==="front_matter")return res(req.type,R.rule,"front_matter");
+    var hits=keywordHits(D,text),m=Object.keys(hits);
+    if(m.length===1)return res(m[0],R.keyword,"keyword");
+    return {type:null,workflow:null,confidence:0,type_source:"keyword"}}
+  function tickDecide(D,status,lock,repo,answered,pr){
+    for(var i=0;i<D.tick.rules.length;i++){var r=D.tick.rules[i];
+      if(r.repo_missing){if(!repo)return r;continue}
+      if(r.status&&r.status.indexOf(status)<0)continue;
+      if(r.lock&&r.lock.indexOf(lock)<0)continue;
+      if(r.when==="answered"&&!answered)continue;
+      if(r.when==="answered_or_pr"&&!(answered||pr))continue;
+      return r}
+    return D.tick.otherwise}
+  return {hasWord:hasWord,keywordHits:keywordHits,triage:triage,tickDecide:tickDecide};
+})();
+if(typeof module!=="undefined")module.exports=GuideLogic;
+</script>
+<script>
+(()=>{
+document.body.classList.remove("js-off");
+const D=JSON.parse(document.getElementById("guide-data").textContent);
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* copy buttons */
+$$(".code:not(.out)").forEach(box=>{const b=document.createElement("button");b.className="copy";b.type="button";b.textContent="Copy";
+  b.addEventListener("click",()=>{const pre=box.querySelector("pre");
+    const txt=[...pre.childNodes].map(n=>n.nodeType===1&&n.classList.contains("c")?"":n.textContent).join("").replace(/[ \t]+$/gm,"");
+    const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1400)};
+    const fallback=()=>{const r=document.createRange();r.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent="Selected"};
+    try{navigator.clipboard.writeText(txt).then(done,fallback)}catch(e){fallback()}});
+  box.appendChild(b)});
+
+/* step checklist */
+const ticks=store.get("fg-steps",{});
+$$("ol.steps").forEach(ol=>[...ol.children].forEach((li,i)=>{const key=ol.dataset.group+i,btn=li.querySelector(".tick");if(!btn)return;
+  const paint=()=>{li.classList.toggle("ticked",!!ticks[key]);btn.textContent=ticks[key]?"Done":"Mark done";btn.setAttribute("aria-pressed",String(!!ticks[key]))};
+  btn.addEventListener("click",()=>{ticks[key]=!ticks[key];store.set("fg-steps",ticks);paint()});paint()}));
+
+/* tabs: all panels show without JavaScript */
+const tablist=$('[role="tablist"]');tablist.hidden=false;
+const tabs=$$('[role="tab"]');
+const showTab=t=>tabs.forEach(o=>{o.setAttribute("aria-selected",String(o===t));$("#"+o.getAttribute("aria-controls")).hidden=o!==t});
+tabs.forEach(t=>t.addEventListener("click",()=>showTab(t)));showTab(tabs[0]);
+
+/* ---------------- simulator ---------------- */
+const FROM={tracks:["skill","one implement task per track"],languages:["cmd","one test task per language"]};
+const gateName=g=>g.cmd?g.cmd.join(" "):g.check?g.check:"schema: "+g.schema;
+const toStage=(s,sys)=>({id:s.id,sys:!!sys,
+  tasks:s.tasks?s.tasks.map(t=>[t.id,t.skill?"skill":"cmd",t.skill||t.cmd.join(" ")]):[[s.tasks_from,...FROM[s.tasks_from]]],
+  gates:(s.gate||[]).map(gateName),on_fail:s.on_fail?[s.on_fail.goto,s.on_fail.max]:null,on_conflict:s.on_conflict?[s.on_conflict.goto,s.on_conflict.max]:null,owning:!!(s.on_fail&&s.on_fail.route==="owning-tracks"),
+  human:s.approval==="human",on_reject:s.on_reject||null});
+const WF_KEYS=Object.keys(D.workflows).filter(k=>!k.startsWith("_"));
+$("#simWf").innerHTML=WF_KEYS.map(k=>`<option${k==="bug-fix"?" selected":""}>${k}</option>`).join("");
+let S,timer=null;
+const ev=(type,detail,tone)=>{S.seq++;S.log.push([S.seq,type,detail,tone||""])};
+function fillFail(){const st=D.workflows[$("#simWf").value].map(s=>toStage(s));
+  $("#simFail").innerHTML='<option value="">none</option>'+st.filter(s=>s.on_fail).map(s=>`<option value="${s.id}">${s.id} → ${s.on_fail[0]} (max ${s.on_fail[1]})</option>`).join("");
+  const pick=st.find(s=>s.id==="verify"&&s.on_fail);$("#simFail").value=pick?"verify":""}
+function reset(){stop();const key=$("#simWf").value;
+  S={key,run:"example-"+key+"-x1y2z",type:Object.entries(D.type_workflow).find(([t,w])=>w===key)?.[0]||"feature",
+    stages:[toStage(D.workflows._triage[0],true),...D.workflows[key].map(s=>toStage(s))].map(s=>({...s,st:"todo",visit:1,phase:null})),
+    idx:0,status:"pending",loops:{},failUsed:false,waiting:null,ended:false,seq:0,log:[],flash:null,pr:"todo"};
+  ev("run_created",`${S.run} · workflow: null`);render()}
+function goTo(id){const i=S.stages.findIndex(s=>s.id===id);for(let j=i;j<S.stages.length;j++){const s=S.stages[j];if(s.phase)s.visit++;s.st="todo";s.phase=null}S.idx=i;S.status="running"}
+function done(st){st.st="done";st.phase="done";ev("stage_done",st.id,"ok");S.idx++}
+function loopOrBlock(key,to,max,why){const n=(S.loops[key]||0)+1;
+  if(n>max){S.status="blocked";S.waiting="blocked";ev("run_blocked",`${key} reached its limit of ${max} loops`,"bad");return false}
+  S.loops[key]=n;ev("rework",`${why} · goto ${to} · loop ${n} of ${max} · feedback written`,"wait");return true}
+function step(){
+  if(S.flash)return;
+  if(S.ended||S.waiting){stop();render();return}
+  if(S.idx>=S.stages.length){S.status="awaiting_approval";S.waiting="pr";S.pr="wait";
+    ev("merge_evaluated","merge.json · policy: human");ev("pr_opened",`branch ${S.run} · body summary.md`,"wait");stop();render();return}
+  const st=S.stages[S.idx];
+  if(!st.phase){if(S.status==="pending")ev("engine_started","run lock taken");S.status="running";st.phase="tasks";st.st="active";ev("stage_started",`${st.id} · visit ${st.visit}`);render();return}
+  if(st.phase==="tasks"){st.tasks.forEach(t=>ev("task_done",`${t[0]} · ${t[1]==="skill"?"worker":"command"}: ${t[2]}`));
+    if(st.sys)ev("triage",`type ${S.type} → workflow ${S.key}`);st.phase="gates";render();return}
+  if(st.phase==="gates"){
+    const fail=$("#simFail").value===st.id&&($("#simMode").value==="always"||!S.failUsed);
+    if(fail){S.failUsed=true;S.flash=st.id;ev("gate_failed",`${st.id}: ${st.gates[0]||"the task's exit code"} · branch reset to pre_join`,"bad");
+      const [to,max]=st.on_fail;
+      if(!loopOrBlock(`${st.id}->${to}`,to,max,st.owning?"owning track only":"rework")){st.st="fail";stop();render();return}
+      render();setTimeout(()=>{S.flash=null;goTo(to);render()},reduce?0:650);return}
+    if(st.gates.length)ev("gates_passed",st.gates.join(", "),"ok");
+    if(st.human){st.st="wait";st.phase="stop";S.status="awaiting_approval";S.waiting="approval";ev("decision_requested",`decisions/${st.id}.${st.visit}.yaml · engine exits`,"wait");stop();render();return}
+    done(st);render()}}
+function answer(kind){const st=S.stages[Math.min(S.idx,S.stages.length-1)];
+  if(kind==="approve"){ev("decision_answered","approved","ok");S.waiting=null;S.status="running";done(st)}
+  else if(kind==="rework"){ev("decision_answered",`rework → ${st.on_reject} · your notes become feedback`,"wait");S.waiting=null;goTo(st.on_reject)}
+  else if(kind==="reject"){ev("run_aborted","rejected by a person","bad");S.waiting=null;S.status="aborted";S.ended=true;st.st="fail"}
+  else if(kind==="merge"){ev("pr_merged","the tick saw the merge","ok");ev("run_done","worktree cleaned up","ok");S.waiting=null;S.status="done";S.ended=true;S.pr="done"}
+  else if(kind==="red"){const last=S.stages[S.stages.length-1];S.waiting=null;
+    if(!last.on_fail){ev("run_blocked",`CI is red and ${last.id} has no on_fail edge`,"bad");S.status="blocked";S.waiting="blocked";S.pr="fail"}
+    else if(loopOrBlock(`${last.id}->${last.on_fail[0]}:ci`,last.on_fail[0],last.on_fail[1],"CI is red")){S.pr="todo";goTo(last.on_fail[0])}
+    else S.pr="fail"}
+  else if(kind==="retry"){ev("run_retried","factory retry · the blocked stage runs once more");S.waiting=null;S.status="running";
+    if(S.pr==="fail"){S.pr="todo";S.idx=S.stages.length}else{st.phase=null;st.st="todo"}}
+  else if(kind==="abort"){ev("run_aborted","factory abort","bad");S.waiting=null;S.status="aborted";S.ended=true}
+  render()}
+function play(){if(timer){stop();render();return}if(S.ended)reset();timer=setInterval(step,reduce?500:800);step();render()}
+function stop(){if(timer){clearInterval(timer);timer=null}}
+function hint(){const id=S.run;
+  const h={pending:`factory run ${id}\n# or wait: the next tick starts a pending run`,
+    running:`factory status --json\nfactory events ${id} --json`,
+    approval:`factory inbox\nfactory open ${id}\nfactory decide ${id} --packet <sha> D1=<option>`,
+    pr:`gh pr merge <n> --merge\nfactory tick        # the run notices the merge`,
+    blocked:`factory events ${id} --json\nfactory retry ${id}\nfactory goto ${id} <stage>\nfactory abort ${id}`,
+    done:`# nothing: "Closes #N" in the PR body closes the issue`,aborted:`# nothing: the run is over`};
+  return h[S.waiting||(S.ended?S.status:S.status==="pending"?"pending":"running")]}
+function render(){
+  const pills=S.stages.map(s=>{const c=S.flash===s.id?"fail":s.st;
+    const edge=s.on_fail?`↩ ${s.on_fail[0]} ×${s.on_fail[1]}`:s.human?"you approve":s.sys?"picks the workflow":"";
+    return `<div class="pill ${c}${s.sys?" sys":""}" title="${esc(s.tasks.map(t=>t[2]).join(", "))}">${esc(s.id)}${s.visit>1?` <small>visit ${s.visit}</small>`:""}<small>${esc(edge)}</small></div>`});
+  pills.push(`<div class="pill ${({wait:"wait",done:"done",fail:"fail"})[S.pr]||""}">pull request<small>merge review</small></div>`);
+  $("#simTrack").innerHTML=pills.join('<span class="arrow" aria-hidden="true">→</span>');
+  const atEnd=S.idx>=S.stages.length,cur=S.stages[Math.min(S.idx,S.stages.length-1)];
+  const tone={pending:"",running:"acc",awaiting_approval:"wait",blocked:"bad",done:"ok",aborted:"bad"}[S.status];
+  const loops=Object.entries(S.loops).map(([k,v])=>`${k}: ${v}`).join(", ")||"none";
+  $("#simState").innerHTML=`<dt>run</dt><dd><code>${esc(S.run)}</code></dd>
+    <dt>status</dt><dd><span class="chip ${tone}">${S.status}</span></dd>
+    <dt>stage</dt><dd>${atEnd?"delivery":esc(cur.id)}</dd>
+    <dt>tasks</dt><dd>${atEnd?"push the branch, open the PR":cur.tasks.map(t=>`<span class="chip ${t[1]==="skill"?"acc":""}">${t[1]}</span> ${esc(t[2])}`).join("<br>")}</dd>
+    <dt>gates</dt><dd>${atEnd?"none":(cur.gates.map(g=>`<code>${esc(g)}</code>`).join(" ")||"none: the task's exit code decides")}</dd>
+    <dt>run.loops</dt><dd><code>${esc(loops)}</code></dd>${!atEnd&&cur.on_conflict?`<dt>on_conflict</dt><dd>a merge conflict at join goes to <code>${esc(cur.on_conflict[0])}</code>, max ${cur.on_conflict[1]}, with its own loop count</dd>`:""}`;
+  $("#simActions").innerHTML=S.waiting==="approval"?`<span class="chip wait">engine exited · waiting for you</span><button class="btn ok" type="button" data-a="approve">Approve</button><button class="btn wait" type="button" data-a="rework">Rework</button><button class="btn bad" type="button" data-a="reject">Reject</button>`
+   :S.waiting==="pr"?`<span class="chip wait">PR open</span><button class="btn ok" type="button" data-a="merge">Merge, then tick</button><button class="btn bad" type="button" data-a="red">CI goes red</button>`
+   :S.waiting==="blocked"?`<span class="chip bad">blocked</span><button class="btn" type="button" data-a="retry">factory retry</button><button class="btn bad" type="button" data-a="abort">factory abort</button>`
+   :`<span class="muted" style="font-size:.88rem">${S.ended?"The run ended. Press Reset or Play.":timer?"Running…":"Press Play or Step."}</span>`;
+  $("#simHint").textContent=hint();$("#simPlay").textContent=timer?"Pause":"Play";
+  const L=$("#simLog");L.innerHTML=S.log.slice(-60).map(([n,t,d,tn])=>`<div><span class="n">${n}</span><span class="t ${tn}">${esc(t)}</span><span>${esc(d)}</span></div>`).join("");L.scrollTop=L.scrollHeight}
+$("#simActions").addEventListener("click",e=>{const a=e.target.closest("[data-a]");if(a)answer(a.dataset.a)});
+$("#simWf").addEventListener("change",()=>{fillFail();reset()});
+$("#simFail").addEventListener("change",()=>{if(S.failUsed)S.failUsed=false});
+$("#simPlay").addEventListener("click",play);
+$("#simStep").addEventListener("click",()=>{stop();if(S.ended)reset();step();render()});
+$("#simReset").addEventListener("click",reset);
+fillFail();reset();
+
+/* ---------------- command router ---------------- */
+const C=D.commands;
+const routeOf=name=>C.launcher.includes(name)?"launcher":C.installed.includes(name)?"installed":C.snapshot.includes(name)?"snapshot":"repo";
+$("#cmdList").innerHTML=Object.keys(C.notes).map(c=>`<button type="button" aria-pressed="false" data-c="${c}">${c}</button>`).join("");
+function pick(name){$$("#cmdList button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.c===name)));
+  const r=routeOf(name);$$("#cmdRoute div").forEach(d=>d.classList.toggle("on",d.dataset.r===r));
+  const extra=r==="snapshot"?" With no run id (for example <code>run --all</code>), it runs on the repo kit.":"";
+  $("#cmdWhy").innerHTML=`<code>factory ${esc(name)}</code>: ${esc(C.notes[name])}${extra}`}
+$("#cmdList").addEventListener("click",e=>{const b=e.target.closest("button");if(b)pick(b.dataset.c)});
+pick("decide");
+
+/* ---------------- tree ---------------- */
+const TREE=[
+ ["g","your repo/"],
+ ["├── factory/","The kit, copied in by factory init: engine, launcher, workflows, runbooks, skills, schemas, languages. Commit it. Keep your linter and test runner out of it."],
+ ["├── .factory/config/factory.yaml","Holds base_branch, tracker (github or file), harness, concurrency, repo_key, apps and routing. Checked against schemas/factory-config.schema.json."],
+ ["├── .factory/config/merge-policy.yaml","default: human. A workflow listed under auto merges on green CI. never_auto_if lists factory/** and .factory/config/**."],
+ ["├── .factory/config/workflows/","Your own workflows. The engine looks here before the kit's workflows/, so a file with the same name replaces the kit's copy."],
+ ["├── .factory/config/overrides/","Your own skills. The engine looks here first, then in a locked upstream skill, then in factory/skills/own/."],
+ ["├── .factory/inbox/","Markdown requests, with title, type, labels, priority, acceptance, change and runbooks in the front matter. Picked-up files move to processed/. Not committed."],
+ ["└── scripts/check","Your verify step. It runs in the sandbox with no network and must write check.log to $FACTORY_TASK_DIR."],
+ ["g"," "],
+ ["g","~/.factory/   (one per machine)"],
+ ["├── config.yaml","Machine settings: repos (filled by init --github), tick, max_workers, worktree_root, harnesses."],
+ ["├── kits/<hash>/","A git archive of factory/ and .factory/config/ taken from origin/main when a run is created. The run's engine and workflows come from here, which is why the kit must be committed and merged first."],
+ ["├── runs/<host/owner/repo>/<run>/","The run's record: request.json, run.json, events.jsonl, lock, decisions/, tasks/<task>/{task.json, worker.log, usage.jsonl, work/, feedback/}, merge.json, summary.md. factory where <run> prints it."],
+ ["├── worktrees/<repo folder>/<run>/","The checkout of the run branch. Each task gets a sibling, <run>--<task>. Grouped by folder name, not repo key."],
+ ["├── slots/","One lock file per worker slot. The slots hold max_workers across every engine process."],
+ ["├── logs/","engine-<run>.log for each run, and tick.log."],
+ ["└── tick.json · dashboard.json","The last tick's report, and the dashboard's pid, port and token."]];
+$("#tree").innerHTML=TREE.map(([k,v],i)=>k==="g"?`<span class="g">${esc(v)}</span>`:`<button type="button" aria-pressed="false" data-i="${i}">${esc(k)}</button>`).join("");
+$("#tree").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;$$("#tree button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
+  const [k,v]=TREE[+b.dataset.i];$("#treeTitle").textContent=k.replace(/^[├└]── /,"");$("#treeBody").textContent=v;$("#treeBody").classList.remove("muted")});
+
+/* ---------------- triage ---------------- */
+const TYPES=Object.keys(D.type_workflow),SHIPPED=new Set(WF_KEYS);
+const typeOpts='<option value="">(none)</option>'+TYPES.map(t=>`<option>${t}</option>`).join("");
+$("#trType").innerHTML=typeOpts;$("#trFm").innerHTML=typeOpts;
+$("#trLabels").innerHTML=TYPES.map(t=>`<label><input type="checkbox" value="${t}"> ${t}</label>`).join("");
+let chan="cli";
+function triage(){
+  $$("[data-only]").forEach(el=>el.hidden=el.dataset.only!==chan);
+  const title=$("#trTitle").value,text=(title+"\n"+$("#trBody").value).toLowerCase();
+  const runbooks=chan==="inbox"&&$("#trRunbooks").checked;
+  const explicit=chan==="cli"?$("#trType").value:"",fm=chan==="inbox"?$("#trFm").value:"";
+  const labels=chan==="github"?$$("#trLabels input:checked").map(i=>i.value):[];
+  const hits=GuideLogic.keywordHits(D,text);
+  if(!title.trim()){$("#trOut").innerHTML=`<span class="big" style="color:var(--bad)">intake.invalid</span><span>The request has no title, so no run is created${chan==="github"?" and the issue gets factory:invalid":""}.</span>`;return}
+  const r=GuideLogic.triage(D,{title,body:$("#trBody").value,labels,runbooks,
+    type:explicit||fm||null,type_source:explicit?"explicit":fm?"front_matter":null});
+  const type=r.type,src=r.type_source,conf=r.confidence,m=Object.keys(hits);
+  const lab=[...new Set(labels)];
+  const why=src==="explicit"?"You passed <code>--type</code>.":src==="label"?`Exactly one type label: <code>${type}</code>.`
+    :src==="front_matter"?`Front matter says <code>type: ${type}</code>.`
+    :type?`Only <code>${type}</code> keywords matched: ${hits[type].map(w=>`“${esc(w)}”`).join(", ")}.`
+    :m.length>1?`Keywords for more than one type matched (${m.map(t=>`${t}: ${hits[t].map(esc).join("/")}`).join("; ")}), so no rule decides.`
+    :"No rule and no keyword matched.";
+  const note=lab.length>1&&src!=="label"?`${lab.length} type labels count as none. `:"";
+  const wf=r.workflow,warn=[];
+  if(conf<D.confidence.llm_below)warn.push("The <code>classify</code> LLM task runs next. If it is still unsure, the run stops at triage and offers you up to four workflows.");
+  if(wf&&!SHIPPED.has(wf))warn.push(`The kit has no <code>${wf}.yaml</code>, so this run fails when it loads the workflow.`);
+  if(type==="feature"&&chan!=="inbox")warn.push(chan==="github"?"An issue can't name an OpenSpec change, so <code>spec</code> fails with <code>change.not_named</code>.":"Unless <code>--files</code> names a change, <code>spec</code> fails with <code>change.not_named</code>.");
+  $("#trOut").innerHTML=`<div class="row" style="align-items:center"><span class="big">${type?`${type} → ${wf}`:"type: null"}</span>
+    <span><span class="chip ${conf>=D.confidence.llm_below?"ok":"wait"}">confidence ${conf.toFixed(1)}</span> <span class="chip">type_source: ${src}</span></span></div>
+    <div class="meter" aria-hidden="true"><i style="width:${conf*100}%"></i></div><span>${note}${why}</span>${warn.map(w=>`<span class="warn">${w}</span>`).join("")}`}
+$("#chan").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;chan=b.dataset.c;$$("#chan button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));triage()});
+["#trTitle","#trBody","#trType","#trFm","#trRunbooks"].forEach(s=>$(s).addEventListener("input",triage));
+$("#trLabels").addEventListener("change",triage);triage();
+
+/* ---------------- run loop ---------------- */
+$("#loopList").innerHTML=D.loop.map(([step,file,fn,text])=>`<li><b>${esc(step)}</b><p>${esc(text)}<span class="where">${esc(file)} · ${esc(fn)}</span></p></li>`).join("");
+
+/* ---------------- tick table: the same rules the test checks against tick.decide ---------------- */
+$("#tkStatus").innerHTML=D.tick.statuses.map(s=>`<option${s==="awaiting_approval"?" selected":""}>${s}</option>`).join("");
+function tk(){const r=GuideLogic.tickDecide(D,$("#tkStatus").value,$("#tkLock").value,$("#tkRepo").checked,$("#tkAns").checked,$("#tkPr").checked);
+  const t=$("#tkOut");t.textContent=r.action;t.style.color=r.action==="start"||r.action==="resume"?"var(--ok)":r.action==="repo missing"?"var(--bad)":"var(--muted)";$("#tkWhy").textContent=r.why}
+["#tkStatus","#tkLock","#tkAns","#tkPr","#tkRepo"].forEach(s=>$(s).addEventListener("input",tk));tk();
+
+/* ---------------- module map ---------------- */
+function mods(){const q=$("#modFilter").value.trim().toLowerCase();
+  $("#modTable tbody").innerHTML=D.modules.filter(m=>!q||[m[0],m[1],...m[2]].join(" ").toLowerCase().includes(q))
+    .map(m=>`<tr><td><code>${esc(m[0])}</code></td><td>${esc(m[1])}</td><td><code>${m[2].map(esc).join("</code> <code>")}</code></td></tr>`).join("")
+    ||`<tr><td colspan="3" class="muted">No file matches “${esc(q)}”.</td></tr>`}
+$("#modFilter").addEventListener("input",mods);mods();
+})();
+</script>
+</body>
+</html>
