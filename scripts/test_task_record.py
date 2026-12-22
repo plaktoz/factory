@@ -248,6 +248,29 @@ def test_decision_page_answers_are_read_from_pasted_lines_but_not_from_skill_tex
     assert len(s["owner_decisions"]) == 3
 
 
+def test_page_answers_from_two_sessions_on_one_branch_are_both_kept(tmp_path):
+    """#451: every decision page numbers its cards D1..D5, so the card id alone merged answers from different pages."""
+    def session(name, day, text):
+        def on_day(line):
+            return line.replace("2026-11-23", day)
+        return tr.read_session(write(tmp_path, name, [on_day(prompt(0, text)), on_day(asst(1, "a", "end_turn")),
+                                                     on_day(prompt(9, text)), on_day(asst(10, "b", "end_turn"))]), [])
+    first = session("one.jsonl", "2026-12-02", "- D1 Pilot start day: Start now [start-now] (recommended)\n")
+    second = session("two.jsonl", "2026-12-19", "- D1 Task list merge conflicts: Only the merger edits [integrator-writes] (not the recommendation)\n")
+    owner = tr.combine_sessions([first, second])["owner_decisions"]
+    assert sorted((d["day"], d["id"], d["outcome"]) for d in owner) == [
+        ("2026-12-02", "D1", "followed"), ("2026-12-19", "D1", "overridden")]
+
+
+
+def test_one_page_pasted_again_on_a_later_day_counts_once(tmp_path):
+    """The key leaves out the prompt's day, so a page re-pasted after midnight is one answer, not two."""
+    text = "- D1 Pilot start day: Start now [start-now] (recommended)\n"
+    lines = [prompt(0, text), asst(1, "a", "end_turn")]
+    later = [line.replace("2026-11-23", "2026-11-24") for line in (prompt(9, text), asst(10, "b", "end_turn"))]
+    owner = tr.combine_sessions([tr.read_session(write(tmp_path, "s.jsonl", lines + later), [])])["owner_decisions"]
+    assert [(d["id"], d["outcome"]) for d in owner] == [("D1", "followed")]
+
 def test_human_prompts_are_sorted_by_what_they_cost_in_supervision():
     k = tr.classify_prompt
     assert k("how much longer") == k("is it done?") == k("what is the status?") == k("why is it taking so long?") == "poll"

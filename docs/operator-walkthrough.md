@@ -7,12 +7,12 @@ This is the sequence from a clean machine to a merged fix, using a repo called `
 **Once per machine**
 
 1. **Prerequisites.** Python 3.10+, `git`, `gh` (for GitHub requests), and the `claude` CLI. Log it in, or prepare its API key.
-2. **Install the factory CLI.** Install it once with `pipx install factory-cli`. This launcher finds the kit in each repo's `factory/` folder and runs that repo's engine version, so repos upgrade independently. It also carries the dashboard, since one dashboard serves every repo.
-3. **Machine config.** Run `factory config init`, which creates `~/.factory/config.yaml` and an env file. Then fill in:
+2. **Install the factory CLI.** Clone this repo and install the launcher from the checkout into `~/factory-venv`, as the guide's [install step](guide.html#install) shows, with `~/factory-venv/bin` on your PATH. This launcher finds the kit in each repo's `factory/` folder and runs that repo's engine version, so repos upgrade independently. It also carries the dashboard, since one dashboard serves every repo.
+3. **Machine config.** Run `factory config init`, which creates `~/.factory/`, readable only by you, and `config.yaml` with `repos: []` and a `tick` default. It does not create the env file. Then fill in:
    - `harnesses` (command paths, models, `${...}` keys)
    - `worktree_root: /home/me/dev/worktree`
    - `tick.every_minutes`
-   - the keys in the env file, readable only by you
+   - the keys: create the env file yourself and run `chmod 600` on it
 4. **Check.** Run `factory doctor --as-scheduler`. It must pass before scheduling, because cron starts with an empty environment.
 
 **Once per repo**
@@ -28,7 +28,7 @@ This is the sequence from a clean machine to a merged fix, using a repo called `
 **Start the services** (once per machine, after the first repo)
 
 8. **Dashboard.** Run `factory dashboard --detach`, then open http://127.0.0.1:8765. To keep it running (macOS):
-   - Put `factory` on your PATH, for example `ln -sf <factory repo>/factory/launcher/.venv/bin/factory ~/.local/bin/factory`. The agent starts with almost no PATH, so the install writes the full path of the `factory` it finds.
+   - Put `factory` on your PATH, for example `ln -sf ~/factory-venv/bin/factory ~/.local/bin/factory`. The agent starts with almost no PATH, so the install writes the full path of the `factory` it finds.
    - Open a new shell, so `FACTORY_HOME` is set if you use a non-default home. The install copies its value into the agent.
    - Run `factory dashboard install` (add `--port N` to change the port, default 8765). It starts at login, and launchd restarts it when it exits. Logs: `$FACTORY_HOME/logs/dashboard.launchd.log`.
    - Run `factory dashboard status` to check it, and `factory dashboard remove` to undo it. The link keeps the same token across restarts; `factory dashboard --rotate-token` makes a new one.
