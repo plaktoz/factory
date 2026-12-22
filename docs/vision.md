@@ -31,7 +31,7 @@ A kind of work is granted autonomy only when it has checks that can tell right f
 | Who | What they need from the factory |
 | --- | --- |
 | The owner, as operator | Set policy, submit requests, answer only real stops, review what the policy keeps for review. Continue on any machine from the repo alone. |
-| Another operator | Install the kit for their own repos and run their own copy, from `docs/tutorial.md` alone. One operator for each install. |
+| Another operator | Install the kit for their own repos and run their own copy, from `docs/guide.html` alone. One operator for each install. |
 | A target repo | Gets the `factory/` kit, the skill shims and a `.factory/` folder, and nothing else. Its own CI, hooks and rules still apply. |
 | LLM workers | Not users. They are the workforce: given a brief, a scope and a gate. |
 
