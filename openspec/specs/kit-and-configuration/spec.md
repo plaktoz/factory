@@ -276,7 +276,7 @@ factory/                    the kit: replaced whole on update, never edited
 
 ~/.factory/                 the factory home ($FACTORY_HOME), one per machine user
   config.yaml               machine settings: harnesses, repos, worktree root, tick
-  env                       values for ${...}; you create it and set it readable only by you (`factory config init` does not write it)
+  env                       values for ${...}; you create it, readable only by you
   runs/<repo key>/<run id>/ all run state, for every repo on the machine
   worktrees/                default worktree root
   archive/<repo key>/       zipped finished runs
@@ -357,7 +357,7 @@ Harness, model and API key settings are described in [module 9](../worker-adapte
 
 **Factory home**
 
-`$FACTORY_HOME` (default `~/.factory`) holds everything the factory writes on a machine. `factory config init` creates the folder and a starter `config.yaml` (`repos: []` and `tick`), with default modes. It does not write the env file or restrict access; the operator does both.
+`$FACTORY_HOME` (default `~/.factory`) holds everything the factory writes on a machine. `factory config init` creates it, readable only by the current user, with a starter `config.yaml` (`repos: []` and `tick`). It does not write the env file; the operator creates it.
 
 - **Repo key.** Runs are grouped by the repo's origin remote, without the scheme or `.git`, such as `github.com/acme/report`. Two repos with the same folder name never collide, and a re-cloned repo keeps its history. A repo with no remote uses `local/<folder name>`. `repo_key` in `factory.yaml` overrides it, for example after a remote is renamed.
 - **Repo path.** `run.json` records where the repo is (`repo_path`) and the hash of its kit snapshot (`kit_hash`). The run needs the repo to continue, because its worktrees and branches belong to the repo.
@@ -452,7 +452,7 @@ Phase 1 logs in to Claude with an API key or a gateway token. An OAuth login is 
 **Module contract: 3 Kit and configuration**
 
 - **Depends on:** 18 (shared types and schemas). `doctor` here checks only what this module owns: `git`, `gh`, credentials, `factory.yaml` and that the repo's `factory/` matches the installed kit. The checks of 9 (harness binaries, the sandbox canary, the probe worker), 10 (the skills lock and pack size) and 17A (toolchains) are added by the driver's `api.doctor` ([module 16](../drivers/spec.md)), because those modules depend on 3 and 3 may not import them. Today `api.doctor` adds the 10 checks (`skills-lock`, `practice-packs`) and the 17A checks; the 9 checks (canary, probe, harness binaries) are not wired in yet, and their criteria stay unticked.
-- **Writes:** `factory/`, `.factory/config/*`, `.factory/.gitignore`, `~/.factory/config.yaml`. `config init` writes only `config.yaml`.
+- **Writes:** `factory/`, `.factory/config/*`, `.factory/.gitignore`, `~/.factory/config.yaml`.
 - **CLI it backs:** `init`, `upgrade`, `doctor`, `config init`.
 
 ```python

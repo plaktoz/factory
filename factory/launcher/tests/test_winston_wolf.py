@@ -145,8 +145,14 @@ def test_a_run_does_not_empty_the_log_of_an_earlier_run_that_day(box):
 # D3: the schedule runs the script as it is on origin/main.
 
 def test_install_writes_an_entry_that_runs_the_script_from_origin_main(box):
-    r = _run(box, "install", HOME=str(box["home"]))
+    stubs = box["tmp"] / "stubs"
+    stubs.mkdir()
+    (stubs / "launchctl").write_text(f'#!/bin/sh\necho "$@" >> "{box["tmp"]}/launchctl.txt"\n')
+    (stubs / "launchctl").chmod(0o755)
+    r = _run(box, "install", HOME=str(box["home"]), PATH=f"{stubs}:{os.environ['PATH']}")
     assert r.returncode == 0, r.stderr
+    assert "launchctl bootstrap gui/" in r.stdout  # the line is printed for the owner to run
+    assert not (box["tmp"] / "launchctl.txt").exists()  # and nothing is loaded
     doc = plistlib.loads((box["home"] / "Library/LaunchAgents/com.factory.winston-wolf.plist").read_bytes())
     args = doc["ProgramArguments"]
     assert "origin/main" in " ".join(args) and "git" in " ".join(args)

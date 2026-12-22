@@ -42,7 +42,7 @@ On a failure the check SHALL call `~/.claude/channels/telegram/notify.sh` once w
 - **Test:** .claude/skills/winston-wolf/test_run.py::test_a_ref_that_does_not_exist_exits_non_zero_and_says_it_could_not_make_a_worktree
 
 ### Requirement: A missing notifier is not an error, and a failed fetch names its reason
-A missing `notify.sh` SHALL NOT be an error: the message goes to standard error only. A failed fetch's message SHALL carry git's first error line, so the reason is not only in the log.
+A missing `notify.sh` SHALL NOT be an error: the message goes to standard error only (no scenario: not tested). A failed fetch's message SHALL carry git's first error line, so the reason is not only in the log.
 
 #### Scenario: a failed fetch is named in the message
 - **CRITERION:** A fetch that fails sends one message `winston-wolf: fetch of origin/main failed: <git's first error line>`, exits 1 and runs no suite. (test: .claude/skills/winston-wolf/test_run.py::test_a_fetch_that_fails_is_named_in_the_message_with_git_s_reason_and_in_the_log, commit d9457cc)
@@ -60,7 +60,7 @@ A run SHALL make the folder `<out>/lock` first and write its process id into `<o
 - **Test:** factory/launcher/tests/test_winston_wolf.py::test_a_lock_held_by_a_live_process_exits_0_and_says_it_is_already_running
 
 ### Requirement: A lock whose process is gone is cleared, so a killed run does not stop later ones
-If the process is gone or there is no `pid` file, the run SHALL clear the folder and go ahead. The folder SHALL be removed when the run ends, including on failure. A killed run (`kill -9`, a reboot mid-run) therefore no longer stops the later ones.
+If the process is gone or there is no `pid` file, the run SHALL clear the folder and go ahead. The folder SHALL be removed when the run ends, including on failure. A killed run (`kill -9`, a reboot mid-run) therefore no longer stops the later ones. A reused process id can make a dead run's lock look alive until that program exits; this is rare and accepted.
 
 #### Scenario: a leftover lock stops every later run
 - **CRITERION:** A lock whose process is gone is cleared and the run goes ahead. (test: factory/launcher/tests/test_winston_wolf.py::test_a_lock_left_by_a_dead_process_is_cleared_and_the_run_goes_ahead, ::test_a_lock_with_no_pid_file_counts_as_dead)
@@ -68,20 +68,11 @@ If the process is gone or there is no `pid` file, the run SHALL clear the folder
 - **THEN** a start that finds a lock whose process is gone clears it and runs; a lock with no `pid` file counts as dead (decision `2026-12-15-winston-wolf-silence` D2)
 - **Test:** factory/launcher/tests/test_winston_wolf.py::test_a_lock_left_by_a_dead_process_is_cleared_and_the_run_goes_ahead
 
-### Requirement: A reused process id can make a dead run's lock look alive
-A process id can be reused by an unrelated program, so a dead run's lock can look alive. The run SHALL treat a live process id as a live run; this case is rare and ends when that program exits.
-
-#### Scenario: a reused process id keeps a dead lock alive until that program exits
-- **CRITERION:** A dead run's lock whose process id an unrelated program now holds is respected until that program exits. (not ticked: accepted as rare, so no test)
-- **WHEN** `<out>/lock/pid` names a process id that an unrelated program now holds
-- **THEN** the start exits 0 with `winston-wolf is already running` until that program exits
-- **Test:** none, because the case is rare and accepted
-
 ### Requirement: The daily job is a launchd entry for 07:30, and `install` writes it without loading it
 `run.sh install` SHALL write `~/Library/LaunchAgents/com.factory.winston-wolf.plist` and print the `launchctl bootstrap` line, and load nothing. `run.sh remove` SHALL unload the entry and delete the file. macOS only: on Linux the entry is not written (not built).
 
 #### Scenario: install writes the entry and loads nothing
-- **CRITERION:** `run.sh install` writes an entry that runs the script from `origin/main`. (test: factory/launcher/tests/test_winston_wolf.py::test_install_writes_an_entry_that_runs_the_script_from_origin_main)
+- **CRITERION:** `run.sh install` writes an entry that runs the script from `origin/main`, prints the `launchctl bootstrap` line and calls no `launchctl`. (test: factory/launcher/tests/test_winston_wolf.py::test_install_writes_an_entry_that_runs_the_script_from_origin_main)
 - **WHEN** `run.sh install` runs
 - **THEN** the plist is written, the `launchctl bootstrap` line is printed, and nothing is loaded
 - **Test:** factory/launcher/tests/test_winston_wolf.py::test_install_writes_an_entry_that_runs_the_script_from_origin_main

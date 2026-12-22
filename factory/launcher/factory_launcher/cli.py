@@ -384,7 +384,9 @@ def _config_init(args, home: Path) -> int:
     if target.exists():
         _emit(True, "ok", f"{target} already exists", "", {"path": str(target), "created": False}, args.json)
         return 0
-    home.mkdir(parents=True, exist_ok=True)
+    if not home.exists():
+        home.mkdir(parents=True)
+        home.chmod(0o700)  # kit spec: config init creates the home readable only by the current user (umask masks mkdir's mode)
     target.write_text("# Machine settings. Repo settings live in .factory/config/factory.yaml.\n"
                       "repos: []\n"
                       "tick: {every_minutes: 10, stale_after_ticks: 3}\n")

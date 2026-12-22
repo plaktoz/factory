@@ -262,6 +262,15 @@ def test_page_answers_from_two_sessions_on_one_branch_are_both_kept(tmp_path):
         ("2026-12-02", "D1", "followed"), ("2026-12-19", "D1", "overridden")]
 
 
+
+def test_one_page_pasted_again_on_a_later_day_counts_once(tmp_path):
+    """The key leaves out the prompt's day, so a page re-pasted after midnight is one answer, not two."""
+    text = "- D1 Pilot start day: Start now [start-now] (recommended)\n"
+    lines = [prompt(0, text), asst(1, "a", "end_turn")]
+    later = [line.replace("2026-11-23", "2026-11-24") for line in (prompt(9, text), asst(10, "b", "end_turn"))]
+    owner = tr.combine_sessions([tr.read_session(write(tmp_path, "s.jsonl", lines + later), [])])["owner_decisions"]
+    assert [(d["id"], d["outcome"]) for d in owner] == [("D1", "followed")]
+
 def test_human_prompts_are_sorted_by_what_they_cost_in_supervision():
     k = tr.classify_prompt
     assert k("how much longer") == k("is it done?") == k("what is the status?") == k("why is it taking so long?") == "poll"

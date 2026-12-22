@@ -201,6 +201,13 @@ def test_config_init_writes_the_machine_file_and_prints_the_shared_shape(home, c
     assert code == EXIT_OK and doc["data"]["created"] is True and (home / "config.yaml").is_file()
 
 
+
+def test_config_init_creates_the_home_readable_only_by_the_user(tmp_path, monkeypatch, capsys):
+    fresh = tmp_path / "new-home"
+    monkeypatch.setenv("FACTORY_HOME", str(fresh))
+    assert cli.main(["config", "init", "--json"]) == EXIT_OK
+    assert (fresh / "config.yaml").is_file() and fresh.stat().st_mode & 0o777 == 0o700
+
 def test_config_init_twice_says_the_file_already_exists(home, capsys):
     cli.main(["config", "init", "--json"])
     capsys.readouterr()
