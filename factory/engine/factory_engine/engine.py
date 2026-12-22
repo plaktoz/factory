@@ -66,6 +66,13 @@ ROUTINE_EVENTS = {"retry": "run_retried", "goto": "run_routed", "skip": "gate_sk
 ANSWER_ENDS = frozenset({ANSWER_APPLIED, ANSWER_REFUSED})
 
 
+def _gates_for(gate_specs: list[GateSpec], task: TaskSpec) -> list[GateSpec]:
+    """The gates as they run for one task: a `helpers-ledger` gate carries that task's helper policy in its args, which
+    the workflow file leaves empty because one stage gate covers several tasks with different policies (#455)."""
+    policy = {"mode": task.helpers.mode, "max": task.helpers.max}
+    return [dataclasses.replace(g, args={**g.args, **policy}) if g.check == "helpers-ledger" else g for g in gate_specs]
+
+
 def _combined_checks(failures: list[tuple[str, GateResult]]) -> GateResult:
     """Several failed `cmd` tasks of one stage (D2) as one check failure, for one feedback record: every failed test and
     changed file, each task's output tail under its task id, and the first task's exit code (the record has one)."""
@@ -1258,7 +1265,7 @@ class Engine:
                           task_dir=run_dir / "tasks" / spec.id / "work", artifact=outcome.artifact, task_base=ts.task_base,
                           scope=list(spec.scope), deny=[*spec.deny, *policy_deny, *notes.delivered_deny(run_dir, spec.id)],
                           cfg=self.cfg)
-        results = gates.run_gates(spec.gate, ctx)
+        results = gates.run_gates(_gates_for(spec.gate, spec), ctx)
         gates.record_gates(run_dir, results)
         failed = next((g for g in results if not g.passed), None)
         if failed is None:
@@ -1541,7 +1548,7 @@ class Engine:
             ctx = GateContext(run=run, stage=stage.id, task_id=spec.id, worktree=ts.worktree or run.worktree,
                               task_dir=run_dir / "tasks" / spec.id / "work", artifact=artifact if artifact.is_file() else None,
                               task_base=ts.task_base, scope=list(spec.scope), deny=denied, cfg=self.cfg)
-            results = gates.run_gates(stage.gate, ctx)
+            results = gates.run_gates(_gates_for(stage.gate, spec), ctx)
             gates.record_gates(run_dir, results)
             result.gates.extend(results)
             failed = next((g for g in results if not g.passed), None)

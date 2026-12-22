@@ -410,6 +410,10 @@ def _page_answers(text, day=""):
 
 def _add_owner(owner, seen, rec):
     key = (rec["source"], rec.get("id") or rec["header"])
+    if rec["source"] == "page":
+        # Every page numbers its cards D1..D5, so the card id names an answer only together with its title. The day is
+        # left out: it is the prompt's day, so the same page pasted again after midnight would count twice.
+        key += (rec["header"],)
     if key not in seen:
         seen.add(key)
         owner.append(rec)

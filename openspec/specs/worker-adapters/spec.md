@@ -225,6 +225,15 @@ The module SHALL meet the criterion named in the scenario below.
 - **THEN** `factory/engine/tests/workers/test_claude_adapter.py::test_a_practice_pack_appears_as_a_path_and_one_line_never_its_text` passes
 - **Test:** factory/engine/tests/workers/test_claude_adapter.py::test_a_practice_pack_appears_as_a_path_and_one_line_never_its_text
 
+### Requirement: The `helpers-ledger` gate judges each task by that task's own `helpers:` mode and maximum
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: The `helpers-ledger` gate judges each task by that task's own `helpers
+- **CRITERION:** The `helpers-ledger` gate judges each task by that task's own `helpers:` mode and maximum: a ledger within the maximum passes and one over it fails. (test: factory/engine/tests/engine/test_helpers_ledger_policy.py::test_the_ledger_gate_passes_a_ledger_within_the_tasks_helper_maximum, ::test_the_ledger_gate_fails_a_ledger_over_the_tasks_helper_maximum; issue #455)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/engine/test_helpers_ledger_policy.py::test_the_ledger_gate_passes_a_ledger_within_the_tasks_helper_maximum` passes
+- **Test:** factory/engine/tests/engine/test_helpers_ledger_policy.py::test_the_ledger_gate_passes_a_ledger_within_the_tasks_helper_maximum
+
 ### Requirement: The prompt's output instruction names the absolute path of the artifact, `progress.md` and the ledger, not onl
 The module SHALL meet the criterion named in the scenario below.
 
@@ -445,7 +454,7 @@ mcp:
 | Control | What it does | Enforced by |
 | --- | --- | --- |
 | 1. Declare | Each task sets mode (auto, native, off), a maximum count, split hints and a timeout | Workflow YAML, validated at load |
-| 2. Ledger | The worker appends every helper it starts to a ledger file. The gate fails if files changed but the ledger is missing, or the count exceeds the maximum | Gate `helpers-ledger` |
+| 2. Ledger | The worker appends every helper it starts to a ledger file. The gate fails if files changed but the ledger is missing, or the count exceeds the maximum. The mode and maximum come from the `helpers:` block of the task the gate is judging: the engine fills the gate's `args` per task before it runs, because one stage gate covers several tasks | Gate `helpers-ledger` |
 | 3. Scope check | The engine diffs the task worktree against its scope, whoever wrote the change | Gate `scope-diff` |
 | 4. Checkpoints | WIP commits and `progress.md` at intervals, so a restart resumes instead of starting over | Engine, at each interval |
 | 5. Capability flag | Native harness: the worker may split. Harness without helpers, or `mode: off`: the engine expands split hints into sibling tasks | Adapter manifest plus scheduler |
