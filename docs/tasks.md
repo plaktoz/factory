@@ -10,9 +10,9 @@ Markers: `[ ]` open, `[~]` started (say what is left), `[x]` done (say how it wa
 
 **Product before process (owner, 2026-11-22):** a new skill, check, calibration round or process ADR waits for the owner to ask (`docs/vision.md` P5).
 
-### Work board (2026-12-15; lanes D and G rechecked 2026-12-19)
+### Work board (2026-12-15; lanes D and G rechecked 2026-12-19, lane F 2026-12-23)
 
-Pick a lane, not an item. Lanes touch disjoint files, so sessions in different lanes can run in parallel in their own worktrees. Two items in one lane share files and go one after another. **`factory/engine/factory_engine/engine.py` is shared by lanes B and C, so they must not run at the same time.** Rows say only what was checked on 2026-12-15, and rows D and G on 2026-12-19 (rows E and F were not rechecked); a row marked "not rechecked" is carried from the 2026-11-26 board.
+Pick a lane, not an item. Lanes touch disjoint files, so sessions in different lanes can run in parallel in their own worktrees. Two items in one lane share files and go one after another. **`factory/engine/factory_engine/engine.py` is shared by lanes B and C, so they must not run at the same time.** Rows say only what was checked on 2026-12-15, and rows D and G on 2026-12-19 (row E was not rechecked; row F was on 2026-12-23); a row marked "not rechecked" is carried from the 2026-11-26 board.
 
 | Lane | Work | Files it touches | Needs the owner? |
 | --- | --- | --- | --- |
@@ -21,7 +21,7 @@ Pick a lane, not an item. Lanes touch disjoint files, so sessions in different l
 | C. Plugins and hooks | Done. Built (PR #241); plugin tasks run through the engine and hooks after each pass (#427); a plugin edited mid-run goes off for that run (#445) | `engine.py`, `workflow.py`, `plugins.py` | No |
 | D. Dashboard | **Done.** Writes merged (PR #239); the token is kept across restarts (PR #318, #321); `status`, `install` and `remove` built (PR #321); #326 merged; module 15 L100 ticked (PR #338, live resume 2026-12-15). The LaunchAgent carries the installer's PATH and loads the login through `dashboard-launch` (PR #344): a resumed `implement` ended `ok` on 2026-12-15. Its later stages are not shown, and a reboot is not tested | `factory_launcher/server/`, `factory/dashboard/`, module 15 | No |
 | E. Codex proofs (P2-1) | Argv and environment asserted (PR #238). The rest of P2-1 is not rechecked | `adapters/worker/codex.py`, module 9, `roadmap-phase-2` | No |
-| F. Small gaps | Rechecked 2026-12-23. Module 11's architecture stop is decided (row `2026-12-23-feature-runs-may-stop-for-architecture`) and built by #476. Module 9 L322 (doctor's probe cannot see a personal CLAUDE.md) is #477, parked on recurring spend | #476: `feature.yaml`, `engine.py`; #477: `claude.py` | #477 needs a decision |
+| F. Small gaps | Rechecked 2026-12-23. Module 11's architecture stop is decided (row `2026-12-23-feature-runs-may-stop-for-architecture`); building it is #476, not started. Module 9 L322 (doctor's probe cannot see a personal CLAUDE.md) is #477, parked on recurring spend | #476: chosen in its build (`feature.yaml`, `feature-oneshot.yaml`, `engine.py`, maybe `workflow.schema.json`); #477: `claude.py` | #477 needs a decision |
 | G. Docs and process | Open: whether winston-wolf's quarantine removes false alarms needs a few days of daily runs (its 07:30 run of 2026-12-19 logged three failed fetches its message did not mention; PR #345); per machine, `askUserQuestionTimeout` (PR #348; set on the owner's Mac 2026-12-22, PR #469); the Codex key (issue #359); 2 docs-check signature failures (`rework.route`, `workflow.load_workflow`) | `docs/`, `.claude/skills/winston-wolf/`, `openspec/specs/` | The timeout and the key |
 
 **The order within 1b is the owner's (2026-11-24): feature workflow (done), practice packs and MCP, plugins and hooks, dashboard writes.**
