@@ -64,9 +64,58 @@ class ReviewTest(unittest.TestCase):
 
     def test_a_second_stop_in_the_same_turn_ends_with_a_warning_not_a_block(self):
         (self.repo / "new.py").write_text("x = 1\n")
+        self.assertEqual(self.gate()["decision"], "block")
         out = self.gate(stop_hook_active=True)
         self.assertNotIn("decision", out)
         self.assertIn("no review", out["systemMessage"])
+
+    def test_another_hooks_block_does_not_use_up_the_gates_block(self):
+        # stop_hook_active is set by any Stop hook's block, so the gate counts only its own block in the chain.
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.assertEqual(self.gate(stop_hook_active=True)["decision"], "block")
+        self.assertNotIn("decision", self.gate(stop_hook_active=True))
+
+    def test_a_changing_diff_is_blocked_once_per_chain_not_at_every_stop(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.assertEqual(self.gate()["decision"], "block")
+        (self.repo / "new.py").write_text("x = 2\n")
+        self.assertNotIn("decision", self.gate(stop_hook_active=True))
+        self.assertNotIn("decision", self.gate(stop_hook_active=True))
+
+    def test_a_new_turn_clears_the_last_turns_record(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.gate()
+        self.gate(stop_hook_active=True)  # the turn ends with a warning
+        self.assertEqual(self.gate()["decision"], "block")  # the next turn is gated again
+
+    def test_a_reviewed_first_stop_still_clears_the_last_turns_record(self):
+        # Turn A: blocked, reviewed, ended. Turn B: a reviewed first stop, another hook blocks, then new edits.
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.gate()
+        self.assertEqual(self.review("run", "add x").returncode, 0)
+        self.assertIsNone(self.gate())
+        (self.repo / "new.py").write_text("x = 2\n")
+        self.assertEqual(self.gate(stop_hook_active=True)["decision"], "block")
+
+    def test_an_unwritable_git_folder_blocks_only_the_chains_first_stop(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        git_dir = Path(subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=self.repo, capture_output=True,
+                                      text=True).stdout.strip())
+        git_dir.chmod(0o555)  # no record can be written, and none exists
+        try:
+            self.assertEqual(self.gate()["decision"], "block")
+            out = self.gate(stop_hook_active=True)
+            self.assertNotIn("decision", out)
+            self.assertIn("could not write its record", out["systemMessage"])
+        finally:
+            git_dir.chmod(0o755)
+
+    def test_each_session_in_a_worktree_has_its_own_chain(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.assertEqual(self.gate(session_id="a")["decision"], "block")
+        self.assertEqual(self.gate(session_id="b", stop_hook_active=True)["decision"], "block")  # b's own chain
+        self.gate(session_id="b")  # b starts a new chain; a's record stays
+        self.assertNotIn("decision", self.gate(session_id="a", stop_hook_active=True))
 
     def test_a_reviewer_process_is_never_gated(self):
         (self.repo / "new.py").write_text("x = 1\n")
