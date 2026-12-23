@@ -31,10 +31,10 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: Two processes appending events at once produce whole lines only, on Li
-- **CRITERION:** Two processes appending events at once produce whole lines only, on Linux and macOS. (not ticked: test_two_processes_appending_events_get_whole_lines_only (test_state.py) has been run on macOS only; `.github/workflows/docs-checks.yml` runs on ubuntu-latest but runs only the docs checks and the unit tier (#380), and this test is integration tier, so no Linux run of it exists. Needs a Linux CI job for the integration tier)
+- **CRITERION:** Two processes appending events at once produce whole lines only, on Linux and macOS. (test: factory/engine/tests/state/test_state.py::test_two_processes_appending_events_get_whole_lines_only, run at commit d25472d. Linux: podman 6.1.4, image docker.io/library/python:3.10-slim@sha256:6f16c98fd47a, kernel 7.1.3-200.fc44.aarch64, Python 3.10.22, 5 of 5 passed, 2026-12-20. macOS: Darwin 27.2.0, Python 3.13.0, 1 of 1 passed, 2026-12-20. No CI job runs it on Linux, because the integration tier does not run in CI (#380), so only a rerun would catch a regression)
 - **WHEN** the module is built
 - **THEN** this criterion is met
-- **Test:** none, because test_two_processes_appending_events_get_whole_lines_only (test_state.py) has been run on macOS only; `.github/workflows/docs-checks.yml` runs on ubuntu-latest but runs only the docs checks and the unit tier (#380), and this test is integration tier, so no Linux run of it exists. Needs a Linux CI job for the integration tier
+- **Test:** factory/engine/tests/state/test_state.py::test_two_processes_appending_events_get_whole_lines_only
 
 ### Requirement: `acquire_lock` refuses while another process holds the lock, whatever its heartbeat says, and succeeds right a
 The module SHALL meet the criterion named in the scenario below.
@@ -389,7 +389,7 @@ It then takes one action per run:
 
 For a blocked run, "answered" means the file is `approved`, its packet's sha is intact, and it is a blocked packet. "Acted on" means the file's bytes, by their SHA-256, already appear in one of these events: `blocked_answer_applied` or `blocked_answer_refused` (the engine ran the answer's routine, or refused it), or `decision_rejected` or `decision_invalidated` (the answer was refused as stale or invalid). The tick starts no engine for bytes already acted on; a new answer changes the bytes and starts one again. A file that cannot be read is reported in the tick's errors at every tick until it is answered again or fixed, and the run is left alone.
 
-If the engine dies before it logs the answer, the next tick starts it again, so an answer that always crashes the engine is retried at each tick interval. No limit is built.
+If the engine dies before it logs the answer, the next tick starts it again, so an answer that always crashes the engine is retried at each tick interval. No limit is built. `blocked_answer_started`, which the engine logs before the routine runs, is not an act on the file: a run that a crash left blocked still gets an engine, and that engine applies the answer once (module 11, "A blocked run's answer").
 
 Individual tasks are not the tick's concern. The engine that holds a run's lock tracks its tasks in `task.json`. Whether the engine is alive is answered by the OS lock, not by a timestamp.
 
@@ -449,6 +449,7 @@ The dashboard derives one more, `stale`, when a run's status is `running` but no
   merge.json       result of the merge policy
   pending-route.json  a rework route saved while its feedback write waits as retrying (module 8); removed once applied or blocked
   summary.md       the final run summary
+  hooks/           one folder per plugin hook run, <event seq>-hook-<plugin>-<index>/, with hook.log and work/, the hook's own worktree and task folder (module 5); no state file
   tasks/backend/   engine-owned: the worker never writes here
     task.json      task state (JSON)
     usage.jsonl    one record per attempt
@@ -542,12 +543,13 @@ flowchart LR
 
 | Group | Events |
 | --- | --- |
-| Run | `run_created`, `request_invalid`, `request_duplicate`, `run_done`, `run_failed`, `run_aborted`, `run_blocked`, `run_resumed`, `request_changed`, `infra_waiting`, `infra_recovered` |
-| Stage and task | `stage_started`, `stage_done`, `task_created`, `attempt_started`, `attempt_ended`, `checkpoint`, `task_interrupted`, `worker_killed`, `usage_unreadable` |
+| Run | `run_created`, `request_invalid`, `request_duplicate`, `run_done`, `run_failed`, `run_aborted`, `run_blocked`, `run_resumed`, `request_changed`, `infra_waiting`, `infra_recovered`, `run_recovered`, `source_told`, `source_tell_failed` |
+| Stage and task | `stage_started`, `stage_done`, `task_created`, `attempt_started`, `attempt_ended`, `checkpoint`, `task_interrupted`, `worker_killed`, `usage_unreadable`, `task_formatted`, `task_format_failed`, `task_gate_failed`, `tracks_ticked`, `verify_languages` |
 | Gates and rework | `gate_passed`, `gate_failed`, `gate_skipped`, `routed_back`, `run_retried`, `run_routed`, `merge_conflict` |
-| Human stops | `attention_requested`, `attention_cleared`, `decision_requested`, `decision_recorded`, `decision_approved`, `decision_rejected`, `decision_invalidated`, `decision_reopened` |
+| Human stops | `attention_requested`, `attention_cleared`, `decision_requested`, `decision_recorded`, `decision_approved`, `decision_rejected`, `decision_invalidated`, `decision_reopened`, `attention_notified`, `blocked_answer_started`, `blocked_answer_applied`, `blocked_answer_refused` |
 | Steering | `note_queued`, `note_delivered`, `worker_restarted`, `triage_answered` |
 | Delivery and cleanup | `pr_opened`, `merge_evaluated`, `merge_blocked`, `merged`, `sink_written`, `archived` |
+| Plugins | `hook_done`, `hook_failed`, `plugin_off` |
 | Snapshot | `run_snapshot` [snapshot-event] |
 
 `run_snapshot` is written after each change to a run and carries the whole run. It is the only event that does: the other events record what happened, and a rebuild uses the last `run_snapshot`, not the other events. Its payload is the whole run document under the key `run`; see **Run rebuild** above.
@@ -672,7 +674,7 @@ All collaborators are injected, so 6B is tested end to end with `FakeWorkerAdapt
   - **A failed gate undoes the join.** The pass order is join, then gate. When a gate fails, the run branch is reset to its pre-join commit, so the rework starts clean and a scope violation cannot stay in history. Only that stage's join is undone; stages that already passed keep their commits (module 8, step 3). (test: factory/engine/tests/engine/test_engine.py::test_a_failed_gate_resets_the_run_branch_to_its_pre_join_commit; checked to fail with the reset removed)
   - **An answer is read when an engine starts on the run.** A run parked as `awaiting_approval` is re-checked at the start of each pass: if its open decision has an answer, the run moves out of the parked state and continues, and if not it stays parked and nothing is written. An approval answer goes through the stage's human stop (approve continues, rework follows `on_reject`, reject aborts). A triage answer is a workflow id from the packet; the engine writes it into `triage.json` with `type_source: explicit` and logs `triage_answered`, so the `type-resolved` gate passes on it. A `blocked` run's answer is read by the engine's pass too, and by the tick, which starts an engine for an approved blocked file the engine has not yet acted on (module 16's `tick`). A `retrying` run is not re-checked here; the infra tick owns it. Starting the engine after an answer is module 16's `spawn_engine`. (test: factory/engine/tests/engine/test_engine.py::test_an_answered_approval_stop_lets_a_new_engine_continue_the_run_to_done, ::test_an_unanswered_approval_stop_stays_parked_when_an_engine_starts, ::test_an_answered_triage_stop_continues_with_the_chosen_workflow; checked to fail with the handling removed)
   - **Workers are supervised in threads.** `WorkerAdapter.wait` kills the worker at its timeout, so it cannot be polled. The engine runs each `wait` in a thread. Its main thread holds the lock and makes every state write, wakes to checkpoint, and calls `stop` to restart a worker when a note is queued. Threads only call `wait`.
-  - **Gates run once for each task.** A stage's gate list runs once per task, with that task's scope, deny paths (including note deny paths and the workflow's `deny_paths`), base and artifact, because the checks read those fields.
+  - **Gates run once for each task.** A stage's gate list runs once per task, with that task's scope, deny paths (including note deny paths and the workflow's `deny_paths`), base and artifact, because the checks read those fields. A `helpers-ledger` gate also gets that task's `helpers:` policy as its args (#455; module 9).
   - **A triage stop offers only workflows that load.** The engine calls module 4's `triage_candidates` with a `loads` check over module 5's `load_workflow` (module 4 may not import module 5). With two to four candidates the run waits as `awaiting_approval` with a triage decision. With fewer than two there is nothing to choose, so the run is blocked and the attention item says how many load and to set the request type. In phase 1a the kit ships `bug-fix` and `chore` only, so those are the two options. (test: factory/engine/tests/engine/test_engine.py::test_a_triage_stop_offers_only_workflows_that_load, ::test_a_triage_stop_with_fewer_than_two_loading_workflows_blocks_with_the_reason)
   - **The discarded diff includes new files.** `git diff` ignores a file a worker just created, so recovery marks new files with intent-to-add before it saves `discarded-<n>.patch`.
 

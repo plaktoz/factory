@@ -31,7 +31,7 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: `join` commits each task's own change once, in `needs` order; two task
-- **CRITERION:** `join` commits each task's own change once, in `needs` order; two tasks adding dependencies end with one regenerated lockfile. (test: factory/engine/tests/gitops/test_gitops.py::test_join_commits_each_task_once_in_order, ::test_two_tasks_adding_dependencies_end_with_one_regenerated_lockfile)
+- **CRITERION:** `join` commits each task's own change once, in `needs` order, with the subject `join_subject` builds and `join_commits` reads back; two tasks adding dependencies end with one regenerated lockfile. (test: factory/engine/tests/gitops/test_gitops.py::test_join_commits_each_task_once_in_order, ::test_two_tasks_adding_dependencies_end_with_one_regenerated_lockfile, ::test_the_join_subject_is_read_back_with_each_tasks_files_and_a_rewritten_subject_is_not)
 - **WHEN** the module is built and its tests run
 - **THEN** `factory/engine/tests/gitops/test_gitops.py::test_join_commits_each_task_once_in_order` passes
 - **Test:** factory/engine/tests/gitops/test_gitops.py::test_join_commits_each_task_once_in_order
@@ -71,6 +71,15 @@ The module SHALL meet the criterion named in the scenario below.
 - **WHEN** the module is built and its tests run
 - **THEN** `factory/engine/tests/gitops/test_gitops.py::test_a_conflicting_join_leaves_the_run_branch_at_its_last_good_commit` passes
 - **Test:** factory/engine/tests/gitops/test_gitops.py::test_a_conflicting_join_leaves_the_run_branch_at_its_last_good_commit
+
+### Requirement: A join repeated after a crash ends where one join would
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A join repeated after a crash ends where one join would
+- **CRITERION:** A join repeated after a crash ends where one join would: a task whose join commit is on the run branch and not on its task branch is not applied again, its commit is returned in `JoinResult.commits` as if just made, and no "nothing to commit" is read as `hook_failed`; a rework loop's new task branch, which holds the last loop's join commit, still joins. The engine resets a failed gate to the parent of `commits[0]`, so a resumed stage undoes its whole join, and removes the task worktrees only after `run.json` moved the stage on, so a resumed stage's gates still find them (#431). (test: factory/engine/tests/gitops/test_gitops.py::test_a_join_repeated_after_a_crash_commits_nothing_twice_and_returns_the_same_commits, ::test_a_join_cut_short_after_its_first_task_finishes_the_rest_on_the_next_join, ::test_a_rework_loops_branch_joins_again_though_the_last_loops_join_commit_has_its_subject, ::test_a_join_whose_join_cmd_changes_nothing_returns_no_commit, factory/engine/tests/engine/test_join_crash_resume.py::test_a_crash_after_the_join_converges_on_the_next_run, ::test_a_gate_that_fails_after_a_crash_resets_the_run_branch_to_before_the_join)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/gitops/test_gitops.py::test_a_join_repeated_after_a_crash_commits_nothing_twice_and_returns_the_same_commits` passes
+- **Test:** factory/engine/tests/gitops/test_gitops.py::test_a_join_repeated_after_a_crash_commits_nothing_twice_and_returns_the_same_commits
 
 ### Requirement: The engine never force-pushes and never pushes to the base branch
 The module SHALL meet the criterion named in the scenario below.
@@ -259,9 +268,12 @@ def create_task_worktree(repo: Path, cfg: Config, run_id: str, task_id: str, *,
 def create_delivery_branch(worktree: Path, run_id: str) -> None                     # read-only runs
 def checkpoint(worktree: Path, task_id: str, n: int) -> str | None   # sha, or None if no change; commits with --no-verify and never formats
 def changed_files(worktree: Path, base_ref: str) -> list[str]
+def join_subject(task_id: str, branch: str) -> str                 # "task(<task_id>): joined from <branch>", the join commit's subject
+def join_commits(repo: Path, *revs: str, branch: str | None = None) -> list[JoinCommit]   # join commits reachable from revs, newest first: task_id, branch, files, sha; with branch, only its commits and no files
 def join(run_worktree: Path, tasks: list[TaskBranch], *, regenerate: list[str],   # TaskBranch: branch, task_base, in needs order
          join_cmd: list[str] | None) -> JoinResult                 # ok, or conflict with files; worktree reset on conflict;
-                                                            # repo hooks run on each task commit, failure -> hook_failed with hook_output
+                                                            # repo hooks run on each task commit, failure -> hook_failed with hook_output;
+                                                            # a task already joined is returned, not applied again
 def sync_base(run_worktree: Path, base: str) -> SyncResult  # ok, or conflict with files
 def push(worktree: Path, branch: str) -> None                      # runs pre-push hooks; failure raises git.hook_failed
 def snapshot_kit(repo: Path, base_ref: str, home: Path) -> str     # git archive of factory/ and .factory/config/ into kits/<hash>; returns the hash
@@ -289,7 +301,7 @@ class PullRequests(Protocol):
 Implementations: `FileTracker`, `GitHubTracker` (`gh`), `GitHubPullRequests` (`gh`), plus `FakeTracker` and `FakePullRequests` for other modules' tests.
 
 - **Run and test:** `pytest factory/engine/tests/gitops` against temp repos with a local bare remote; GitHub adapters against a recorded `gh` stub.
-- **Errors:** `index.lock` and network errors are transient. A rejected push gets a base sync and one retry, then needs a human. Expired auth needs a human, with `gh auth login` as the hint. An existing path fails fast. A conflict is returned, not raised. A repo pre-push hook that exits non-zero stops the push before any ref is sent; `push` raises `git.hook_failed` with the hook's output, and the engine routes it as rework through the last stage's `on_fail` edge (module 8). A refusal that names a ref (` ! [rejected]`) is `git.push_rejected`, not a hook failure. The join returns a failing task-commit hook as `hook_failed` in `JoinResult`, with the hook's output in `JoinResult.hook_output` (stderr then stdout, the last 200 lines; a shared contract, section 18, owner decision 2026-11-25). The engine writes that output into the feedback record (module 8).
+- **Errors:** `index.lock` and network errors are transient. A rejected push gets a base sync and one retry, then needs a human. Expired auth needs a human, with `gh auth login` as the hint. An existing path fails fast. A conflict is returned, not raised. A repo pre-push hook that exits non-zero stops the push before any ref is sent; `push` raises `git.hook_failed` with the hook's output, and the engine routes it as rework through the last stage's `on_fail` edge (module 8). A refusal that names a ref (` ! [rejected]`) is `git.push_rejected`, not a hook failure. **The join commit's subject is a contract.** `join` commits each task as `join_subject(task_id, branch)`, `task(<task_id>): joined from <branch>`, and only `join_commits` reads it back: the engine's owner routing reads a track's changed files from it after the track's branch is gone (G1, module 8), and `gc` reads which task branches the join applied (module 17). A repo hook or a squash that rewrites the subject makes that commit no join commit, so G1 falls through to the test-file step and `gc` keeps the branch (issue #412; test: `test_the_join_subject_is_read_back_with_each_tasks_files_and_a_rewritten_subject_is_not`). The join returns a failing task-commit hook as `hook_failed` in `JoinResult`, with the hook's output in `JoinResult.hook_output` (stderr then stdout, the last 200 lines; a shared contract, section 18, owner decision 2026-11-25). The engine writes that output into the feedback record (module 8).
 
 Acceptance criteria:
 

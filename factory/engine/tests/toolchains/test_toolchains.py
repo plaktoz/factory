@@ -298,7 +298,8 @@ def test_a_gradle_wrapper_in_the_repo_is_found_and_formatting_runs_it(tmp_path, 
     srt_dir = os.path.dirname(sandbox.srt_bin() or "/usr/bin/false")
     monkeypatch.setenv("PATH", f"{srt_dir}{os.pathsep}/usr/bin:/bin")
     [r] = toolchains.format_changed_files(w, CFG, ["src/A.java"], log_dir=tmp_path / "logs")
-    assert r.ok and (w / "gradle.args").read_text().strip() == "spotlessApply"
+    assert r.ok, r.output_tail
+    assert (w / "gradle.args").read_text().strip() == "--no-daemon spotlessApply"
     assert [c.ok for c in toolchains.doctor_checks(w, CFG) if c.name.endswith(":gradlew")] == [True]
 
 
@@ -509,6 +510,29 @@ def test_parse_findings_reads_the_default_ruff_block_form(tmp_path):
            "Found 1 error.\n")
     f = toolchains.parse_findings(tc, out)
     assert [(x.file, x.line, x.rule, x.message) for x in f] == [("app.py", 1, "F401", "`os` imported but unused")]
+
+
+def test_parse_findings_reads_gradle_checkstyle_with_its_path_made_relative_to_the_root(tmp_path):
+    """#430: Gradle's checkstyle names an absolute path and puts the rule last, in brackets."""
+    tc = toolchains.Toolchain("java", "gradle", [], {}, tmp_path)
+    out = (f"> Task :checkstyleMain\n[ant:checkstyle] [ERROR] {tmp_path}/src/main/java/A.java:4:24: "
+           "Must have at least one statement. [EmptyBlock]\n[ant:checkstyle] [WARN] /elsewhere/B.java:7: Line is longer "
+           "than 100 characters (found 120). [LineLength]\n")
+    f = toolchains.parse_findings(tc, out)
+    assert [(x.file, x.line, x.rule, x.message) for x in f] == [
+        ("src/main/java/A.java", 4, "EmptyBlock", "Must have at least one statement."),
+        ("/elsewhere/B.java", 7, "LineLength", "Line is longer than 100 characters (found 120)."),
+    ]
+
+
+def test_parse_findings_makes_a_checkstyle_path_relative_when_the_root_is_reached_through_a_symlink(tmp_path):
+    """#430: Gradle prints the real path. A root reached through a link (macOS /var is /private/var) still matches."""
+    real = tmp_path / "real"
+    (real / "src").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(real)
+    tc = toolchains.Toolchain("java", "gradle", [], {}, tmp_path / "link")
+    out = f"[ant:checkstyle] [ERROR] {real.resolve()}/src/A.java:3: Missing a Javadoc comment. [MissingJavadocType]\n"
+    assert [(x.file, x.line) for x in toolchains.parse_findings(tc, out)] == [("src/A.java", 3)]
 
 
 def test_parse_findings_reads_the_format_check_unformatted_form(tmp_path):

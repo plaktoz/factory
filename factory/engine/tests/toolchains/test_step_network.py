@@ -185,28 +185,28 @@ def test_the_shipped_java_maven_test_and_build_steps_allow_only_the_maven_centra
 
 def test_no_shipped_profile_allows_a_host_or_a_grant_for_any_step_but_the_listed_test_steps():
     """The shipped allowances are exactly these: Maven's one host, Go's proxy with the trustd grant, Gradle's four hosts
-    (2026-11-26) and C#'s NuGet host with the same grant. The Maven and C# `build` steps carry the same allowance as
-    their `test` steps (2026-11-29, measured: each fails under srt without it). A new one is a decision, so it changes
-    this test too."""
+    (2026-11-26) and C#'s NuGet host with the same grant. Gradle's build-tool steps add the plugin portal and the host
+    it redirects plugin downloads to (owner decision 2026-12-20, `gradle-plugin-artifacts-host`, #373). The Maven and
+    C# `build` steps carry the same allowance as their `test` steps (2026-11-29, measured: each fails under srt without
+    it). A new one is a decision, so it changes this test too."""
     import yaml
     allowed = {}
     for p in sorted(KIT.glob("*.yaml")):
         for vname, v in (yaml.safe_load(p.read_text()).get("variants") or {}).items():
             for step, spec in (v.get("network") or {}).items():
                 allowed[(p.stem, vname, step)] = spec
+    GRADLE_BUILD_TOOL_NET = {"allow": ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
+                                       "repo.maven.apache.org", "plugins.gradle.org", "plugins-artifacts.gradle.org"],
+                             "local_binding": True}
     assert allowed == {
         ("java", "maven", "test"): ["repo.maven.apache.org"],
         ("java", "maven", "build"): ["repo.maven.apache.org"],
         ("java", "gradle", "test"): {"allow": ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
                                                "repo.maven.apache.org"], "local_binding": True},
-        ("java", "gradle", "format"): {"allow": ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
-                                                 "repo.maven.apache.org", "plugins.gradle.org"], "local_binding": True},
-        ("java", "gradle", "format_check"): {"allow": ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
-                                                       "repo.maven.apache.org", "plugins.gradle.org"], "local_binding": True},
-        ("java", "gradle", "lint"): {"allow": ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
-                                               "repo.maven.apache.org", "plugins.gradle.org"], "local_binding": True},
-        ("java", "gradle", "build"): {"allow": ["services.gradle.org", "github.com", "release-assets.githubusercontent.com",
-                                                "repo.maven.apache.org", "plugins.gradle.org"], "local_binding": True},
+        ("java", "gradle", "format"): GRADLE_BUILD_TOOL_NET,
+        ("java", "gradle", "format_check"): GRADLE_BUILD_TOOL_NET,
+        ("java", "gradle", "lint"): GRADLE_BUILD_TOOL_NET,
+        ("java", "gradle", "build"): GRADLE_BUILD_TOOL_NET,
         ("go", "go", "test"): {"allow": ["proxy.golang.org"], "mach": ["com.apple.trustd.agent"]},
         ("csharp", "dotnet", "test"): {"allow": ["api.nuget.org"], "mach": ["com.apple.trustd.agent"], "local_binding": True},
         ("csharp", "dotnet", "build"): {"allow": ["api.nuget.org"], "mach": ["com.apple.trustd.agent"]},

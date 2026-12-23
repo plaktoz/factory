@@ -1,0 +1,316 @@
+{
+  "task": "issue-373-gradle-step-env",
+  "branch": "issue-373-gradle-step-env",
+  "base": "origin/main",
+  "sessions": [
+    "20389553-60bd-4530-b5a4-8c60355d4c44",
+    "75919a50-7d3d-406e-bb2d-a5cb64f3536b"
+  ],
+  "commits": 6,
+  "lines": {
+    "product": 217,
+    "spec": 10,
+    "process": 1
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "20389553-60bd-4530-b5a4-8c60355d4c44",
+    "75919a50-7d3d-406e-bb2d-a5cb64f3536b"
+  ],
+  "time": {
+    "wall_s": 66584.7,
+    "buckets": {
+      "agent_think": 12828.4,
+      "think_reply": 6215.1,
+      "investigate": 2633.4,
+      "records_checks": 386.6,
+      "github": 1412.1,
+      "ask_owner": 9.8,
+      "wait_question": 315.6,
+      "decision_pages": 1.0,
+      "mixed_shell": 4431.7,
+      "build_product": 193.6,
+      "wait_machine": 13886.4,
+      "commit_hooks": 1073.6,
+      "wait_reply": 1791.4,
+      "edit_records": 21.0,
+      "deliver_chain": 187.1,
+      "delegate": 155.3,
+      "write_spec": 11.6,
+      "write_adr": 28.2,
+      "run_tests": 2911.6,
+      "away": 18076.9,
+      "push_hooks": 14.1
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 2506,
+      "output": 753248,
+      "cache_creation": 4209644,
+      "cache_read": 243539094
+    },
+    "subagent": {
+      "input": 774,
+      "output": 1036368,
+      "cache_creation": 1593931,
+      "cache_read": 39535819
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 4710526,
+        "reread": 115964211
+      },
+      "records_checks": {
+        "new": 304901,
+        "reread": 12499482
+      },
+      "github": {
+        "new": 1339157,
+        "reread": 39351637
+      },
+      "ask_owner": {
+        "new": 3342,
+        "reread": 63747
+      },
+      "decision_pages": {
+        "new": 66621,
+        "reread": 318316
+      },
+      "mixed_shell": {
+        "new": 294680,
+        "reread": 27181581
+      },
+      "build_product": {
+        "new": 51263,
+        "reread": 1761973
+      },
+      "think_reply": {
+        "new": 159758,
+        "reread": 43483428
+      },
+      "commit_hooks": {
+        "new": 64263,
+        "reread": 8469121
+      },
+      "edit_records": {
+        "new": 9995,
+        "reread": 454577
+      },
+      "deliver_chain": {
+        "new": 14259,
+        "reread": 2562125
+      },
+      "delegate": {
+        "new": 29356,
+        "reread": 2183080
+      },
+      "write_spec": {
+        "new": 3121,
+        "reread": 241963
+      },
+      "write_adr": {
+        "new": 1998,
+        "reread": 296809
+      },
+      "run_tests": {
+        "new": 516030,
+        "reread": 26227346
+      },
+      "push_hooks": {
+        "new": 1390,
+        "reread": 538402
+      },
+      "wait_machine": {
+        "new": 25811,
+        "reread": 1477115
+      }
+    }
+  },
+  "prompts": {
+    "harness": 28,
+    "steer": 1,
+    "handoff": 7,
+    "approve": 2,
+    "deliver": 2,
+    "interrupt": 1,
+    "instruction": 5
+  },
+  "owner_decisions": [
+    {
+      "source": "question",
+      "header": "Delete",
+      "question": "Which of these AGENTS.md sections should I delete? My checks: phase 1a is done and every wave has landed. The spec pilot dates from 2026-11-21, and 0 of the last 30 merged PRs show the fresh-session review it asks for. `<external_update>` appears nowhere in the repo except AGENTS.md. The Tier table repeats the Working rules.",
+      "day": "2026-12-19",
+      "theme": "spec wording",
+      "outcome": "custom",
+      "answer": "build this as a decision-page for me to continue",
+      "category": "process and records",
+      "importance": "high",
+      "trigger": "costly-to-reverse"
+    },
+    {
+      "source": "question",
+      "header": "Keep",
+      "question": "Which of these process rules still pay for themselves? Each one runs on every task. Anything you leave unticked I'll delete, along with the part of records.py or task-record.py that enforces it.",
+      "day": "2026-12-19",
+      "theme": "other",
+      "outcome": "custom",
+      "answer": "build the options under decision-page",
+      "category": "process and records",
+      "importance": "high",
+      "trigger": "costly-to-reverse"
+    },
+    {
+      "source": "question",
+      "header": "Reviewer",
+      "question": "Which model should run the adversarial reviewer? The noodle skill requires the opposite model (Codex for Claude). Right now `codex exec -p openai` gets 401, because the gateway rejects the current key.",
+      "day": "2026-12-19",
+      "theme": "other",
+      "outcome": "followed",
+      "answer": "Codex, Claude fallback (Recommended)",
+      "category": "security and ops",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "question",
+      "header": "Trigger",
+      "question": "When should the adversarial review run before the agent hands control back to you?",
+      "day": "2026-12-19",
+      "theme": "other",
+      "outcome": "followed",
+      "answer": "Stop hook on unreviewed diff (Recommended)",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "Build order and waves",
+      "answer": "Delete everything",
+      "day": "2026-12-19",
+      "outcome": "overridden",
+      "theme": "other",
+      "category": "scope and phase",
+      "importance": "high",
+      "trigger": "costly-to-reverse"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "Checks before a PR",
+      "answer": "Review replaces both",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D3",
+      "header": "Unused and repeated text",
+      "answer": "Cut all three",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D4",
+      "header": "Commit trailers and cost files",
+      "answer": "Keep both",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D5",
+      "header": "Task record in the PR body",
+      "answer": "Keep, shorter",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "gradle-plugin-artifacts-host",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "341fd9767"
+    }
+  ],
+  "friction": {
+    "tool_errors": 7,
+    "interrupts": 1,
+    "secret_scans": 83,
+    "slow": [
+      [
+        316,
+        "AskUserQuestion"
+      ],
+      [
+        144,
+        "cd /Users/tianhonglee/Developer/factory/.claude/worktrees/is"
+      ],
+      [
+        135,
+        "cd factory/engine && /Users/tianhonglee/Developer/factory/fa"
+      ],
+      [
+        248,
+        "cd /Users/tianhonglee/Developer/factory/.claude/worktrees/is"
+      ],
+      [
+        135,
+        "cd /Users/tianhonglee/Developer/factory/.claude/worktrees/is"
+      ],
+      [
+        125,
+        "python3 -I - <<'EOF'\nimport pathlib\np = pathlib.Path(\"factor"
+      ],
+      [
+        238,
+        "cd ../.. && git add factory/engine/factory_engine/engine.py "
+      ],
+      [
+        301,
+        "python3 -I - <<'EOF'\nimport pathlib\np = pathlib.Path(\"script"
+      ],
+      [
+        196,
+        "cd /Users/tianhonglee/Developer/factory-review/factory/engin"
+      ],
+      [
+        289,
+        "cd /Users/tianhonglee/Developer/factory-review && for c in r"
+      ],
+      [
+        318,
+        "cd /Users/tianhonglee/Developer/factory-review && for b in i"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.8,
+    "PreToolUse": 132.2,
+    "PostToolUse": 111.8,
+    "PostToolBatch": 106.6,
+    "Stop": 21.4,
+    "PostToolUseFailure": 0.3
+  }
+}

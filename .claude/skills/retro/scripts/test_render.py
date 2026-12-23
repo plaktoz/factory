@@ -1,5 +1,5 @@
 """Tests for render.py. Run: python3 -I -m unittest .claude/skills/retro/scripts/test_render.py"""
-import copy, json, subprocess, sys, tempfile, unittest
+import copy, json, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 RENDER = Path(__file__).with_name("render.py")
@@ -120,6 +120,13 @@ class Render(unittest.TestCase):
         r, _, html = render(doc)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("</script><b>", html)
+
+    def test_a_long_evidence_path_can_wrap_so_the_page_fits_a_phone(self):
+        r, _, html = render(REPORT)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rule = re.search(r"\.ev td\.p\{([^}]*)\}", html)
+        self.assertIsNotNone(rule)
+        self.assertIn("word-break:break-all", rule.group(1))
 
     def test_the_markdown_ends_with_a_prompt_that_names_every_default_choice(self):
         r, md, _ = render(REPORT)

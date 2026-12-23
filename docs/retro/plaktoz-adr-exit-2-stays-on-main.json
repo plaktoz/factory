@@ -1,0 +1,182 @@
+{
+  "task": "adr-exit-2-stays-on-main",
+  "branch": "plaktoz/adr-exit-2-stays-on-main",
+  "base": "origin/main",
+  "sessions": [
+    "4c53a549-cda0-459f-bc64-1e4b50d8f2ca"
+  ],
+  "commits": 4,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 120
+  },
+  "adrs_added": 3,
+  "agent_runs": [
+    "4c53a549-cda0-459f-bc64-1e4b50d8f2ca"
+  ],
+  "time": {
+    "wall_s": 929.8,
+    "buckets": {
+      "agent_think": 1.0,
+      "think_reply": 485.8,
+      "decision_pages": 0.4,
+      "investigate": 44.7,
+      "github": 49.8,
+      "mixed_shell": 53.6,
+      "records_checks": 34.0,
+      "commit_hooks": 7.0,
+      "wait_machine": 253.5
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 78,
+      "output": 52627,
+      "cache_creation": 95755,
+      "cache_read": 3379273
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "decision_pages": {
+        "new": 22602,
+        "reread": 23517
+      },
+      "investigate": {
+        "new": 41098,
+        "reread": 970828
+      },
+      "github": {
+        "new": 33453,
+        "reread": 746593
+      },
+      "mixed_shell": {
+        "new": 18491,
+        "reread": 573517
+      },
+      "records_checks": {
+        "new": 26691,
+        "reread": 510901
+      },
+      "commit_hooks": {
+        "new": 1255,
+        "reread": 104091
+      },
+      "think_reply": {
+        "new": 4870,
+        "reread": 449826
+      }
+    }
+  },
+  "prompts": {
+    "harness": 2,
+    "handoff": 1
+  },
+  "owner_decisions": [
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "Who merges a change into the batch branch",
+      "answer": "Protect the batch branch, GitHub merges",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "Two sessions starting the batch at once",
+      "answer": "Look for an open batch, join it",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D3",
+      "header": "How the batch lists its changes",
+      "answer": "One comment per change, issues closed after merge",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D4",
+      "header": "How time spent on plans shows in the cost report",
+      "answer": "Keep planning inside spec writing",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "spec wording",
+      "category": "spec and design",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D5",
+      "header": "A check for the plan-file rules",
+      "answer": "Add the check now",
+      "day": "2026-12-19",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "2026-12-20-exit-2-stays-on-main",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "372b24026"
+    },
+    {
+      "id": "2026-12-20-empty-batch-is-not-merged",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "970eddd75"
+    },
+    {
+      "id": "2026-12-20-catch-up-has-no-cost-file",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "bcc456403"
+    },
+    {
+      "id": "2026-12-20-exit-2-stays-on-main",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "8bd832d79"
+    }
+  ],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 3,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 4.1,
+    "PostToolUse": 3.3,
+    "PostToolBatch": 3.1,
+    "PostToolUseFailure": 0.1,
+    "Stop": 1.5
+  }
+}

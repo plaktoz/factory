@@ -502,7 +502,8 @@ def owning_tracks_for_tests(classnames: dict[str, str], test_file: "Callable[[st
                             tracks: dict[str, list[str]]) -> dict[str, list[str]]:
     """G1: a failed test's owner. Each failed test's JUnit classname becomes a test file (the language profile's rule,
     `test_file`), and the track whose scope holds that file owns the test. A test with no classname, no rule, or no
-    owning track is left out, so the caller falls back to the whole stage for it. Returns {track: [test name, ...]}."""
+    owning track is left out: it has no owner, and the caller blocks the run for the owner (G4 row 6), never the whole
+    stage. Returns {track: [test name, ...]}."""
     out: dict[str, list[str]] = {}
     for name, classname in classnames.items():
         path = test_file(classname)

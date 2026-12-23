@@ -9,7 +9,8 @@ import pathlib, re, sys
 
 root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 want = sys.argv[2] if len(sys.argv) > 2 else None
-TEST = re.compile(r"(?:factory/engine/|factory/launcher/|scripts/docs-check/)?(?:tests?/[\w/.\-]+\.py)")
+TEST = re.compile(r"(?:factory/engine/|factory/launcher/|scripts/docs-check/)?(?:tests?/[\w/.\-]+\.py)"
+                  r"|\.claude/skills/[\w/.\-]*test_\w+\.py")
 REQ = re.compile(r"^### Requirement: ", re.M)
 status = 0
 total_t = total_o = 0

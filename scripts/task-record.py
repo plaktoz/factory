@@ -1,8 +1,8 @@
 """Record what one task cost, then read the records later. Run from the repo root:
 
     python3 -I scripts/task-record.py write [--base origin/main]
-    python3 -I scripts/task-record.py report [docs/retro] [--html PATH]
-    python3 -I scripts/task-record.py facts [docs/retro] --out PATH
+    python3 -I scripts/task-record.py report [docs/retro] [--html PATH] [--sessions-root DIR]
+    python3 -I scripts/task-record.py facts [docs/retro] --out PATH [--sessions-root DIR]
 
 `write` makes docs/retro/<branch>.json from the Claude Code transcripts of the sessions that worked on this branch,
 and from git. Each branch owns its file, and no other branch writes it, so merges cannot conflict. `report` totals a
@@ -410,6 +410,10 @@ def _page_answers(text, day=""):
 
 def _add_owner(owner, seen, rec):
     key = (rec["source"], rec.get("id") or rec["header"])
+    if rec["source"] == "page":
+        # Every page numbers its cards D1..D5, so the card id names an answer only together with its title. The day is
+        # left out: it is the prompt's day, so the same page pasted again after midnight would count twice.
+        key += (rec["header"],)
     if key not in seen:
         seen.add(key)
         owner.append(rec)
@@ -603,17 +607,59 @@ def _project_dir(root, sessions_root):
     return sessions_root / re.sub(r"[/.]", "-", str(root))
 
 
-def find_sessions(root, branch, agent_runs, sessions_root):
-    """Transcripts for this branch: this worktree's sessions on it, and any session an Agent-Run trailer names."""
-    found = {}
-    for p in _project_dir(root, sessions_root).glob("*.jsonl"):
-        for raw in p.read_text(encoding="utf-8").splitlines():
-            if f'"gitBranch": "{branch}"' in raw or f'"gitBranch":"{branch}"' in raw:
-                found[p.stem] = p
+def _scan(path, branch):
+    """The first `cwd` a transcript records, and whether any entry says it ran on `branch`. Read in binary chunks, since
+    the store can hold a gigabyte; the scan stops once it has both answers."""
+    needles = (f'"gitBranch":"{branch}"'.encode(), f'"gitBranch": "{branch}"'.encode())
+    cwd, named = None, False
+    with open(path, "rb") as f:
+        for raw in f:
+            if cwd is None and b'"cwd"' in raw:
+                m = re.search(rb'"cwd": ?"((?:[^"\\]|\\.)*)"', raw)
+                if m:
+                    cwd = json.loads(b'"' + m[1] + b'"')
+            if not named and any(n in raw for n in needles):
+                named = True
+            if named and cwd is not None:
                 break
+    return cwd, named
+
+
+def _git_common_dir(path):
+    r = subprocess.run(["git", "-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                       capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+_SESSION_PREFIX = re.compile(r"(?:session-)?([0-9a-f]{8}(?:-[0-9a-f-]*)?)")
+
+
+def find_sessions(root, branch, agent_runs, sessions_root):
+    """Transcripts for this branch (#403). A session with an entry on the branch counts when it ran in this repo: from
+    this worktree's own project folder, as before, or from any folder whose recorded `cwd` git still places in this
+    repo (the main checkout, another worktree). Another repo's `main` or `fix/typo` is not this branch. A session whose
+    checkout is gone is found only through its Agent-Run trailer, which names it by id or by an id prefix of at least
+    8 hex characters (`session-20389553`); a trailer that is a label matches nothing."""
+    found, mine, seen = {}, _git_common_dir(str(root)), {}
+    own = _project_dir(root, sessions_root)
+    transcripts = sorted(sessions_root.glob("*/*.jsonl"))
+    for p in transcripts:
+        cwd, named = _scan(p, branch)
+        if not named:
+            continue
+        if p.parent == own:
+            found[p.stem] = p
+        elif cwd and mine:
+            if cwd not in seen:
+                seen[cwd] = _git_common_dir(cwd) if Path(cwd).is_dir() else None
+            if seen[cwd] == mine:
+                found[p.stem] = p
     for run in agent_runs:
-        for p in sessions_root.glob(f"*/{run}.jsonl"):
-            found[run] = p
+        m = _SESSION_PREFIX.fullmatch(run)
+        if m:
+            for p in transcripts:
+                if p.stem.startswith(m[1]):
+                    found[p.stem] = p
     return found
 
 
@@ -622,12 +668,9 @@ def _add_into(total, more):
         total[k] = total.get(k, 0) + v
 
 
-def build_record(root, base, sessions_root):
-    branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
-    g = read_git(root, base)
-    sessions = find_sessions(root, branch, g["agent_runs"], sessions_root)
-    parts = [read_session(p, sorted((p.parent / sid / "subagents").glob("agent-*.jsonl")))
-             for sid, p in sessions.items()]
+def combine_sessions(parts):
+    """What `parts` (read_session results) add up to: the summed half of a cost file. build_record writes it for a
+    branch's sessions; facts takes it for one session at a time, so a session named by several files counts once."""
     buckets, prompts, hooks = defaultdict(float), Counter(), defaultdict(float)
     tokens = {"main": {}, "subagent": {}, "by_activity": {}}
     friction = {"tool_errors": 0, "interrupts": 0, "secret_scans": 0, "slow": []}
@@ -650,16 +693,58 @@ def build_record(root, base, sessions_root):
             friction[k] += s["friction"][k]
         friction["slow"] += s["friction"]["slow"]
     return {
-        "task": branch.split("/")[-1], "branch": branch, "base": base, "sessions": sorted(sessions),
-        "commits": g["commits"], "lines": g["lines"], "adrs_added": g["adrs_added"], "agent_runs": g["agent_runs"],
         "time": {"wall_s": round(wall, 1), "buckets": {k: round(v, 1) for k, v in buckets.items() if v}},
         "tokens": tokens,
         "prompts": dict(prompts),
         "owner_decisions": owner,
-        "agent_decisions": g["agent_decisions"],
         "friction": friction,
         "hooks": {k: round(v, 1) for k, v in hooks.items()},
+        # read_session's wait and command fields, which facts() reads (#403: they were computed and then dropped).
+        "reply_gaps": _sum_gaps(s["reply_gaps"] for s in parts),
+        "question_wait_s": sorted(x for s in parts for x in s["question_wait_s"]),
+        "commands": _sum_commands(s["commands"] for s in parts),
+        "gh_repeat_reads": {k: round(sum(s["gh_repeat_reads"][k] for s in parts), 1) for k in ("n", "s")},
+        "notify_gaps": _sum_gaps(s["notify_gaps"] for s in parts),
     }
+
+
+def _read_with_subagents(sid, path):
+    return read_session(path, sorted((path.parent / sid / "subagents").glob("agent-*.jsonl")))
+
+
+def build_record(root, base, sessions_root):
+    branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    g = read_git(root, base)
+    sessions = find_sessions(root, branch, g["agent_runs"], sessions_root)
+    c = combine_sessions([_read_with_subagents(sid, p) for sid, p in sessions.items()])
+    return {
+        "task": branch.split("/")[-1], "branch": branch, "base": base, "sessions": sorted(sessions),
+        "commits": g["commits"], "lines": g["lines"], "adrs_added": g["adrs_added"], "agent_runs": g["agent_runs"],
+        "time": c["time"], "tokens": c["tokens"], "prompts": c["prompts"], "owner_decisions": c["owner_decisions"],
+        "agent_decisions": g["agent_decisions"],
+        **{k: c[k] for k in ("friction", "hooks", "reply_gaps", "question_wait_s", "commands", "gh_repeat_reads",
+                             "notify_gaps")},
+    }
+
+
+def _sum_gaps(many):
+    out = {}
+    for gaps in many:
+        for k, v in gaps.items():
+            slot = out.setdefault(k, {"n": 0, "s": 0.0})
+            slot["n"] += v["n"]
+            slot["s"] = round(slot["s"] + v["s"], 1)
+    return out
+
+
+def _sum_commands(many):
+    out = {}
+    for cmds in many:
+        for k, v in cmds.items():
+            slot = out.setdefault(k, {})
+            for f, x in v.items():
+                slot[f] = round(slot.get(f, 0) + x, 1)
+    return out
 
 
 # --- reports --------------------------------------------------------------------------------------------------------
@@ -730,8 +815,33 @@ def _sum_slots(records, key):
     return out
 
 
-def facts(records):
-    """The numbers a retro reads, reduced from the records. Every threshold in `signals` reads only these."""
+def count_sessions_once(records, sessions_root):
+    """The records with each session counted once, and how. A cost file holds whole sessions summed, so a session that
+    touched several branches is in several files. Each session named by a record whose sessions are all on this machine
+    is read once from its transcript and stands in for those records. A record with a session not here, or with none,
+    is counted as written."""
+    unique = sorted({sid for r in records for sid in r.get("sessions") or []})
+    here = {}
+    if unique and sessions_root is not None:
+        wanted = set(unique)
+        for p in sorted(Path(sessions_root).glob("*/*.jsonl")):
+            if p.stem in wanted:
+                here.setdefault(p.stem, p)
+    readable = lambda r: bool(r.get("sessions")) and not r.get("no_session") and all(s in here for s in r["sessions"])
+    as_written = [r for r in records if not readable(r)]
+    # A record counted as written already holds its sessions in full, so those are not read again for another record.
+    held = {sid for r in as_written for sid in r.get("sessions") or []}
+    read = {sid for r in records if readable(r) for sid in r["sessions"]} - held
+    # One combine per session: its owner answers are deduped within it, never against another session's, since a page
+    # answer is keyed by its card id (D1) and every decision page reuses D1 to D5.
+    once = [{**combine_sessions([_read_with_subagents(sid, here[sid])]), "agent_decisions": []} for sid in sorted(read)]
+    return as_written + once, {"unique": len(unique), "read_once": len(read), "files_counted_as_written": len(as_written)}
+
+
+def facts(records, sessions_root=None):
+    """The numbers a retro reads, reduced from the records. Every threshold in `signals` reads only these. With
+    `sessions_root`, each session is counted once across the records (see count_sessions_once)."""
+    records, counted = count_sessions_once(records, sessions_root)
     m = merge_records(records)
     b = m["time"]["buckets"]
     active = sum(v for k, v in b.items() if k != AWAY)
@@ -775,6 +885,7 @@ def facts(records):
         },
         "commands": {k: {f: round(x, 1) for f, x in v.items()} for k, v in cmds.items()},
         "gh_repeat_reads": reads,
+        "sessions": counted,
     }
 
 
@@ -888,14 +999,17 @@ def _track(pct):
     return f'<div class="track"><div class="bar" style="width:{min(max(pct, 0), 100):.1f}%"></div></div>'
 
 
-def render_html(records):
+def render_html(records, sessions_root=None):
     e = html.escape
     if not records:
         return HTML_HEAD + "<p>No task records.</p></body></html>\n"
     rows = _rows(records)
     groups = list(GROUPS)
     out = [HTML_HEAD, "<h1 style='font-size:22px;margin:0 0 4px'>Task cost</h1>",
-           f"<p class=note>{len(records)} task record(s). Percentages are of active time, which leaves out time away.</p>",
+           f"<p class=note>{len(records)} task record(s). Percentages are of active time, which leaves out time away. "
+           "Each task row holds every session that touched its branch, in full, so a session that worked on several "
+           "branches is in several rows and in the TOTAL row more than once. The sections from facts below count each "
+           "session once.</p>",
            "<h2>Where active time goes</h2><table><tr><th>Task</th><th class=num>Active</th>"
            + "".join(f"<th>{e(g)}</th>" for g in groups) + "</tr>"]
     for name, s in rows:
@@ -948,7 +1062,7 @@ def render_html(records):
                    f"<td class=num>{f['interrupts']}</td><td class=num>{f['secret_scans']}</td>"
                    f"<td class=num>{len(f['slow'])}</td><td>{hooks}</td></tr>")
     out.append("</table>")
-    out.append(_new_sections(facts(records), e))
+    out.append(_new_sections(facts(records, sessions_root), e))
     out.append("</body></html>\n")
     return "\n".join(out)
 
@@ -991,36 +1105,68 @@ def _new_sections(f, e):
     return "\n".join(out)
 
 
+def test_guard(root, base):
+    """The lines `scripts/test-guard.py` reports as lost against the merge-base of HEAD and `base`; empty when none."""
+    point = _git(root, "merge-base", "HEAD", base).strip()
+    guard = Path(__file__).with_name("test-guard.py")
+    r = subprocess.run([sys.executable, "-I", str(guard), point], cwd=root, capture_output=True, text=True)
+    lost = [ln for ln in r.stdout.splitlines() if ln.startswith("LOST")]
+    # The guard exits 1 for a loss and names it; a traceback (a test file that does not parse) also exits 1, with none.
+    if r.returncode not in (0, 1) or (r.returncode == 1 and not lost):
+        raise SystemExit(f"test guard failed to run:\n{r.stderr}")
+    return lost
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     w = sub.add_parser("write")
     w.add_argument("--base", default="origin/main")
     w.add_argument("--sessions-root", type=Path, default=Path.home() / ".claude/projects")
+    w.add_argument("--allow-test-loss", metavar="REASON",
+                   help="write the cost file although the test guard reports a lost test or assertion; the reason is recorded")
     r = sub.add_parser("report")
     r.add_argument("folder", nargs="?", default=RETRO)
     r.add_argument("--html", type=Path)
+    r.add_argument("--sessions-root", type=Path, default=Path.home() / ".claude/projects")
     fx = sub.add_parser("facts")
     fx.add_argument("folder", nargs="?", default=RETRO)
     fx.add_argument("--out", type=Path, required=True)
+    fx.add_argument("--sessions-root", type=Path, default=Path.home() / ".claude/projects")
     a = ap.parse_args(argv)
     if a.cmd == "facts":
         records = load_records(a.folder)
-        f = facts(records)
+        f = facts(records, a.sessions_root)
         bundle = {"facts": f, "signals": signals(f), "records": len(records)}
         a.out.write_text(json.dumps(bundle, indent=2, default=list) + "\n", encoding="utf-8")
-        print(f"wrote {a.out} ({len(records)} records, {len(bundle['signals'])} signals)")
+        c = f["sessions"]
+        print(f"wrote {a.out} ({len(records)} records, {len(bundle['signals'])} signals; {c['unique']} sessions, "
+              f"{c['read_once']} read once, {c['files_counted_as_written']} files counted as written)")
         return 0
     if a.cmd == "report":
         records = load_records(a.folder)
         if a.html:
-            a.html.write_text(render_html(records), encoding="utf-8")
+            a.html.write_text(render_html(records, a.sessions_root), encoding="utf-8")
             print(f"wrote {a.html}")
         else:
             print(render_text(records))
         return 0
     root = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
+    lost = test_guard(root, a.base)
+    if lost and not a.allow_test_loss:
+        print("\n".join(lost))
+        print("test guard: this branch lost a test or assertion; no cost file written. "
+              "Restore it, or rerun with --allow-test-loss \"<reason>\" if the loss is on purpose.", file=sys.stderr)
+        return 1
     rec = build_record(root, a.base, a.sessions_root)
+    if not rec["sessions"]:
+        rec["no_session"] = True  # an unknown cost, not a zero one: facts() and the retro can leave it out
+        print("task record: no session found for this branch (no transcript names it, and no Agent-Run trailer is a "
+              "session id), so its time and tokens are 0", file=sys.stderr)
+    if lost:
+        print("\n".join(lost))
+        print(f"test guard: loss allowed: {a.allow_test_loss}")
+        rec["test_loss_allowed"] = a.allow_test_loss
     out = root / RETRO / f"{rec['branch'].replace('/', '-')}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")

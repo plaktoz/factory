@@ -9,10 +9,10 @@ The daily full-suite check. It runs the engine and launcher test suites on `orig
 The check SHALL fetch `origin/main` (or the ref in `WOLF_REF`), add a detached worktree of it in a temporary folder, run the engine and launcher suites there, and remove the worktree when it ends. It never edits, commits or pushes. It writes only under `WOLF_OUT` (default `~/.factory/winston-wolf/`).
 
 #### Scenario: a checkout with edits cannot change the result
-- **CRITERION:** The suites run from the worktree's code, using the main checkout's virtual environments with `PYTHONPATH` pointed at the worktree. (not ticked: checked live 2026-12-15, a run on `origin/main` `5e0d1a6` passed with the engine at 1642 passed, the launcher at 269 and the quarantined test at 1; no test covers it)
+- **CRITERION:** The suites run from the worktree's code, using the main checkout's virtual environments with `PYTHONPATH` pointed at the worktree. (test: .claude/skills/winston-wolf/test_run.py::test_the_suites_run_from_the_worktrees_code_not_an_edit_in_the_main_checkout, commit d9457cc; also checked live 2026-12-15, a run on `origin/main` `5e0d1a6` passed with the engine at 1642 passed, the launcher at 269 and the quarantined test at 1)
 - **WHEN** `run.sh run` is started
 - **THEN** the log's first line names `origin/main` and the short commit, and the temporary worktree is gone when the script exits
-- **Test:** none, because it needs the full suites, about 7 minutes, and a test would run them inside a test
+- **Test:** .claude/skills/winston-wolf/test_run.py::test_the_suites_run_from_the_worktrees_code_not_an_edit_in_the_main_checkout, which swaps stub suites in for the real ones
 
 ### Requirement: The engine suite runs without the quarantine list, then the quarantined tests run alone
 The engine suite SHALL run with `-n 6` and `-m "not flaky_under_load"`. The launcher suite SHALL run on one core. The tests in `tests/flaky_under_load.txt` SHALL then run alone with `-n 0`. A failure in that last run is a real break and fails the check. Exit code 5 (no test selected) is not a failure, because the list may be empty. A line in a list file that names no test fails the suite's collection, so a rename cannot leave a stale entry.
@@ -24,7 +24,7 @@ The engine suite SHALL run with `-n 6` and `-m "not flaky_under_load"`. The laun
 - **Test:** none, because it needs a week of scheduled runs
 
 ### Requirement: Every run sends one Telegram message, `ok` or the failure, so a day with no message means it did not run
-On a pass the check SHALL write `last-ok` (`ok origin/main <sha> in <n>m`) and call `~/.claude/channels/telegram/notify.sh` once with `winston-wolf: ok origin/main <sha> in <n>m` (decision `2026-12-15-winston-wolf-silence` D1). On a failure it SHALL call `~/.claude/channels/telegram/notify.sh` once with the commit, the failing suites, the minutes taken, up to five `FAILED` or `ERROR` lines and the log path, and exit 1. A missing `notify.sh` is not an error: the message goes to standard error only. A failed fetch or worktree is reported the same way.
+On a pass the check SHALL write `last-ok` (`ok origin/main <sha> in <n>m`) and call `~/.claude/channels/telegram/notify.sh` once with `winston-wolf: ok origin/main <sha> in <n>m` (decision `2026-12-15-winston-wolf-silence` D1).
 
 #### Scenario: a green run sends one ok message
 - **CRITERION:** A green run calls the notifier once with `winston-wolf: ok origin/main <sha> in <n>m`. (test: factory/launcher/tests/test_winston_wolf.py::test_a_green_run_sends_one_ok_message, ::test_a_failing_run_sends_one_failure_message_and_no_ok)
@@ -32,35 +32,80 @@ On a pass the check SHALL write `last-ok` (`ok origin/main <sha> in <n>m`) and c
 - **THEN** one message names the commit and the minutes, and `last-ok` holds the same line
 - **Test:** factory/launcher/tests/test_winston_wolf.py::test_a_green_run_sends_one_ok_message
 
+### Requirement: A failed run sends one failure message and exits 1
+On a failure the check SHALL call `~/.claude/channels/telegram/notify.sh` once with the commit, the failing suites, the minutes taken, up to five `FAILED` or `ERROR` lines and the log path, and exit 1. A failed fetch or worktree is reported the same way.
+
 #### Scenario: a bad ref is reported, not ignored
-- **CRITERION:** A ref that does not exist stops the run with `winston-wolf: could not make a worktree`. (not ticked: checked by hand 2026-12-15 with `WOLF_REF=nonexistent`, which printed the message, but the process exit code was not read; the check's `fail` returns 1 in the source and that was not run)
+- **CRITERION:** A ref that does not exist stops the run with `winston-wolf: could not make a worktree`. (test: .claude/skills/winston-wolf/test_run.py::test_a_ref_that_does_not_exist_exits_non_zero_and_says_it_could_not_make_a_worktree, ::test_a_bad_ref_leaves_no_worktree_behind, commit d9457cc)
 - **WHEN** `WOLF_REF=nonexistent bash run.sh run` runs
 - **THEN** the message is printed and no worktree is left behind
-- **Test:** none, because no test file exists for the script
+- **Test:** .claude/skills/winston-wolf/test_run.py::test_a_ref_that_does_not_exist_exits_non_zero_and_says_it_could_not_make_a_worktree
+
+### Requirement: A missing notifier is not an error, and a failed fetch names its reason
+A missing `notify.sh` SHALL NOT be an error: the message goes to standard error only (no scenario: not tested). A failed fetch's message SHALL carry git's first error line, so the reason is not only in the log.
+
+#### Scenario: a failed fetch is named in the message
+- **CRITERION:** A fetch that fails sends one message `winston-wolf: fetch of origin/main failed: <git's first error line>`, exits 1 and runs no suite. (test: .claude/skills/winston-wolf/test_run.py::test_a_fetch_that_fails_is_named_in_the_message_with_git_s_reason_and_in_the_log, commit d9457cc)
+- **WHEN** `git fetch origin main` fails (no network, a bad remote)
+- **THEN** the message, standard error and the log each carry the reason
+- **Test:** .claude/skills/winston-wolf/test_run.py::test_a_fetch_that_fails_is_named_in_the_message_with_git_s_reason_and_in_the_log
 
 ### Requirement: One run at a time, and a second start exits 0 and says it is already running
-A run SHALL make the folder `<out>/lock` first and write its process id into `<out>/lock/pid`. If the folder exists and that process is alive, the run prints `winston-wolf is already running` and exits 0. If the process is gone or there is no `pid` file, the run clears the folder and goes ahead. The folder is removed when the run ends, including on failure. A killed run (`kill -9`, a reboot mid-run) therefore no longer stops the later ones. A process id can be reused by an unrelated program, so a dead run's lock can look alive; that case is rare and ends when that program exits.
+A run SHALL make the folder `<out>/lock` first and write its process id into `<out>/lock/pid`. If the folder exists and that process is alive, the run prints `winston-wolf is already running` and exits 0.
+
+#### Scenario: a second start while a run is alive exits 0
+- **CRITERION:** A lock whose process is alive is respected. (test: factory/launcher/tests/test_winston_wolf.py::test_a_lock_held_by_a_live_process_exits_0_and_says_it_is_already_running, ::test_a_run_writes_its_own_pid_into_the_lock_while_it_runs)
+- **WHEN** `<out>/lock` exists and its process is alive
+- **THEN** the lock holds the run's process id in `<out>/lock/pid`, and the start exits 0 with `winston-wolf is already running`
+- **Test:** factory/launcher/tests/test_winston_wolf.py::test_a_lock_held_by_a_live_process_exits_0_and_says_it_is_already_running
+
+### Requirement: A lock whose process is gone is cleared, so a killed run does not stop later ones
+If the process is gone or there is no `pid` file, the run SHALL clear the folder and go ahead. The folder SHALL be removed when the run ends, including on failure. A killed run (`kill -9`, a reboot mid-run) therefore no longer stops the later ones. A reused process id can make a dead run's lock look alive until that program exits; this is rare and accepted.
 
 #### Scenario: a leftover lock stops every later run
-- **CRITERION:** A lock whose process is gone is cleared and the run goes ahead; a lock whose process is alive is respected. (test: factory/launcher/tests/test_winston_wolf.py::test_a_lock_left_by_a_dead_process_is_cleared_and_the_run_goes_ahead, ::test_a_lock_held_by_a_live_process_exits_0_and_says_it_is_already_running, ::test_a_lock_with_no_pid_file_counts_as_dead, ::test_a_run_writes_its_own_pid_into_the_lock_while_it_runs)
+- **CRITERION:** A lock whose process is gone is cleared and the run goes ahead. (test: factory/launcher/tests/test_winston_wolf.py::test_a_lock_left_by_a_dead_process_is_cleared_and_the_run_goes_ahead, ::test_a_lock_with_no_pid_file_counts_as_dead)
 - **WHEN** `<out>/lock` exists and no run is alive
-- **THEN** the lock holds the run's process id in `<out>/lock/pid`; a start that finds a lock whose process is gone clears it and runs, and one whose process is alive exits 0 with `winston-wolf is already running`; a lock with no `pid` file counts as dead (decision `2026-12-15-winston-wolf-silence` D2)
+- **THEN** a start that finds a lock whose process is gone clears it and runs; a lock with no `pid` file counts as dead (decision `2026-12-15-winston-wolf-silence` D2)
 - **Test:** factory/launcher/tests/test_winston_wolf.py::test_a_lock_left_by_a_dead_process_is_cleared_and_the_run_goes_ahead
 
 ### Requirement: The daily job is a launchd entry for 07:30, and `install` writes it without loading it
-`run.sh install` SHALL write `~/Library/LaunchAgents/com.factory.winston-wolf.plist` and print the `launchctl bootstrap` line, and load nothing. The entry runs `git fetch origin main` in `WOLF_REPO` and then pipes `run.sh` as it is on `origin/main` into `bash -s run`, not the file in the main checkout (decision D3), at 07:30 with `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin` and `WOLF_REPO=<repo>`, and logs to `<out>/launchd.log`. `run.sh remove` unloads the entry and deletes the file. launchd runs a job missed during sleep when the Mac wakes. macOS only: on Linux the entry is not written (not built).
+`run.sh install` SHALL write `~/Library/LaunchAgents/com.factory.winston-wolf.plist` and print the `launchctl bootstrap` line, and load nothing. `run.sh remove` SHALL unload the entry and delete the file. macOS only: on Linux the entry is not written (not built).
 
-#### Scenario: the scheduled run starts under launchd
-- **CRITERION:** After `launchctl kickstart gui/$(id -u)/com.factory.winston-wolf`, launchd starts the job (`runs` goes from 0 to 1) and the run holds `<out>/lock`. (checked live 2026-12-15 21:29: before the kick `runs = 0` and `last exit code = (never exited)`; after it `state = running`, `runs = 1`; a second kicked run on 2026-12-15 22:34 was green on `3f49e17` in 8m, exit 0, and its `ok` message reached Telegram; the 07:30 timer itself fired on 2026-12-19 and sent a failure message, exit 1, `runs = 5`, so the schedule starts the job; that run's `git fetch` failed with `Could not resolve host: github.com`, which only `launchd.log` shows, so its message did not say the ref might be stale; its two test failures were timeouts while the laptop was off and passed alone three times; not covered by a test)
-- **WHEN** the entry is loaded and `kickstart` is run
-- **THEN** the job runs `run.sh run` with launchd's PATH, which is how the daily run starts
-- **Test:** none, because it needs a real launchd load on the owner's machine
+#### Scenario: install writes the entry and loads nothing
+- **CRITERION:** `run.sh install` writes an entry that runs the script from `origin/main`, prints the `launchctl bootstrap` line and calls no `launchctl`. (test: factory/launcher/tests/test_winston_wolf.py::test_install_writes_an_entry_that_runs_the_script_from_origin_main)
+- **WHEN** `run.sh install` runs
+- **THEN** the plist is written, the `launchctl bootstrap` line is printed, and nothing is loaded
+- **Test:** factory/launcher/tests/test_winston_wolf.py::test_install_writes_an_entry_that_runs_the_script_from_origin_main
+
+### Requirement: The entry runs `run.sh` as it is on `origin/main`, even when its own fetch fails
+The entry SHALL run `git fetch origin main` in `WOLF_REPO` and then, whether or not that fetch worked, pipe `run.sh` as it is on `origin/main` into `bash -s run`, not the file in the main checkout (decision D3). A failed fetch still reaches `run.sh`, which fetches again and sends the failure (#444).
+
+#### Scenario: the scheduled job reports its own failed fetch
+- **CRITERION:** When the entry's own fetch fails, the job still runs `run.sh` from the last fetched `origin/main`, which sends one `fetch of origin/main failed` message. (test: .claude/skills/winston-wolf/test_run.py::test_the_scheduled_job_still_sends_a_message_when_its_own_fetch_fails)
+- **WHEN** the plist's command runs and `git fetch origin main` fails
+- **THEN** one message names the failed fetch, instead of no message
+- **Test:** .claude/skills/winston-wolf/test_run.py::test_the_scheduled_job_still_sends_a_message_when_its_own_fetch_fails
+
+#### Scenario: the scheduled job reports that it has no script to run
+- **CRITERION:** When the entry's fetch fails and there is no local `origin/main` (a first install), the job sends one `winston-wolf: no origin/main copy of run.sh to run` message, exits non-zero, and does not run the checkout's copy (D3). (test: .claude/skills/winston-wolf/test_run.py::test_the_scheduled_job_sends_a_message_when_no_origin_main_copy_of_the_script_exists)
+- **WHEN** the plist's command runs, the fetch fails, and `git show origin/main:.claude/skills/winston-wolf/run.sh` finds nothing
+- **THEN** one message says so, instead of `bash -s run` running empty input and exiting 0 with no message
+- **Test:** .claude/skills/winston-wolf/test_run.py::test_the_scheduled_job_sends_a_message_when_no_origin_main_copy_of_the_script_exists
 
 #### Scenario: the entry runs the script from origin/main
 - **CRITERION:** The entry's command runs the `origin/main` copy of `run.sh`, so a branch checked out in the main folder does not change the check. (test: factory/launcher/tests/test_winston_wolf.py::test_the_entrys_command_runs_the_origin_main_copy_not_the_checkout_copy, ::test_install_writes_an_entry_that_runs_the_script_from_origin_main)
 - **WHEN** the checkout's `run.sh` is edited and the entry's command runs
 - **THEN** the edit does not run, and one `ok` message is sent
 - **Test:** factory/launcher/tests/test_winston_wolf.py::test_the_entrys_command_runs_the_origin_main_copy_not_the_checkout_copy
+
+### Requirement: The entry starts at 07:30 with a fixed environment and logs to `launchd.log`
+The entry SHALL start at 07:30 with `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin` and `WOLF_REPO=<repo>`, and log to `<out>/launchd.log`. launchd runs a job missed during sleep when the Mac wakes.
+
+#### Scenario: the scheduled run starts under launchd
+- **CRITERION:** After `launchctl kickstart gui/$(id -u)/com.factory.winston-wolf`, launchd starts the job (`runs` goes from 0 to 1) and the run holds `<out>/lock`. (checked live 2026-12-15 21:29: before the kick `runs = 0` and `last exit code = (never exited)`; after it `state = running`, `runs = 1`; a second kicked run on 2026-12-15 22:34 was green on `3f49e17` in 8m, exit 0, and its `ok` message reached Telegram; the 07:30 timer itself fired on 2026-12-19 and sent a failure message, exit 1, `runs = 5`, so the schedule starts the job; that run's `git fetch` failed with `Could not resolve host: github.com`, which only `launchd.log` shows, so its message did not say the ref might be stale; its two test failures were timeouts while the laptop was off and passed alone three times; not covered by a test)
+- **WHEN** the entry is loaded and `kickstart` is run
+- **THEN** the job runs `run.sh run` with launchd's PATH, which is how the daily run starts
+- **Test:** none, because it needs a real launchd load on the owner's machine
 
 ## Set up, run and check that it works
 
@@ -82,7 +127,7 @@ Do these in order on the Mac that should run the daily check. Steps 1 and 2 are 
 - *`already running` and nothing else.* A run is still going (the lock holds a live process id), or the lock folder is left by an older version of the script. Look at `~/.factory/winston-wolf/lock/pid` and `ps -p <pid>`. If the process is gone, a new run clears the lock itself; an older script does not, and `rm -r ~/.factory/winston-wolf/lock` is the fix.
 - *A failure message.* Open the log it names, find the `FAILED` lines, and follow `SKILL.md` step 2.
 - *Nothing in `launchd.log`, and no run.* The entry is not loaded: step 4.
-- *The 07:30 run behaves like the old script after the change merged.* `git -C <repo> fetch origin main` failed, or the Mac had no network; the entry runs whatever `origin/main` the last fetch got. `~/.factory/winston-wolf/launchd.log` shows the git error.
+- *The 07:30 run behaves like the old script after the change merged.* `git -C <repo> fetch origin main` failed, or the Mac had no network; the entry runs whatever `origin/main` the last fetch got, and that run's own fetch fails too, so the day's message names the fetch failure. `~/.factory/winston-wolf/launchd.log` shows the git error.
 - *To stop it.* `.claude/skills/winston-wolf/run.sh remove`.
 - *Do not probe `notify.sh`.* It treats its first argument as the message text, so `notify.sh --help` sends the words "--help" to Telegram. Test the check, not the notifier.
 

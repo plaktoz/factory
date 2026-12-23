@@ -1,8 +1,12 @@
 """Module 11 acceptance criteria, page half: picker parts, escaping, offline, and the copied command."""
 
+import contextlib
 import html as htmllib
+import os
 import re
+import signal
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -114,13 +118,36 @@ def _chrome_dom(page_path: Path, profile: Path) -> str:
     `--use-mock-keychain` and `--password-store=basic` keep Chrome out of the macOS keychain. A fresh profile still
     asks the login keychain for its "Chrome Safe Storage" key at startup; where that keychain cannot be reached it
     reports "keychain not found" and can stall. The profile is thrown away and holds no secret, so nothing is lost.
+
+    The DOM is read up to `</html>`, and then Chrome's whole process group is killed (#371). Under CPU load Chrome
+    prints the DOM within 2 s, but its teardown stalls ("Teardown watchdog expired"), and helper processes that outlive
+    the browser hold stdout open. Waiting for the exit or for end of file made the test wait on that teardown.
     """
     profile.mkdir(parents=True, exist_ok=True)
-    out = subprocess.run([str(CHROME), "--headless=new", "--disable-gpu", "--no-sandbox", "--allow-file-access-from-files",
-                          "--use-mock-keychain", "--password-store=basic", f"--user-data-dir={profile}",
-                          "--virtual-time-budget=2000", "--dump-dom", page_path.as_uri()],
-                         capture_output=True, text=True, timeout=60)
-    return out.stdout
+    chrome = subprocess.Popen([str(CHROME), "--headless=new", "--disable-gpu", "--no-sandbox",
+                               "--allow-file-access-from-files", "--use-mock-keychain", "--password-store=basic",
+                               f"--user-data-dir={profile}", "--virtual-time-budget=2000", "--dump-dom",
+                               page_path.as_uri()],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+
+    def kill():
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(chrome.pid, signal.SIGKILL)
+
+    timer = threading.Timer(60, kill)
+    timer.start()
+    dom = []
+    try:
+        for line in chrome.stdout:
+            dom.append(line)
+            if "</html>" in line:
+                break
+    finally:
+        timer.cancel()
+        kill()
+        chrome.stdout.close()
+        chrome.wait()
+    return "".join(dom)
 
 
 @pytest.mark.skipif(not CHROME.exists(), reason="Google Chrome is not installed")

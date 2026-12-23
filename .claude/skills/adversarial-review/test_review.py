@@ -1,17 +1,19 @@
 """Tests for review.py. Run: python3 -I .claude/skills/adversarial-review/test_review.py"""
-import json, os, subprocess, tempfile, unittest
+import json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 REVIEW = Path(__file__).with_name("review.py")
 
-# Fake CLIs. codex writes its -o file unless FAKE_CODEX_FAIL is set; claude prints to stdout.
+# Fake CLIs. codex writes its -o file unless FAKE_CODEX_FAIL is set; claude prints stream-json events to stdout.
 FAKE_CODEX = """#!/bin/sh
 [ -n "$FAKE_CODEX_FAIL" ] && { echo "401 Unauthorized"; exit 1; }
 while [ $# -gt 0 ]; do [ "$1" = "-o" ] && { shift; out="$1"; }; shift; done
 echo "1. [low] codex finding" > "$out"
 """
-FAKE_CLAUDE = """#!/bin/sh
-echo "1. [low] claude finding"
+CLAUDE_TEXT = '{"type":"assistant","message":{"content":[{"type":"text","text":"1. [low] claude finding"}]}}'
+FAKE_CLAUDE = f"""#!/bin/sh
+echo '{CLAUDE_TEXT}'
+echo '{{"type":"result","subtype":"success","result":"1. [low] claude finding"}}'
 """
 
 
@@ -76,7 +78,7 @@ class ReviewTest(unittest.TestCase):
         p = self.review("run", "add x")
         folder = Path(p.stdout.splitlines()[0])
         meta = json.loads((folder / "meta.json").read_text())
-        self.assertEqual(meta["reviewers"], {"skeptic": {"cli": "codex", "ok": True}})
+        self.assertEqual(meta["reviewers"], {"skeptic": {"cli": "codex", "ok": True, "timed_out": False}})
         self.assertIn("codex finding", (folder / "skeptic.md").read_text())
         self.assertIn("new.py", (folder / "diff.patch").read_text())
 
@@ -117,6 +119,84 @@ class ReviewTest(unittest.TestCase):
         folder = Path(p.stdout.splitlines()[0])
         self.assertIn("timed out", (folder / "skeptic.codex.log").read_text())
         self.assertIn("skeptic: claude ok", p.stdout)
+
+    def test_a_claude_lens_past_the_time_limit_keeps_what_it_wrote_marked_partial(self):
+        (self.bin / "claude").write_text(f"#!/bin/sh\necho '{CLAUDE_TEXT}'\nexec sleep 30\n")
+        (self.repo / "new.py").write_text("x = 1\n")
+        p = self.review("run", "add x", FAKE_CODEX_FAIL="1", REVIEW_TIMEOUT="1")
+        folder = Path(p.stdout.splitlines()[0])
+        review = (folder / "skeptic.md").read_text()
+        self.assertTrue(review.startswith("PARTIAL"), review)
+        self.assertIn("claude finding", review)
+        self.assertEqual(json.loads((folder / "meta.json").read_text())["reviewers"]["skeptic"],
+                         {"cli": "claude", "ok": False, "timed_out": True})
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("skeptic: claude TIMED OUT", p.stdout)
+        self.assertEqual(self.gate()["decision"], "block")  # a partial review is not a review
+
+    def test_a_claude_result_that_is_only_a_summary_keeps_the_findings_streamed_before_it(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("review", Path(__file__).with_name("review.py"))
+        review = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(review)
+        stream = Path(self.repo) / "s.jsonl"
+        msg = lambda text: json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
+        stream.write_text("\n".join([msg("1. high a.py:1 boom"), msg("2. low b.py:2 nit"),
+                                      json.dumps({"type": "result", "result": "Two findings."})]) + "\n")
+        out = review.claude_review(stream)
+        self.assertIn("a.py:1 boom", out)
+        self.assertIn("b.py:2 nit", out)
+        self.assertTrue(out.endswith("Two findings."), out)
+
+    def test_a_timed_out_lens_takes_the_processes_it_started_down_with_it(self):
+        pidfile = Path(self.repo) / "child.pid"
+        (self.bin / "claude").write_text(f"#!/bin/sh\nsleep 60 &\necho $! > {pidfile}\nexec sleep 60\n")
+        (self.repo / "new.py").write_text("x = 1\n")
+        self.review("run", "add x", FAKE_CODEX_FAIL="1", REVIEW_TIMEOUT="1")
+        child = int(pidfile.read_text())
+        for _ in range(50):
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            os.kill(child, 9)
+            self.fail("the lens's child process outlived the timeout")
+
+    def test_an_interrupted_run_takes_every_running_lens_down_with_it(self):
+        import signal as sig
+        pidfile = Path(self.repo) / "lens.pid"
+        (self.bin / "codex").write_text(f"#!/bin/sh\necho $$ >> {pidfile}\nexec sleep 60\n")
+        (self.repo / "new.py").write_text("x = 1\n")
+        p = subprocess.Popen(["python3", "-I", str(REVIEW), "run", "add x"], cwd=self.repo, env=self.env,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(100):
+            if pidfile.exists() and pidfile.read_text().strip():
+                break
+            time.sleep(0.1)
+        p.send_signal(sig.SIGINT)
+        p.wait(timeout=20)
+        lens = int(pidfile.read_text().split()[0])
+        for _ in range(50):
+            try:
+                os.kill(lens, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.1)
+        os.kill(lens, 9)
+        self.fail("a lens outlived the interrupted run")
+
+    def test_the_time_limit_grows_with_the_diff_and_review_timeout_overrides_it(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        small = json.loads((Path(self.review("run", "s").stdout.splitlines()[0]) / "meta.json").read_text())
+        (self.repo / "big.txt").write_text("y" * 150_000)
+        big = json.loads((Path(self.review("run", "b").stdout.splitlines()[0]) / "meta.json").read_text())
+        forced = json.loads((Path(self.review("run", "f", REVIEW_TIMEOUT="5").stdout.splitlines()[0])
+                             / "meta.json").read_text())
+        self.assertEqual(small["time_limit"], 900)
+        self.assertGreater(big["time_limit"], 900)
+        self.assertEqual(forced["time_limit"], 5)
 
     def test_with_no_origin_main_the_run_stops_and_the_gate_warns(self):
         sh(self.repo, "git", "update-ref", "-d", "refs/remotes/origin/main")
@@ -173,6 +253,50 @@ class ReviewTest(unittest.TestCase):
         sh(self.repo, "git", "update-ref", "refs/remotes/origin/main", "HEAD")
         sh(self.repo, "git", "checkout", "-q", "work")
         subprocess.run([*c, "merge", "-q", "--no-edit", "-X", "ours", "origin/main"], cwd=self.repo, capture_output=True)
+        self.assertEqual(self.gate()["decision"], "block")
+
+    def catch_up(self):
+        """Check out a branch that merges a moved origin/main into origin/integration-2026-12-21, nothing else."""
+        c = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+        sh(self.repo, "git", "checkout", "-q", "-b", "integration")
+        (self.repo / "item.py").write_text("i = 1\n")
+        sh(self.repo, "git", "add", "item.py"); sh(self.repo, *c, "commit", "-q", "-m", "batch item")
+        sh(self.repo, "git", "update-ref", "refs/remotes/origin/integration-2026-12-21", "HEAD")
+        sh(self.repo, "git", "checkout", "-q", "main")
+        (self.repo / "main.py").write_text("m = 1\n")
+        sh(self.repo, "git", "add", "main.py"); sh(self.repo, *c, "commit", "-q", "-m", "main moves")
+        sh(self.repo, "git", "update-ref", "refs/remotes/origin/main", "HEAD")
+        sh(self.repo, "git", "checkout", "-q", "-b", "catch-up", "origin/integration-2026-12-21")
+        sh(self.repo, *c, "merge", "-q", "--no-edit", "origin/main")
+        return c
+
+    def test_a_branch_with_the_catch_up_tree_that_is_not_that_merge_is_gated(self):
+        """Review of the fold: the same tree, built as one squashed commit on origin/main rather than the merge of the
+        batch tip and origin/main, is new work on main and is reviewed."""
+        c = self.catch_up()
+        sh(self.repo, "git", "checkout", "-q", "-b", "squash", "origin/main")
+        sh(self.repo, "git", "checkout", "catch-up", "--", ".")
+        sh(self.repo, *c, "commit", "-q", "-m", "whole batch as one commit")
+        self.assertEqual(self.gate()["decision"], "block")
+
+    def test_a_catch_up_branch_into_an_integration_branch_is_not_gated(self):
+        self.catch_up()
+        self.assertIsNone(self.gate())
+
+    def test_a_catch_up_branch_with_one_more_commit_is_gated(self):
+        c = self.catch_up()
+        (self.repo / "item.py").write_text("i = 2\n")
+        sh(self.repo, "git", "add", "item.py"); sh(self.repo, *c, "commit", "-q", "-m", "extra work")
+        self.assertEqual(self.gate()["decision"], "block")
+
+    def test_a_catch_up_branch_with_an_uncommitted_edit_is_gated(self):
+        self.catch_up()
+        (self.repo / "item.py").write_text("i = 2\n")
+        self.assertEqual(self.gate()["decision"], "block")
+
+    def test_a_branch_that_differs_from_main_with_no_integration_branch_is_gated(self):
+        self.catch_up()
+        sh(self.repo, "git", "update-ref", "-d", "refs/remotes/origin/integration-2026-12-21")
         self.assertEqual(self.gate()["decision"], "block")
 
 

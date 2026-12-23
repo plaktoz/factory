@@ -118,3 +118,18 @@ def test_doctor_has_no_dashboard_warning_for_a_running_dashboard(home):
         assert cli.dashboard_warnings(home) == []
     finally:
         listener.close()
+
+
+def test_doctor_names_the_program_that_holds_the_dashboard_port(home):
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    port = listener.getsockname()[1]
+    try:
+        _write(home, pid=_dead_pid(), port=port, token="t")
+        [warning] = cli.dashboard_warnings(home)
+        holder = cli.port_holder(port)
+        assert holder.endswith(f"(pid {os.getpid()})")
+        assert f"port {port} is held by {holder}" in warning.detail
+    finally:
+        listener.close()

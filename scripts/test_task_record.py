@@ -1,8 +1,11 @@
 """Run from the repo root: python3 -I -m pytest scripts/test_task_record.py (or with uv: uv run --with pytest ...)."""
 import importlib.util
+import html
 import json
 import subprocess
 from pathlib import Path
+
+import pytest
 
 spec = importlib.util.spec_from_file_location("task_record", Path(__file__).with_name("task-record.py"))
 tr = importlib.util.module_from_spec(spec)
@@ -244,6 +247,29 @@ def test_decision_page_answers_are_read_from_pasted_lines_but_not_from_skill_tex
     assert got == {("D1", "overridden"), ("D2", "followed"), ("D3", "unsure")}
     assert len(s["owner_decisions"]) == 3
 
+
+def test_page_answers_from_two_sessions_on_one_branch_are_both_kept(tmp_path):
+    """#451: every decision page numbers its cards D1..D5, so the card id alone merged answers from different pages."""
+    def session(name, day, text):
+        def on_day(line):
+            return line.replace("2026-11-23", day)
+        return tr.read_session(write(tmp_path, name, [on_day(prompt(0, text)), on_day(asst(1, "a", "end_turn")),
+                                                     on_day(prompt(9, text)), on_day(asst(10, "b", "end_turn"))]), [])
+    first = session("one.jsonl", "2026-12-02", "- D1 Pilot start day: Start now [start-now] (recommended)\n")
+    second = session("two.jsonl", "2026-12-19", "- D1 Task list merge conflicts: Only the merger edits [integrator-writes] (not the recommendation)\n")
+    owner = tr.combine_sessions([first, second])["owner_decisions"]
+    assert sorted((d["day"], d["id"], d["outcome"]) for d in owner) == [
+        ("2026-12-02", "D1", "followed"), ("2026-12-19", "D1", "overridden")]
+
+
+
+def test_one_page_pasted_again_on_a_later_day_counts_once(tmp_path):
+    """The key leaves out the prompt's day, so a page re-pasted after midnight is one answer, not two."""
+    text = "- D1 Pilot start day: Start now [start-now] (recommended)\n"
+    lines = [prompt(0, text), asst(1, "a", "end_turn")]
+    later = [line.replace("2026-11-23", "2026-11-24") for line in (prompt(9, text), asst(10, "b", "end_turn"))]
+    owner = tr.combine_sessions([tr.read_session(write(tmp_path, "s.jsonl", lines + later), [])])["owner_decisions"]
+    assert [(d["id"], d["outcome"]) for d in owner] == [("D1", "followed")]
 
 def test_human_prompts_are_sorted_by_what_they_cost_in_supervision():
     k = tr.classify_prompt
@@ -583,3 +609,263 @@ def test_a_theme_needs_the_thing_not_a_word_it_shares_with_other_things():
     assert t("Push once this page is done") == "push, PR and merge approval"
     assert t("Decision 4: two exit codes differ in module 8") == "other"
     assert t("The wording of the AGENTS.md pointer") == "spec wording"
+
+
+GUARD_TESTS = "def test_a():\n    assert 1\n\n\ndef test_b():\n    assert 2\n"
+
+
+def _guard_repo(tmp_path, monkeypatch, after):
+    """A repo whose main has two tests in factory/engine/tests and whose branch `feat/x` then holds `after`."""
+    repo = tmp_path / "r"
+    (repo / "factory/engine/tests").mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "a@b")
+    _git(repo, "config", "user.name", "a")
+    (repo / "factory/engine/tests/test_x.py").write_text(GUARD_TESTS)
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "checkout", "-q", "-b", "feat/x")
+    (repo / "factory/engine/tests/test_x.py").write_text(after)
+    _git(repo, "commit", "-q", "-am", "change", "-m", "Agent-Run: r1")
+    monkeypatch.chdir(repo)
+    return repo
+
+
+def _write(tmp_path, *extra):
+    return tr.main(["write", "--base", "main", "--sessions-root", str(tmp_path / "none"), *extra])
+
+
+def test_write_refuses_and_names_the_test_a_branch_deleted(tmp_path, monkeypatch, capsys):
+    repo = _guard_repo(tmp_path, monkeypatch, "def test_a():\n    assert 1\n")
+    assert _write(tmp_path) == 1
+    out = capsys.readouterr()
+    assert "test_b" in out.out
+    assert not (repo / "docs/retro").exists()
+
+
+def test_write_writes_the_cost_file_when_the_branch_keeps_its_tests(tmp_path, monkeypatch):
+    repo = _guard_repo(tmp_path, monkeypatch, GUARD_TESTS + "\n\ndef test_c():\n    assert 3\n")
+    assert _write(tmp_path) == 0
+    assert (repo / "docs/retro/feat-x.json").exists()
+
+
+def test_write_allows_a_test_loss_with_a_reason_and_says_it(tmp_path, monkeypatch, capsys):
+    repo = _guard_repo(tmp_path, monkeypatch, "def test_a():\n    assert 1\n")
+    assert _write(tmp_path, "--allow-test-loss", "dead code removed") == 0
+    out = capsys.readouterr().out
+    assert "test_b" in out and "dead code removed" in out
+    assert (repo / "docs/retro/feat-x.json").exists()
+
+
+def test_write_stops_when_the_guard_crashes_instead_of_reading_it_as_no_loss(tmp_path, monkeypatch, capsys):
+    """A test file that does not parse makes the guard raise, which Python reports as exit 1 with no LOST line. That is
+    a crash, not a pass, so write stops and writes no cost file."""
+    repo = _guard_repo(tmp_path, monkeypatch, "def test_a(:\n")
+    with pytest.raises(SystemExit) as stop:
+        _write(tmp_path)
+    assert "test guard failed to run" in str(stop.value)
+    assert not (repo / "docs/retro/feat-x.json").exists()
+
+
+# ---- #403: the lookup and the dropped fields --------------------------------------------------------------------------
+
+def _on_branch(s, branch, text="hi", cwd="/gone"):
+    """A prompt line that names the branch and the checkout, as Claude writes `gitBranch` and `cwd` on each entry."""
+    return json.dumps({"type": "user", "timestamp": at(s), "gitBranch": branch, "cwd": str(cwd),
+                       "message": {"role": "user", "content": text}})
+
+
+def _repo_with_worktree(tmp_path):
+    main = tmp_path / "factory"
+    main.mkdir()
+    _git(main, "init", "-q", "-b", "main")
+    _git(main, "config", "user.email", "a@b")
+    _git(main, "config", "user.name", "a")
+    _git(main, "commit", "-q", "--allow-empty", "-m", "base")
+    wt = tmp_path / "factory-feat"
+    _git(main, "worktree", "add", "-q", "-b", "feat/x", str(wt))
+    return main, wt
+
+
+def test_a_session_on_the_branch_is_found_from_the_main_checkouts_folder(tmp_path):
+    """#403 defect 1: a session run from the main checkout lives in another project folder than the worktree's."""
+    main, wt = _repo_with_worktree(tmp_path)
+    root = tmp_path / "sessions"
+    (root / "-main").mkdir(parents=True)
+    (root / "-main" / "aaaa1111-0000.jsonl").write_text(_on_branch(1, "feat/x", cwd=main) + "\n")
+    (root / "-main" / "bbbb2222-0000.jsonl").write_text(_on_branch(1, "main", cwd=main) + "\n")
+    assert sorted(tr.find_sessions(wt, "feat/x", [], root)) == ["aaaa1111-0000"]
+
+
+def test_another_repos_branch_of_the_same_name_is_not_this_branch(tmp_path):
+    """#403 review: matching a branch name across every folder must not charge another repo's `feat/x`."""
+    _, wt = _repo_with_worktree(tmp_path)
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q", "-b", "main")
+    root = tmp_path / "sessions"
+    (root / "-other").mkdir(parents=True)
+    (root / "-other" / "dddd4444-0000.jsonl").write_text(_on_branch(1, "feat/x", cwd=other) + "\n")
+    (root / "-gone").mkdir()
+    (root / "-gone" / "eeee5555-0000.jsonl").write_text(_on_branch(1, "feat/x", cwd=tmp_path / "deleted") + "\n")
+    assert tr.find_sessions(wt, "feat/x", [], root) == {}
+
+
+def test_a_session_in_the_worktrees_own_folder_counts_though_its_checkout_is_gone(tmp_path):
+    _, wt = _repo_with_worktree(tmp_path)
+    root = tmp_path / "sessions"
+    own = tr._project_dir(wt, root)
+    own.mkdir(parents=True)
+    (own / "ffff6666-0000.jsonl").write_text(_on_branch(1, "feat/x", cwd=tmp_path / "deleted") + "\n")
+    assert sorted(tr.find_sessions(wt, "feat/x", [], root)) == ["ffff6666-0000"]
+
+
+def test_an_agent_run_trailer_matches_a_session_by_its_id_prefix(tmp_path):
+    """#403 defect 1: trailers hold `session-20389553` or the whole id; a label like `item-58-go-srt` matches nothing."""
+    root = tmp_path / "sessions"
+    (root / "-p").mkdir(parents=True)
+    (root / "-p" / "20389553-60bd-4530.jsonl").write_text(_on_branch(1, "other") + "\n")
+    (root / "-p" / "75919a50-7d3d-406e.jsonl").write_text(_on_branch(1, "other") + "\n")
+    found = tr.find_sessions(Path("/x"), "feat/x", ["session-20389553", "75919a50-7d3d-406e", "item-58-go-srt"], root)
+    assert sorted(found) == ["20389553-60bd-4530", "75919a50-7d3d-406e"]
+
+
+def test_an_agent_run_prefix_shorter_than_eight_characters_matches_nothing(tmp_path):
+    root = tmp_path / "sessions"
+    (root / "-p").mkdir(parents=True)
+    (root / "-p" / "2038abcd-0000.jsonl").write_text(_on_branch(1, "other") + "\n")
+    assert tr.find_sessions(Path("/x"), "feat/x", ["2038"], root) == {}
+
+
+def test_the_cost_file_keeps_the_wait_and_command_fields_the_session_read(tmp_path, monkeypatch):
+    """#403 defect 3: build_record copied none of read_session's wait and command fields, so facts() saw no waits."""
+    repo = _guard_repo(tmp_path, monkeypatch, GUARD_TESTS + "\n\ndef test_c():\n    assert 3\n")
+    sid = "cccc3333-0000"
+    folder = tmp_path / "sessions" / "-anywhere"
+    folder.mkdir(parents=True)
+    (folder / f"{sid}.jsonl").write_text("\n".join([
+        _on_branch(0, "feat/x", "go", cwd=repo),
+        asst(5, "m1", "tool_use", [("AskUserQuestion", {"questions": [{"question": "Which?", "options": []}]})]),
+        result(65, "m1-0", answers={"Which?": "A"}),
+        asst(70, "m2", "tool_use", [bash("gh pr view 1")]),
+        result(72, "m2-0"),
+        asst(80, "m3", "end_turn", text="Done."),
+        _on_branch(200, "feat/x", "next", cwd=repo),
+    ]) + "\n")
+    assert tr.main(["write", "--base", "main", "--sessions-root", str(tmp_path / "sessions")]) == 0
+    rec = json.loads((repo / "docs/retro/feat-x.json").read_text())
+    assert rec["sessions"] == [sid]
+    assert rec["question_wait_s"] == [60]
+    assert "gh pr view" in rec["commands"]
+    assert sum(v["n"] for v in rec["reply_gaps"].values()) == 1
+    assert {"gh_repeat_reads", "notify_gaps"} <= set(rec)
+    f = tr.facts([rec])
+    assert f["waiting"]["question"]["n"] == 1
+
+
+def test_write_warns_when_it_finds_no_session(tmp_path, monkeypatch, capsys):
+    _guard_repo(tmp_path, monkeypatch, GUARD_TESTS + "\n\ndef test_c():\n    assert 3\n")
+    repo = Path.cwd()
+    assert _write(tmp_path) == 0
+    assert "no session" in capsys.readouterr().err
+    assert json.loads((repo / "docs/retro/feat-x.json").read_text())["no_session"] is True
+
+
+def test_an_agent_run_prefix_takes_every_session_it_names(tmp_path):
+    """An 8-hex prefix shared by two transcripts names both; each was a session this commit's author ran."""
+    root = tmp_path / "sessions"
+    (root / "-p").mkdir(parents=True)
+    for sid in ("abcdef12-0001", "abcdef12-0002"):
+        (root / "-p" / f"{sid}.jsonl").write_text(_on_branch(1, "other") + "\n")
+    assert sorted(tr.find_sessions(Path("/x"), "feat/x", ["session-abcdef12"], root)) == ["abcdef12-0001", "abcdef12-0002"]
+
+
+def test_two_sessions_wait_and_command_fields_are_summed(monkeypatch):
+    one = {"reply_gaps": {"status": {"n": 1, "s": 10.0}}, "question_wait_s": [60], "commands": {"gh pr view": {"n": 1, "s": 2.0}},
+           "gh_repeat_reads": {"n": 1, "s": 3.0}, "notify_gaps": {"idle": {"n": 1, "s": 4.0}}}
+    two = {"reply_gaps": {"status": {"n": 2, "s": 5.5}}, "question_wait_s": [30], "commands": {"gh pr view": {"n": 2, "s": 1.5}},
+           "gh_repeat_reads": {"n": 2, "s": 1.0}, "notify_gaps": {}}
+    assert tr._sum_gaps([one["reply_gaps"], two["reply_gaps"]]) == {"status": {"n": 3, "s": 15.5}}
+    assert tr._sum_commands([one["commands"], two["commands"]]) == {"gh pr view": {"n": 3, "s": 3.5}}
+
+
+# ---- each session once across the cost files (ADR retro-counts-each-session-once) ------------------------------------
+
+def _session_store(tmp_path, sid="99991111-0000"):
+    """One transcript under a sessions root: 80 s of activity and one answered question."""
+    root = tmp_path / "sessions"
+    (root / "-p").mkdir(parents=True)
+    (root / "-p" / f"{sid}.jsonl").write_text("\n".join([
+        prompt(0, "go"),
+        asst(5, "m1", "tool_use", [("AskUserQuestion", {"questions": [
+            {"question": "Which one?", "options": [{"label": "A (Recommended)"}, {"label": "B"}]}]})]),
+        result(65, "m1-0", answers={"Which one?": "A (Recommended)"}),
+        asst(80, "m2", "end_turn", text="Done."),
+    ]) + "\n")
+    return root, sid
+
+
+def _cost_file(root, sid, branch):
+    """A cost file for a branch whose only session is `sid`: that session's figures, as build_record sums them."""
+    return {**tr.read_session(root / "-p" / f"{sid}.jsonl", []),
+            "task": branch, "branch": branch, "sessions": [sid], "agent_decisions": []}
+
+
+def test_a_session_named_by_two_cost_files_counts_once(tmp_path):
+    root, sid = _session_store(tmp_path)
+    one = tr.facts([_cost_file(root, sid, "a")], root)
+    two = tr.facts([_cost_file(root, sid, "a"), _cost_file(root, sid, "b")], root)
+    assert one["active_s"] == two["active_s"] == 80
+    assert one["decisions"]["answered"] == two["decisions"]["answered"] == 1
+    assert two["waiting"]["question"]["n"] == 1
+    assert two["sessions"] == {"unique": 1, "read_once": 1, "files_counted_as_written": 0}
+
+
+def test_a_cost_file_whose_session_is_not_on_this_machine_is_counted_as_written(tmp_path):
+    root, sid = _session_store(tmp_path)
+    away = _rec(None, sessions=["77770000-0000"], time={"wall_s": 50, "buckets": {"think_reply": 50}},
+                owner_decisions=[{"source": "question", "header": "Elsewhere", "outcome": "followed", "day": "2026-11-21"}])
+    empty = _rec(None, sessions=[], no_session=True, time={"wall_s": 7, "buckets": {"think_reply": 7}})
+    f = tr.facts([_cost_file(root, sid, "a"), away, empty], root)
+    assert f["active_s"] == 80 + 50 + 7
+    assert f["decisions"]["answered"] == 2
+    assert f["sessions"] == {"unique": 2, "read_once": 1, "files_counted_as_written": 2}
+
+
+
+def test_a_session_shared_with_a_file_counted_as_written_is_not_counted_again(tmp_path):
+    """Review of the fold: a file whose other session is not here is counted as written, and it holds the shared
+    session in full. A second file naming only that shared session adds nothing, so the session counts once."""
+    root, sid = _session_store(tmp_path)
+    both = _cost_file(root, sid, "a")
+    both = {**both, "sessions": [sid, "77770000-0000"]}
+    only = _cost_file(root, sid, "b")
+    f = tr.facts([both, only], root)
+    assert f["sessions"] == {"unique": 2, "read_once": 0, "files_counted_as_written": 1}
+    assert f["active_s"] == 80
+
+
+def test_the_report_page_counts_sessions_once_as_the_facts_command_does(tmp_path):
+    """Review of the fold: the retro skill reads the page's facts sections beside facts.json, so both count alike."""
+    root, sid = _session_store(tmp_path)
+    retro = tmp_path / "retro"
+    retro.mkdir()
+    for branch in ("a", "b"):
+        (retro / f"{branch}.json").write_text(json.dumps(_cost_file(root, sid, branch)))
+    page = tmp_path / "data.html"
+    assert tr.main(["report", str(retro), "--html", str(page), "--sessions-root", str(root)]) == 0
+    once = tr._new_sections(tr.facts(tr.load_records(retro), root), html.escape)
+    assert once in page.read_text()
+    assert "in the TOTAL row more than once" in page.read_text()
+
+def test_the_facts_command_counts_sessions_from_the_sessions_root(tmp_path):
+    root, sid = _session_store(tmp_path)
+    retro = tmp_path / "retro"
+    retro.mkdir()
+    for branch in ("a", "b", "c"):
+        (retro / f"{branch}.json").write_text(json.dumps(_cost_file(root, sid, branch)))
+    out = tmp_path / "facts.json"
+    assert tr.main(["facts", str(retro), "--out", str(out), "--sessions-root", str(root)]) == 0
+    f = json.loads(out.read_text())["facts"]
+    assert f["sessions"] == {"unique": 1, "read_once": 1, "files_counted_as_written": 0}
+    assert f["active_s"] == 80

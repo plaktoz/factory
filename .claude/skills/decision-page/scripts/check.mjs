@@ -63,7 +63,31 @@ const out = await page.$eval("#prompt", e => e.value);
 ok(await page.$eval("#out", e => getComputedStyle(e).display !== "none"), "prompt panel is shown");
 ok(new RegExp(`^${first} .*\\[${other}\\] \\(not the recommendation\\)`, "m").test(out), "changed choice appears as 'not the recommendation'");
 ok(new RegExp(`^${last} .*NOT SURE\\. Question: check-question`, "m").test(out), "unsure card carries its question");
-ok((out.match(/\(recommended\)/g) || []).length === cards - 2, "all other cards stay recommended");
+const full = await page.evaluate(() => JSON.parse(document.getElementById("data").textContent).prompt === "full");
+if (full) {
+  // A full prompt stands alone: each card names its source, Claude's understanding and every option turned down.
+  // A header starts with a card id; the preamble may say "NOT SURE" too, so it must not count.
+  const cardIds = new Set(ids);
+  const heads = out.split("\n").filter(l => cardIds.has(l.split(" ")[0])).length;
+  ok(heads === cards && (out.match(/^   Source: /gm) || []).length === cards, "full prompt: a header and a Source line per card");
+  ok(new RegExp(`^${first} [^\\n]*\\n(   .*\\n)*   Not chosen: `, "m").test(out), "full prompt: a decided card lists what was not chosen");
+  const hasUnderstanding = await page.evaluate(id => !!JSON.parse(document.getElementById("data").textContent)
+    .decisions.find(d => d.id === id).understanding, first);
+  const wrong = await page.$(`input[data-wrong="${first}"]`);
+  ok(!hasUnderstanding || wrong, "full prompt: a card with an understanding has its 'This is wrong' box");
+  if (wrong) {
+    await click(`input[data-wrong="${first}"]`);
+    await page.click("#gen");
+    const again = await page.$eval("#prompt", e => e.value);
+    ok(/understanding: .* -> WRONG/.test(again), "full prompt: 'This is wrong' marks the understanding wrong");
+    await click(`input[data-wrong="${first}"]`);
+  }
+  // In full mode the trailing "(recommended)" also appears on "Option:" lines of an unsure card, so count headers only.
+  ok(out.split("\n").filter(l => cardIds.has(l.split(" ")[0]) && l.endsWith("(recommended)")).length === cards - 2,
+     "all other cards stay recommended");
+} else {
+  ok((out.match(/\(recommended\)/g) || []).length === cards - 2, "all other cards stay recommended");
+}
 
 await page.reload();
 ok((await page.$eval(`input[name="${first}"]:checked`, e => e.value)) === other, "choice survives a reload");

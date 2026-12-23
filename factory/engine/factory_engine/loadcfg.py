@@ -18,6 +18,7 @@ from .config import Config
 from .errors import FactoryError
 from .interpolate import is_reference, resolve
 from .repo_rules import check_cleanup_check, refuse_literal_env
+from .types import McpServer
 from .validate import validate
 from .yamlio import load_yaml
 
@@ -108,3 +109,24 @@ def resolve_harness(cfg: Config, harness: str, *, env: Mapping[str, str] = os.en
     if model == "":
         model = None
     return HarnessConfig(command=h.get("command", harness), model=model, args=list(h.get("args") or []), env=resolved_env)
+
+
+def mcp_servers(cfg: Config, stage: str) -> list[McpServer]:
+    """The MCP servers a stage's skill tasks get (module 9, MCP servers): the names in the repo file's
+    `mcp.stages.<stage>`, else `mcp.default`, each defined by `mcp_servers.<name>` in the machine file. A `${...}` in a
+    header or env value is left as written: the adapter resolves it when the attempt starts, so no key is in the request."""
+    allowed = (cfg.repo or {}).get("mcp") or {}
+    names = (allowed.get("stages") or {}).get(stage, allowed.get("default") or [])
+    defined = cfg.machine.get("mcp_servers") or {}
+    out = []
+    for name in names:
+        s = defined.get(name)
+        if not isinstance(s, dict) or not (s.get("url") or s.get("command")):
+            why = "is not in the machine file" if s is None else "has neither url nor command"
+            raise FactoryError("config.invalid", f"stage {stage}: MCP server {name!r} {why}",
+                               hint=f"define mcp_servers.{name} with a url or a command in ~/.factory/config.yaml, "
+                                    f"or remove {name} from mcp in .factory/config/factory.yaml")
+        command = [str(s["command"]), *map(str, s.get("args") or [])] if s.get("command") else None
+        out.append(McpServer(name, s.get("url"), command, {k: str(v) for k, v in (s.get("headers") or {}).items()},
+                             {k: str(v) for k, v in (s.get("env") or {}).items()}))
+    return out

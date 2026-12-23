@@ -1,0 +1,192 @@
+{
+  "task": "field-guide",
+  "branch": "plaktoz/field-guide",
+  "base": "origin/main",
+  "sessions": [
+    "abbfb1bf-0dab-40b8-8f35-f8ba54cd4b4d"
+  ],
+  "commits": 5,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 1087
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "abbfb1bf-0dab-40b8-8f35-f8ba54cd4b4d"
+  ],
+  "time": {
+    "wall_s": 5593.7,
+    "buckets": {
+      "agent_think": 108.6,
+      "think_reply": 1900.5,
+      "investigate": 730.5,
+      "delegate": 76.4,
+      "wait_machine": 1137.1,
+      "github": 38.2,
+      "wait_reply": 1279.4,
+      "records_checks": 13.0,
+      "mixed_shell": 115.1,
+      "commit_hooks": 28.6,
+      "build_product": 49.0,
+      "run_tests": 117.1
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 234,
+      "output": 278222,
+      "cache_creation": 750528,
+      "cache_read": 22206644
+    },
+    "subagent": {
+      "input": 174,
+      "output": 51379,
+      "cache_creation": 376460,
+      "cache_read": 8303167
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 1242743,
+        "reread": 20778044
+      },
+      "delegate": {
+        "new": 12845,
+        "reread": 122207
+      },
+      "think_reply": {
+        "new": 67293,
+        "reread": 1237915
+      },
+      "github": {
+        "new": 72568,
+        "reread": 1976877
+      },
+      "records_checks": {
+        "new": 16056,
+        "reread": 1565399
+      },
+      "mixed_shell": {
+        "new": 9629,
+        "reread": 1412566
+      },
+      "commit_hooks": {
+        "new": 9883,
+        "reread": 796962
+      },
+      "build_product": {
+        "new": 10248,
+        "reread": 562915
+      },
+      "run_tests": {
+        "new": 15732,
+        "reread": 2056926
+      }
+    }
+  },
+  "prompts": {
+    "harness": 6,
+    "instruction": 2,
+    "deliver": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "field-guide-replaces-tutorial",
+      "importance": "medium",
+      "category": "process and records",
+      "commit": "94594a87e"
+    },
+    {
+      "id": "field-guide-replaces-tutorial",
+      "importance": "medium",
+      "category": "process and records",
+      "commit": "e3daf0361"
+    }
+  ],
+  "friction": {
+    "tool_errors": 3,
+    "interrupts": 0,
+    "secret_scans": 4,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 11.0,
+    "PostToolUse": 8.9,
+    "PostToolBatch": 8.5,
+    "Stop": 1.1,
+    "PostToolUseFailure": 0.2
+  },
+  "reply_gaps": {
+    "asked": {
+      "n": 1,
+      "s": 1112.3
+    },
+    "status": {
+      "n": 1,
+      "s": 167.2
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 9,
+      "s": 17.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 4,
+      "s": 4.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh label list": {
+      "calls": 2,
+      "s": 7.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh repo view": {
+      "calls": 1,
+      "s": 1.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 1,
+      "s": 3.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 12,
+      "s": 95.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 12,
+      "s": 177.3,
+      "pure_calls": 2,
+      "pure_s": 76.1
+    },
+    "git commit": {
+      "calls": 4,
+      "s": 12.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 2,
+    "s": 2.2
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 5,
+      "s": 1137.1
+    }
+  }
+}

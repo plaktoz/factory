@@ -206,6 +206,7 @@ def doctor(repo: Path | None, *, as_scheduler: bool = False) -> list[CheckResult
     settings load, and the sandbox and harness checks of 9. Module 3 cannot call 9, 10 or 17A, because they depend on
     3, so this driver composes them. The module 9 checks run on every call (owner decision D2, 2026-11-22)."""
     checks = kit.doctor(repo, as_scheduler=as_scheduler)
+    checks.append(_openspec_check(as_scheduler))
     checks.extend(_harness_checks(as_scheduler))
     if repo is not None and all(c.ok for c in checks if c.name == "repo-config") and any(c.name == "repo-config" for c in checks):
         from . import skills
@@ -218,6 +219,28 @@ def doctor(repo: Path | None, *, as_scheduler: bool = False) -> list[CheckResult
         except FactoryError as e:
             checks.append(CheckResult("toolchains", False, e.message, e.hint))
     return checks
+
+
+OPENSPEC_PIN = "2.4.1"
+
+
+def _openspec_check(as_scheduler: bool) -> CheckResult:
+    """The pinned OpenSpec CLI. The owner installs it; the factory never does (kit-and-configuration)."""
+    import re
+    import shutil
+    env = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "")} if as_scheduler else dict(os.environ)
+    hint = f"install OpenSpec {OPENSPEC_PIN} (npm install -g @fission-ai/openspec@{OPENSPEC_PIN}); the factory does not install it"
+    found = shutil.which("openspec", path=env.get("PATH", ""))
+    if found is None:
+        return CheckResult("openspec", False, f"openspec is not on PATH; the pinned version is {OPENSPEC_PIN}", hint)
+    try:
+        out = subprocess.run([found, "--version"], capture_output=True, text=True, env=env, timeout=30)
+    except (OSError, subprocess.SubprocessError) as e:
+        return CheckResult("openspec", False, f"openspec --version failed ({e}); the pinned version is {OPENSPEC_PIN}", hint)
+    versions = re.findall(r"\d+\.\d+\.\d+", out.stdout)
+    if versions[:1] == [OPENSPEC_PIN]:
+        return CheckResult("openspec", True, f"openspec {OPENSPEC_PIN}", "")
+    return CheckResult("openspec", False, f"openspec is {versions[0] if versions else 'of unknown version'}; the pinned version is {OPENSPEC_PIN}", hint)
 
 
 def _harness_checks(as_scheduler: bool) -> list[CheckResult]:

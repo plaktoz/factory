@@ -99,6 +99,10 @@ The renderer fails only on what would make the page or the prompt wrong: a file 
 - **Order by recommendation**, recommended first.
 - A decision the user already answered (in the spec, an ADR or this session) is not asked again.
 
+## Full prompt
+
+A page with `"prompt": "full"` makes a prompt that stands alone after the page and the branch are gone, for decisions applied in a later session (the `decision-sweep` skill uses it). The page's `preamble` replaces the prompt's opening line. Each card adds `source` (where it lives), `understanding` (Claude's reading of what the author wants, which the owner can mark wrong with a checkbox) and `writeback` (what to post or change once it is decided); `render.py` warns when one is missing. Under each card's line the prompt adds indented `Source:`, `Question:`, `Claude's understanding: ... -> not marked wrong by the owner` (or `WRONG`), `Today:`, `Chosen:`, one `Not chosen:` per other option (or one `Option:` per option on a NOT SURE card), and `Write back:` lines. The card's own line keeps the format below.
+
 ## Prompt format
 
 The page produces one line per decision: `D3 <title>: <option name> [<option id>] (recommended)` or `(not the recommendation)`, with `Note:` for the user's text and `NOT SURE. Question:` when unsure. Do not change this format; step 8 parses it by eye and the check script asserts it.

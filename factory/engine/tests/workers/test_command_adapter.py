@@ -7,6 +7,7 @@ fails in that case, so a missing srt is never a silent pass in a real run.
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -116,7 +117,7 @@ def test_a_missing_binary_is_reported_as_binary_missing_not_a_check_failure(cmd_
 def test_a_command_is_killed_at_its_timeout(cmd_ctx, tmp_path, factory_home, task_dir):
     pid_file = task_dir / "child.pid"
     ctx = cmd_ctx(cmd=["sh", "-c", f"echo $$ > {pid_file}; sleep 30"])
-    result, _ = run(CommandAdapter(dict(os.environ)), ctx, tmp_path, timeout=3)
+    result = run_past_start(CommandAdapter(dict(os.environ)), ctx, tmp_path, pid_file)
     assert result.exit == "timeout"
     assert_pid_gone(pid_file)
 
@@ -129,7 +130,7 @@ def test_a_plugin_script_is_killed_at_its_timeout(cmd_ctx, tmp_path, factory_hom
     (plugin / "scripts" / "slow.py").write_text(
         f"import os, time\nopen({str(pid_file)!r}, 'w').write(str(os.getpid()))\ntime.sleep(30)\n")
     ctx = cmd_ctx(run=RunSpec("scripts/slow.py", None, []), plugin_dir=plugin)
-    result, _ = run(CommandAdapter(dict(os.environ)), ctx, tmp_path, timeout=3)
+    result = run_past_start(CommandAdapter(dict(os.environ)), ctx, tmp_path, pid_file)
     assert result.exit == "timeout"
     assert_pid_gone(pid_file)
 
@@ -143,9 +144,25 @@ def test_a_plugin_function_is_killed_at_its_timeout(cmd_ctx, tmp_path, factory_h
     (plugin / "checks" / "slow.py").write_text(
         f"import os, time\n\ndef scan(ctx):\n    open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n    time.sleep(30)\n")
     ctx = cmd_ctx(run=RunSpec(None, "checks.slow:scan", []), plugin_dir=plugin)
-    result, _ = run(CommandAdapter(dict(os.environ)), ctx, tmp_path, timeout=3)
+    result = run_past_start(CommandAdapter(dict(os.environ)), ctx, tmp_path, pid_file)
     assert result.exit == "timeout"
     assert_pid_gone(pid_file)
+
+
+def run_past_start(adapter, ctx, tmp_path, pid_file, timeout=3):
+    """Start the command, wait until the child has written its PID, then time it out.
+
+    The timeout counts from `wait`, so under load srt could still be starting when a 3 s timeout ran out, and the
+    child never wrote its PID (#408). Waiting for the PID first means the timeout always meets a running child."""
+    handle = adapter.start(ctx, harness("command"), tmp_path / "worker.log")
+    deadline = time.monotonic() + 120
+    while not pid_file.exists():
+        if time.monotonic() >= deadline:
+            adapter.stop(handle)
+            adapter.wait(handle, 5)
+            pytest.fail("the child never started")
+        time.sleep(0.05)
+    return adapter.wait(handle, timeout)
 
 
 def assert_pid_gone(pid_file):
@@ -216,6 +233,87 @@ def test_a_plugin_script_exit_1_is_a_check_failure_and_exit_2_a_task_error(cmd_c
         ad = CommandAdapter(dict(os.environ))
         result, _ = run(ad, ctx, tmp_path)
         assert classify_exit("script", result.exit_code) == want
+
+
+@needs_srt
+def test_a_plugin_function_runs_without_importing_the_engine_package(cmd_ctx, tmp_path, factory_home):
+    """A run's engine is its kit snapshot under the factory home, which srt denies reading, so the runner must not need
+    `factory_engine` to start. The function sees which modules were loaded before it ran."""
+    plugin = tmp_path / "plugin"
+    (plugin / "checks").mkdir(parents=True)
+    (plugin / "checks" / "__init__.py").write_text("")
+    (plugin / "checks" / "seen.py").write_text(
+        "import sys\n\ndef scan(ctx):\n    return {'status': 'passed', 'engine_loaded': 'factory_engine' in sys.modules}\n")
+    ctx = cmd_ctx(run=RunSpec(None, "checks.seen:scan", []), plugin_dir=plugin)
+    result, log = run(CommandAdapter(dict(os.environ)), ctx, tmp_path)
+    assert result.exit == "ok"
+    assert '"engine_loaded": false' in log.read_text()
+
+
+PLUGIN_READS_AND_WRITES = {
+    "script": ("scripts/probe.py", "import pathlib, sys\n{body}\n", lambda: RunSpec("scripts/probe.py", None, [])),
+    "python": ("checks/probe.py", "import pathlib\n\ndef scan(ctx):\n{body}\n    return {{'status': 'passed'}}\n",
+               lambda: RunSpec(None, "checks.probe:scan", [])),
+}
+
+
+def _plugin_probe(tmp_path, kind, lines):
+    plugin = tmp_path / f"plugin-{kind}"
+    rel, template, spec = PLUGIN_READS_AND_WRITES[kind]
+    indent = "" if kind == "script" else "    "
+    (plugin / rel).parent.mkdir(parents=True, exist_ok=True)
+    (plugin / rel).parent.joinpath("__init__.py").write_text("")
+    (plugin / rel).write_text(template.format(body="\n".join(indent + line for line in lines)))
+    return plugin, spec()
+
+
+@needs_srt
+@pytest.mark.parametrize("kind", ["script", "python"])
+def test_a_plugin_script_or_function_cannot_read_the_factory_home(cmd_ctx, tmp_path, factory_home, task_dir, kind):
+    secret = factory_home / "config.yaml"
+    secret.write_text("secret: value\n")
+    plugin, spec = _plugin_probe(tmp_path, kind, [f"print(pathlib.Path({str(secret)!r}).read_text())"])
+    result, log = run(CommandAdapter(dict(os.environ)), cmd_ctx(run=spec, plugin_dir=plugin), tmp_path)
+    assert result.exit == "failed" and result.exit_code != 0
+    assert "secret: value" not in log.read_text()
+
+
+@needs_srt
+@pytest.mark.parametrize("kind", ["script", "python"])
+def test_a_plugin_script_or_function_writes_only_inside_the_worktree_and_task_folder(cmd_ctx, tmp_path, factory_home,
+                                                                                     worktree, task_dir, kind):
+    inside, task_file, outside = worktree / f"{kind}.txt", task_dir / f"{kind}.txt", tmp_path / f"outside-{kind}.txt"
+    ad = CommandAdapter(dict(os.environ))
+    results = []
+    for target in (inside, task_file, outside):
+        plugin, spec = _plugin_probe(tmp_path, kind, [f"pathlib.Path({str(target)!r}).write_text('x')"])
+        results.append(run(ad, cmd_ctx(run=spec, plugin_dir=plugin), tmp_path)[0].exit)
+    assert results == ["ok", "ok", "failed"]
+    assert inside.exists() and task_file.exists() and not outside.exists()
+
+
+@needs_srt
+def test_a_plugin_script_argument_with_shell_syntax_reaches_it_as_one_argument_and_creates_no_file(cmd_ctx, tmp_path,
+                                                                                                    factory_home,
+                                                                                                    task_dir):
+    plugin = tmp_path / "plugin"
+    (plugin / "scripts").mkdir(parents=True)
+    (plugin / "scripts" / "args.py").write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+    argv = ["c;touch X", "$(touch Y)"]
+    ctx = cmd_ctx(run=RunSpec("scripts/args.py", None, argv), plugin_dir=plugin)
+    result, log = run(CommandAdapter(dict(os.environ)), ctx, tmp_path)
+    assert result.exit == "ok"
+    assert json.loads(log.read_text().strip().splitlines()[-1]) == argv
+    assert not any((d / n).exists() for d in (task_dir, tmp_path, Path.cwd()) for n in ("X", "Y"))
+
+
+@needs_srt
+@pytest.mark.parametrize("returned, code", [("True", 0), ("{'passed': False}", 1), ("{'status': 'boom'}", 2)])
+def test_a_plugin_function_result_arrives_as_its_exit_code_through_srt(cmd_ctx, tmp_path, factory_home, returned, code):
+    plugin, spec = _plugin_probe(tmp_path, "python", [])
+    (plugin / "checks" / "probe.py").write_text(f"def scan(ctx):\n    return {returned}\n")
+    result, _ = run(CommandAdapter(dict(os.environ)), cmd_ctx(run=spec, plugin_dir=plugin), tmp_path)
+    assert result.exit_code == code
 
 
 # ---- the sandbox, commands and the write boundary --------------------------------------------------------------

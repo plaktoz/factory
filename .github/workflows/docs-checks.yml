@@ -1,12 +1,14 @@
 # The four docs checks (AGENTS.md, "Delivering"; openspec/specs/process/spec.md, D1 of 2026-11-24).
-# The four docs checks and the engine and launcher unit tiers (#380); the full suites are not run here. Settings (auto-merge, the required check on main)
+# The four docs checks, the engine and launcher unit tiers (#380) and the script and skill tests (#405, #429); the full suites are not run here. Settings (auto-merge, the required check on main)
 # are the owner's and are not set by this file.
 name: docs-checks
 
 on:
   pull_request:
-    # The default three, plus auto_merge_enabled, so the owner-merge step re-runs when auto-merge is turned on.
-    types: [opened, synchronize, reopened, auto_merge_enabled]
+    # The default three, plus auto_merge_enabled, so the owner-merge step re-runs when auto-merge is turned on, and
+    # edited, so it re-runs when a session moves the base to an integration branch. The job is never skipped on an
+    # edit: a skipped run counts as passing, so a title edit could turn a red check green.
+    types: [opened, synchronize, reopened, auto_merge_enabled, edited]
   push:
     branches: [main]
 
@@ -44,6 +46,20 @@ jobs:
         working-directory: factory/launcher
         run: python -m pytest tests -m unit -q -p no:cacheprovider
 
+      # Issues #405 and #429: the tests of the repo's scripts and skills sit outside both pytest testpaths, so no step
+      # ran them and a change to the merge gate or the cost file writer could merge red. They need only git; each
+      # skill test puts its own stub CLIs on PATH.
+      - name: scripts tests
+        run: python -m pytest scripts -q -p no:cacheprovider -n auto
+
+      # Every test file under .claude/skills, found by name, so a new skill's tests run without a new line here.
+      - name: skill tests
+        run: |
+          set -e
+          files=$(find .claude/skills -name 'test_*.py' | sort)
+          [ -n "$files" ] || { echo "no skill tests found"; exit 1; }
+          for f in $files; do echo "== $f"; python3 -I "$f"; done
+
       - name: records
         # gh reads pull requests and issues for check 9; here gh is always logged in, so a skip fails the job (rerun a GitHub flake).
         env:
@@ -60,11 +76,12 @@ jobs:
         run: python3 -I scripts/docs-check/contracts.py .
 
       # A signal, not a guarantee: the session's own run of the script before it turns on auto-merge is the gate
-      # (AGENTS.md, "Delivering"). This step fails while auto-merge is on for a pull request only the owner may merge.
-      # It runs the base branch's copy of the script, so the pull request cannot change what it checks. GitHub can
-      # still merge on an earlier green run, and a pull request can edit this file. The owner kept the session as the
-      # gate (process row 2026-12-19-github-enforces-owner-only-merges). While auto-merge is off the step passes, so the owner's own
-      # merge is not blocked.
+      # (AGENTS.md, "Delivering"). GitHub can still merge on an earlier green run, and a pull request can edit this
+      # file. The owner kept the session as the gate (process row 2026-12-19-github-enforces-owner-only-merges).
+      # Into main: the step fails while auto-merge is on for a pull request only the owner may merge, using main's
+      # copy of the script, and passes while auto-merge is off, so the owner's own merge is not blocked.
+      # Into integration-*: main's copy decides whether this is an item or a catch-up (process spec, "Integration
+      # branch", "Main's gate for every item").
       - name: owner-merge
         if: github.event_name == 'pull_request'
         env:
@@ -72,6 +89,10 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.base_ref }}
         run: |
+          case "$BASE" in integration-*)
+            git show "origin/main:scripts/docs-check/owner_merge.py" > "${RUNNER_TEMP}/owner_merge.py"
+            exec python3 -I "${RUNNER_TEMP}/owner_merge.py" --item "origin/${BASE}" ;;
+          esac
           auto=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '.auto_merge != null') || {
             echo "owner-merge: could not read the pull request's auto-merge state"; exit 1; }
           if [ "$auto" = "true" ]; then
