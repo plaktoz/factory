@@ -1,0 +1,288 @@
+{
+  "task": "closeout-integration-2026-12-22",
+  "branch": "plaktoz/closeout-integration-2026-12-22",
+  "base": "origin/main",
+  "sessions": [
+    "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
+  ],
+  "commits": 3,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 4
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
+  ],
+  "time": {
+    "wall_s": 35253.9,
+    "buckets": {
+      "agent_think": 1.4,
+      "think_reply": 2043.2,
+      "investigate": 606.2,
+      "github": 251.7,
+      "records_checks": 115.4,
+      "commit_hooks": 121.0,
+      "wait_machine": 154.6,
+      "delegate": 2.6,
+      "deliver_chain": 15.5,
+      "mixed_shell": 446.0,
+      "away": 31496.3
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 232,
+      "output": 221421,
+      "cache_creation": 345496,
+      "cache_read": 15626744
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 453219,
+        "reread": 9322868
+      },
+      "github": {
+        "new": 68277,
+        "reread": 2352845
+      },
+      "records_checks": {
+        "new": 20339,
+        "reread": 910409
+      },
+      "commit_hooks": {
+        "new": 3285,
+        "reread": 509134
+      },
+      "wait_machine": {
+        "new": 551,
+        "reread": 163080
+      },
+      "think_reply": {
+        "new": 2355,
+        "reread": 347960
+      },
+      "delegate": {
+        "new": 513,
+        "reread": 170238
+      },
+      "deliver_chain": {
+        "new": 2074,
+        "reread": 172056
+      },
+      "mixed_shell": {
+        "new": 16536,
+        "reread": 1678154
+      }
+    }
+  },
+  "prompts": {
+    "harness": 2,
+    "handoff": 2
+  },
+  "owner_decisions": [
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "Approve the stop-waiting hook spec",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "spec wording",
+      "category": "spec and design",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "Ship the research workflow",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D3",
+      "header": "Plugin stage source and non-blocking stages",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D4",
+      "header": "When a feature run asks you an architecture question",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 2,
+    "interrupts": 0,
+    "secret_scans": 8,
+    "slow": [
+      [
+        121,
+        "cat > /tmp/doctor-issue.md <<'EOF'\n### What happened\n\n`opens"
+      ],
+      [
+        130,
+        "python3 -I .claude/skills/adversarial-review/review.py run \""
+      ],
+      [
+        205,
+        "python3 -I scripts/docs-check/records.py . | tail -1 && git "
+      ],
+      [
+        165,
+        "python3 -I .claude/skills/adversarial-review/review.py run \""
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 10.5,
+    "PostToolUse": 8.2,
+    "PostToolBatch": 7.8,
+    "PostToolUseFailure": 0.2,
+    "Stop": 0.2
+  },
+  "reply_gaps": {},
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 23,
+      "s": 329.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr list": {
+      "calls": 3,
+      "s": 6.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 3,
+      "s": 4.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh repo view": {
+      "calls": 1,
+      "s": 0.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 12,
+      "s": 340.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh api repos": {
+      "calls": 2,
+      "s": 2.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh label list": {
+      "calls": 1,
+      "s": 0.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr checks": {
+      "calls": 1,
+      "s": 2.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 2,
+      "s": 126.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 8,
+      "s": 355.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 4,
+      "s": 151.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 4,
+      "s": 32.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 2,
+      "s": 18.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 2,
+      "s": 128.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr view": {
+      "calls": 4,
+      "s": 28.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue comment": {
+      "calls": 1,
+      "s": 5.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue close": {
+      "calls": 1,
+      "s": 3.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 4,
+    "s": 26.4
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 1,
+      "s": 153.0
+    }
+  }
+}
