@@ -3,7 +3,7 @@ scope: repo
 repo: factory
 topic: doctor-checks-personal-claude-md
 status: proposed
-supersedes: []  # it amends the module 9 row 2026-11-22-owner-calls D2 always-full and supersedes no ADR as a whole
+supersedes: []  # options 1-3 amend or reopen module 9 row 2026-11-22-owner-calls D2 always-full; it supersedes no ADR as a whole
 ---
 
 # How `factory doctor` checks that a personal CLAUDE.md does not reach a worker
@@ -30,7 +30,7 @@ Recommended: option 1.
 ## Options considered
 
 1. **A check on every `doctor` run, with its positive control (recommended).** It is its own `CheckResult` ("personal instructions"). A worker runs under a throwaway `HOME` that holds only a sentinel `CLAUDE.md`, and the check fails when the reply carries the sentinel. A second call, with user settings allowed, must show the sentinel. If it does not, the check fails, because then a pass proves nothing.
-   - For: the canary and the isolation probe stay as they are, and each check fails under its own name. A Claude Code release, a model or a gateway that loads user instructions despite `--setting-sources project`, or ignores the sentinel, is found on the next `doctor` run, as the row wants.
+   - For: the canary and the isolation probe stay as they are, and each check fails under its own name. A Claude Code release that loads user instructions despite `--setting-sources project`, or a model that ignores the sentinel, is found on the next `doctor` run, as the row wants.
    - Against: two more short calls on every `doctor` run, not yet measured (the row priced its two calls at 20 s, so about 20 s more is a fair guess). It changes the row's Rule and Why cells from two model calls to four. A model that ignores the sentinel once fails the control, and `doctor` fails with no leak until a rerun (nothing in code waits on `doctor`, but the operator walkthrough says it must pass before scheduling). The two calls are separate, so a control that passes shows the model obeys the sentinel on that run, not that the other call's reply would have shown it.
 2. **The same check without the control on every run:** one more call per run, and the control is run by hand, as the live test's was on 2026-11-26.
    - For: half the added spend of option 1.
@@ -47,8 +47,8 @@ Not offered: putting the sentinel into the sandbox canary's call. No route the c
 ## What every option that checks must do
 
 - The check's worker gets a real worker's environment and command line (`child_env`, and `_argv(conf, ...)` with the machine file's `harnesses.claude.args`), with only `HOME` changed, and with `CLAUDE_CONFIG_DIR` pointed into the throwaway `HOME` when the machine file declares it. The build says in module 9 how the control turns user settings on when those args set `--setting-sources` themselves.
-- A call that fails, times out or gives no complete reply fails the check. Only a complete reply with no sentinel passes.
-- It checks one file, the user `CLAUDE.md` (`$HOME/.claude/CLAUDE.md`, or under `CLAUDE_CONFIG_DIR`). A `CLAUDE.md` in a parent folder of the worktree is #486. A managed policy file is set by the machine's administrator, not by the owner's personal setup, so it is not a personal instruction; the new criterion says so, and the owner can reject that reading in the answer. A project file in the target repo that imports a home file (`@~/...`) does reach a worker, because workers keep the real `HOME`. It is the target repo's own content, so the new criterion names it as not checked. If the owner wants it covered, the answer says so and it becomes its own issue, as #486 is. The fold adds a module 9 criterion for this file. L322 keeps its subject (the probe worker: plugins, hooks, MCP servers) and points to the new criterion for instructions.
+- A call that fails, times out or gives no complete reply fails the check. The check call passes only on a complete reply without the sentinel; option 1's control passes only on a complete reply with it.
+- It checks the user instructions, the `CLAUDE.md` and any rules files in the user config folder (`$HOME/.claude/`, or `CLAUDE_CONFIG_DIR`); a sentinel in the `CLAUDE.md` stands for them all, since one flag leaves out the whole folder. A `CLAUDE.md` in a parent folder of the worktree is #486. A managed policy file is set by the machine's administrator, not by the owner's personal setup, so it is not a personal instruction; the new criterion says so, and the owner can reject that reading in the answer. A project file in the target repo that imports a home file (`@~/...`) does reach a worker, because workers keep the real `HOME`. It is the target repo's own content, so the new criterion names it as not checked. If the owner wants it covered, the answer says so and it becomes its own issue, as #486 is. The fold adds a module 9 criterion for this file. L322 keeps its subject (the probe worker: plugins, hooks, MCP servers) and points to the new criterion for instructions.
 
 How the check is built is the build's choice, under these rules.
 
