@@ -51,7 +51,7 @@ The build, not this ADR, settles the rest. These rules are part of what the owne
 - The check's worker gets the environment a real worker gets (`child_env`), with only `HOME` changed.
 - A call that fails, times out or gives no reply fails the check. It never passes for want of a sentinel.
 - The check carries a positive control: the same setup with user settings allowed must show the sentinel. The build decides whether that control runs once, on a model or Claude Code version change, or on every run, and it says so in module 9. If it runs on every run, that is one more call.
-- The throwaway `HOME` sits under `factory_home()/tmp`, outside the deny list's reach for that worker, and doctor removes it as it removes its other scratch folders.
+- The throwaway `HOME` sits where doctor keeps its other scratch folders (`factory_home()/tmp`) and is removed the same way. The factory home is on the deny list, so the positive control shows whether Claude Code still loads a `CLAUDE.md` there.
 
 ## Why
 
