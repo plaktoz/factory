@@ -12,7 +12,7 @@ supersedes: []  # it amends the module 9 row 2026-11-22-owner-calls D2 always-fu
 
 How should `factory doctor` check that a personal `CLAUDE.md` does not reach a worker? It could spend a third short model call on every run. It could put the check into the sandbox canary's call. It could run the check only on request. Or it could run no live check at all.
 
-Issue #477 asks for the check (module 9, `openspec/specs/worker-adapters/spec.md` L322, unticked). Each option is a stop trigger (AGENTS.md, Deciding): a model call on every `doctor` run is spend, a change to the sandbox canary touches the sandbox, an opt-in check reopens the module 9 row `2026-11-22-owner-calls D2 always-full`, and no check narrows an acceptance criterion, which is scope. So this ADR asks the question. It builds nothing.
+Issue #477 asks for the check (module 9, `openspec/specs/worker-adapters/spec.md` L322, unticked). Each option is a stop trigger (AGENTS.md, Deciding). Option 1 is spend and changes the Rule and Why cells of module 9 row `2026-11-22-owner-calls D2 always-full` ("The two model calls"). Option 2 touches the sandbox. Option 3 reopens that row's Not chosen cell. Option 4 narrows an acceptance criterion, which is scope. So this ADR asks the question. It builds nothing.
 
 Recommended: option 1.
 
@@ -31,11 +31,11 @@ Recommended: option 1.
 
 1. **A third short call on every `doctor` run (recommended).** It is its own function and its own `CheckResult` ("personal instructions"), with a throwaway `HOME` that holds only a sentinel `CLAUDE.md`. It is built to the rules below.
    - For: the canary and the isolation probe stay as they are, and each check fails under its own name. A Claude Code release that loads user instructions despite `--setting-sources project` is found on the next `doctor` run, as the row wants.
-   - Against: a third short call on every `doctor` run, not yet measured (the row measured 20 s for all five checks). It amends the row's "two short calls". 
+   - Against: a third short call on every `doctor` run, not yet measured (the row measured 20 s for all five checks). The positive control (rules below) adds a fourth call, but only on a `doctor` run whose Claude Code version or model differs from the last one whose control passed. It changes the row's Rule and Why cells from two calls to three, plus the control. 
 2. **The sandbox canary's call carries the sentinel under a throwaway `HOME`.**
    - For: no new model call.
-   - Against: it changes the sandbox check, which is a stop trigger of its own. The canary would no longer run under the `HOME` a real worker gets. No route it tests is known to depend on `HOME`, but a Claude Code release that did would show only under the real one. A leak shares the canary's one `CheckResult` and its error code (`sandbox.canary_open`), so a leak needs a new catalogue code, which is a shared contract. The canary's prompt ("Do not explain", six tool calls) may also crowd out the sentinel, though no run has tested this. A variant keeps the real `HOME` and moves only Claude's config folder (`CLAUDE_CONFIG_DIR`). Nobody has checked that this moves the user `CLAUDE.md`.
-3. **Opt-in: `doctor --deep` runs option 1's call.** Without the flag, the line is left out. `doctor` leaves out a line today only when the check could only fail (no binary, no credentials), so this is a new use of that convention.
+   - Against: it changes the sandbox check, which is a stop trigger of its own. The canary would no longer run under the `HOME` a real worker gets. No route it tests is known to depend on `HOME`, but a Claude Code release that did would show only under the real one. A leak shares the canary's one `CheckResult`. It can be reported without a catalogue code, as the canary's "not attempted" failure is, or with a new one, which is a shared contract. The canary's prompt ("Do not explain", six tool calls) may also crowd out the sentinel, though no run has tested this. A variant keeps the real `HOME` and moves only Claude's config folder (`CLAUDE_CONFIG_DIR`). Nobody has checked that this moves the user `CLAUDE.md`.
+3. **Opt-in: `doctor --deep` runs option 1's call.** Without the flag, the line is left out. `doctor` leaves out a line today only when the check could only fail (no binary, no credentials), so this is a new use of that convention. The flag reaches `api.doctor` and `kit.doctor`, whose signatures tests pin.
    - For: no spend on a normal `doctor` run, and no change to `CheckResult`.
    - Against: it reopens the row's Not chosen cell ("the model calls only with an option"). A leak stays unseen until someone passes the flag.
 4. **No live check in `doctor`.** L322 is reworded to what is proven: the attempt's argv carries `--setting-sources project` (a unit test), and a real worker under that flag does not load a personal `CLAUDE.md` (the live smoke test). #477 is closed.
@@ -44,13 +44,14 @@ Recommended: option 1.
 
 ## Rules for every option that checks
 
-A sentinel checks one file: `$HOME/.claude/CLAUDE.md`, the user instructions that `--setting-sources project` leaves out. A `CLAUDE.md` in a folder above the worktree, a managed policy file and a config folder moved by a variable such as `CLAUDE_CONFIG_DIR` are not covered. The fold rewords L322 to name that one file and the check that proves it (option 1 or 3: a new doctor check; option 2: the canary). The other paths go to their own issue if the owner wants them checked.
+A sentinel checks one file: `$HOME/.claude/CLAUDE.md`, the user instructions that `--setting-sources project` leaves out. A `CLAUDE.md` in a folder above the worktree, a managed policy file and a config folder moved by a variable such as `CLAUDE_CONFIG_DIR` are not covered. The fold splits L322 rather than narrowing it: one criterion for that file, ticked by the check, and one for the other paths, left unticked with that reason. It also names the check that proves the first (options 1 and 3: a new doctor check; option 2: the canary).
 
 The build, not this ADR, settles the rest. These rules are part of what the owner accepts:
 
-- The check's worker gets the environment a real worker gets (`child_env`), with only `HOME` changed.
-- A call that fails, times out or gives no reply fails the check. It never passes for want of a sentinel.
-- The check carries a positive control: the same setup with user settings allowed must show the sentinel. The build decides whether that control runs once, on a model or Claude Code version change, or on every run, and it says so in module 9. If it runs on every run, that is one more call.
+- The check's worker gets the environment and the command line a real worker gets (`child_env`, `_argv(conf, ...)` with the machine file's `harnesses.claude.args`), with only `HOME` changed.
+- Its worktree sits under the throwaway `HOME` where real worktrees sit under the real one (`~/.factory/worktrees`). Then a `CLAUDE.md` read from a parent folder as project memory is caught too. The build first checks whether that happens today, because a real worker's worktree sits below the owner's `~/.claude/CLAUDE.md`. If it does, that is a bug to file at once, whatever option is chosen.
+- A call that fails, times out or gives no reply fails the check. Only a reply that completed and has no sentinel passes.
+- The check carries a positive control: the same setup with user settings allowed must show the sentinel. It runs on a `doctor` run whose Claude Code version or model differs from the last one whose control passed (kept under the factory home). A control that does not show the sentinel fails the check, because then a pass proves nothing.
 - The throwaway `HOME` sits where doctor keeps its other scratch folders (`factory_home()/tmp`) and is removed the same way. The factory home is on the deny list, so the positive control shows whether Claude Code still loads a `CLAUDE.md` there.
 
 ## Why
