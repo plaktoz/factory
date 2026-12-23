@@ -1,0 +1,212 @@
+{
+  "task": "tasks-paste-sweep-2026-12-22-b",
+  "branch": "plaktoz/tasks-paste-sweep-2026-12-22-b",
+  "base": "origin/main",
+  "sessions": [
+    "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
+  ],
+  "commits": 2,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 4
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
+  ],
+  "time": {
+    "wall_s": 3098.2,
+    "buckets": {
+      "agent_think": 1.4,
+      "think_reply": 1973.5,
+      "investigate": 409.9,
+      "github": 195.0,
+      "records_checks": 115.4,
+      "commit_hooks": 121.0,
+      "wait_machine": 154.6,
+      "delegate": 2.6,
+      "deliver_chain": 15.5,
+      "mixed_shell": 109.3
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 196,
+      "output": 209105,
+      "cache_creation": 159259,
+      "cache_read": 12296511
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 277398,
+        "reread": 8317639
+      },
+      "github": {
+        "new": 56901,
+        "reread": 1182322
+      },
+      "records_checks": {
+        "new": 20339,
+        "reread": 910409
+      },
+      "commit_hooks": {
+        "new": 3285,
+        "reread": 509134
+      },
+      "wait_machine": {
+        "new": 551,
+        "reread": 163080
+      },
+      "think_reply": {
+        "new": 552,
+        "reread": 163515
+      },
+      "delegate": {
+        "new": 513,
+        "reread": 170238
+      },
+      "deliver_chain": {
+        "new": 2074,
+        "reread": 172056
+      },
+      "mixed_shell": {
+        "new": 6947,
+        "reread": 708118
+      }
+    }
+  },
+  "prompts": {
+    "harness": 2,
+    "handoff": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 2,
+    "interrupts": 0,
+    "secret_scans": 5,
+    "slow": [
+      [
+        121,
+        "cat > /tmp/doctor-issue.md <<'EOF'\n### What happened\n\n`opens"
+      ],
+      [
+        130,
+        "python3 -I .claude/skills/adversarial-review/review.py run \""
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 8.8,
+    "PostToolUse": 6.7,
+    "PostToolBatch": 6.4,
+    "PostToolUseFailure": 0.2,
+    "Stop": 0.1
+  },
+  "reply_gaps": {},
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 14,
+      "s": 209.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr list": {
+      "calls": 2,
+      "s": 2.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 3,
+      "s": 4.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh repo view": {
+      "calls": 1,
+      "s": 0.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 9,
+      "s": 116.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh api repos": {
+      "calls": 2,
+      "s": 2.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh label list": {
+      "calls": 1,
+      "s": 0.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr checks": {
+      "calls": 1,
+      "s": 2.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 2,
+      "s": 126.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 5,
+      "s": 130.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 2,
+      "s": 64.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 2,
+      "s": 13.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 1,
+      "s": 6.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 1,
+      "s": 62.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 2,
+    "s": 1.9
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 1,
+      "s": 153.0
+    }
+  }
+}

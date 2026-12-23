@@ -250,6 +250,7 @@ def summarize(run_dirs: list[Path], *, since: date | None = None) -> UsageReport
   - A record written after a torn last line starts on a new line. The torn line is skipped, and the new record is read, so its attempt can finish.
   - When the last line for an attempt is unreadable, the last readable line for that attempt is used. An unreadable line never hides an earlier whole line.
   - `start_attempt` writes one `usage_unreadable` event for each unreadable line, with the task id and the line number, to the run's `events.jsonl`. If that write fails (an `OSError`), the warning is skipped, the attempt still starts and gets its number, and the next `start_attempt` tries again, because the line is still unreported. The owner chose this over failing the attempt (2026-11-24). A line is reported once: before writing, `start_attempt` reads `events.jsonl` and skips a line whose task id and line number already appear in a `usage_unreadable` event. Read paths (`read_usage`, `summarize`) write nothing.
+  - `start_attempt` is called under the run lock, on the engine thread that holds it: today its only caller outside tests is `_start_task`, reached from `_execute_tasks`, whose thread owns the lock and does every state write (module 6), while worker threads only wait. `start_attempt` takes no lock itself, so its read-then-append numbering is safe only while every caller holds the run lock; a new caller must too. A failed `usage_unreadable` append does not block the attempt (above). Decision `start-attempt-runs-under-the-run-lock`.
 
 Acceptance criteria:
 
