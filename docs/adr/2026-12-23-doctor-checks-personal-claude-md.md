@@ -31,7 +31,7 @@ Recommended: option 1.
 
 1. **A check on every `doctor` run, with its positive control (recommended).** It is its own `CheckResult` ("personal instructions"). A worker runs under a throwaway `HOME` that holds only a sentinel `CLAUDE.md`, and the check fails when the reply carries the sentinel. A second call, with user settings allowed, must show the sentinel. If it does not, the check fails, because then a pass proves nothing.
    - For: the canary and the isolation probe stay as they are, and each check fails under its own name. A Claude Code release, a model or a gateway that loads user instructions despite `--setting-sources project`, or ignores the sentinel, is found on the next `doctor` run, as the row wants.
-   - Against: two more short calls on every `doctor` run, not yet measured (the row measured 20 s for all five checks). It changes the row's Rule and Why cells from two model calls to four. A model that ignores the sentinel once fails the control, and `doctor` fails with no leak, which blocks scheduling until a rerun. The two calls are separate, so a control that passes shows the model obeys the sentinel on that run, not that the other call's reply would have shown it.
+   - Against: two more short calls on every `doctor` run, not yet measured (the row measured 20 s for all five checks). It changes the row's Rule and Why cells from two model calls to four. A model that ignores the sentinel once fails the control, and `doctor` fails with no leak until a rerun (nothing in code waits on `doctor`, but the operator walkthrough says it must pass before scheduling). The two calls are separate, so a control that passes shows the model obeys the sentinel on that run, not that the other call's reply would have shown it.
 2. **The same check without the control on every run:** one more call per run, and the control is run by hand, as the live test's was on 2026-11-26.
    - For: half the added spend of option 1.
    - Against: a model or gateway that ignores the sentinel gives a pass that nothing on that run tested. It changes the row's cells from two calls to three.
@@ -42,13 +42,13 @@ Recommended: option 1.
    - For: no spend and no row change.
    - Against: it narrows an acceptance criterion, which is a scope change. A Claude Code release that changes how instructions load is found only when someone runs the live smoke test by hand.
 
-Not offered: putting the sentinel into the sandbox canary's call. No route the canary tests is known to depend on `HOME`, so it would save one call. But a leak would share the canary's `CheckResult`, the control would be a second canary run (six tool calls) that costs more than option 1's control, and it changes the sandbox check, which is its own stop trigger.
+Not offered: putting the sentinel into the sandbox canary's call. No route the canary tests is known to depend on `HOME`, so it would save one call. But a leak would share the canary's `CheckResult`, the canary's prompt (six tool calls, "Do not explain") has never been shown to let the sentinel through, and it changes the sandbox check, which is its own stop trigger.
 
 ## What every option that checks must do
 
 - The check's worker gets a real worker's environment and command line (`child_env`, and `_argv(conf, ...)` with the machine file's `harnesses.claude.args`), with only `HOME` changed, and with `CLAUDE_CONFIG_DIR` pointed into the throwaway `HOME` when the machine file declares it. The build says in module 9 how the control turns user settings on when those args set `--setting-sources` themselves.
 - A call that fails, times out or gives no complete reply fails the check. Only a complete reply with no sentinel passes.
-- It checks one file, the user `CLAUDE.md` (`$HOME/.claude/CLAUDE.md`, or under `CLAUDE_CONFIG_DIR`). A `CLAUDE.md` in a parent folder of the worktree is #486. A managed policy file is set by the machine's administrator, not by the owner's personal setup, so it is not a personal instruction; the new criterion says so. The fold adds a module 9 criterion for this file. L322 keeps its subject (the probe worker: plugins, hooks, MCP servers) and points to the new criterion for instructions.
+- It checks one file, the user `CLAUDE.md` (`$HOME/.claude/CLAUDE.md`, or under `CLAUDE_CONFIG_DIR`). A `CLAUDE.md` in a parent folder of the worktree is #486. A managed policy file is set by the machine's administrator, not by the owner's personal setup, so it is not a personal instruction; the new criterion says so, and the owner can reject that reading in the answer. A project file in the target repo that imports a home file (`@~/...`) is project content the repo's owner chose, not the factory's owner's setup; the new criterion names it as not checked. The fold adds a module 9 criterion for this file. L322 keeps its subject (the probe worker: plugins, hooks, MCP servers) and points to the new criterion for instructions.
 
 How the check is built is the build's choice, under these rules.
 
@@ -59,8 +59,8 @@ Option 1 meets the row's aim (find a fault at once). It is the only option that 
 ## Consequences
 
 - Every option: the fold adds a module 9 row with Id `2026-12-23-doctor-checks-personal-claude-md`. #477 is then built or closed.
-- Options 1 and 2: the row's Rule and Why cells change to the new count of calls, with the 20 s marked as measured before this row. A function in `claude.py` with a stub test for each rule above, `doctor`'s list in `api.py` and its test (`tests/kit/test_doctor_harness.py` lists the check names), the new module 9 criterion, and the drivers spec's `doctor` line. The new criterion is ticked after a live `doctor` run, with its `doctor` output pasted into the tick.
-- Option 3: option 1's function, plus a `--deep` flag through `api.doctor` and both doctor front ends (`factory_engine/cli.py`, `factory_launcher/cli.py`), whose signatures tests pin. The row's Not chosen cell changes.
+- Options 1 and 2: the row's Rule and Why cells change to the new count of calls, with the 20 s marked as measured before this row. A function in `claude.py` with a stub test for each rule above (and, for option 1, a test that a control reply with no sentinel fails the check), `doctor`'s list in `api.py` and its test (`tests/kit/test_doctor_harness.py` lists the check names), the new module 9 criterion, and the drivers spec's `doctor` line. The new criterion is ticked after a live `doctor` run, with its `doctor` output pasted into the tick.
+- Option 3: option 1's function, plus a `--deep` flag through `api.doctor` and both doctor front ends (`factory_engine/cli.py`, `factory_launcher/cli.py`): the drivers spec's command table and `api.doctor` signature line, and the command-table tests in both kits. The row's Not chosen cell changes.
 - Option 4: L322's instructions part is reworded and ticked from the two tests. #477 is closed as not planned.
 - This ADR goes on the next decision page as a card. Until it is answered, #477 stays open and parked.
 
