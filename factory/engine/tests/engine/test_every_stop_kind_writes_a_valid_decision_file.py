@@ -2,7 +2,7 @@
 file it writes validates against factory/schemas/decision.schema.json. An approval packet offers approve, rework and
 reject. A file that does not validate keeps the run at its stop with `decision_rejected`, and is never skipped or
 overwritten. The architecture kind (`decision`) is written by the architect skill and no shipped workflow reaches it, so
-it is not an engine stop (module 5, "No architecture stage")."""
+it is not an engine stop (module 5, "Architecture stop for a labelled request", not built, #476)."""
 
 import ast
 import inspect
