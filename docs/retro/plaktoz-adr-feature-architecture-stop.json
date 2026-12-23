@@ -1,0 +1,324 @@
+{
+  "task": "adr-feature-architecture-stop",
+  "branch": "plaktoz/adr-feature-architecture-stop",
+  "base": "origin/main",
+  "sessions": [
+    "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 61
+  },
+  "adrs_added": 1,
+  "agent_runs": [
+    "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
+  ],
+  "time": {
+    "wall_s": 41671.0,
+    "buckets": {
+      "agent_think": 1.4,
+      "think_reply": 2459.1,
+      "investigate": 2509.3,
+      "github": 303.4,
+      "records_checks": 127.1,
+      "commit_hooks": 351.1,
+      "wait_machine": 2636.0,
+      "delegate": 2.6,
+      "deliver_chain": 15.5,
+      "mixed_shell": 1763.9,
+      "away": 31496.3,
+      "push_hooks": 5.3
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 364,
+      "output": 284343,
+      "cache_creation": 1938870,
+      "cache_read": 29933803
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 1307612,
+        "reread": 16474046
+      },
+      "github": {
+        "new": 299964,
+        "reread": 3922489
+      },
+      "records_checks": {
+        "new": 30425,
+        "reread": 1822843
+      },
+      "commit_hooks": {
+        "new": 10473,
+        "reread": 1018278
+      },
+      "wait_machine": {
+        "new": 551,
+        "reread": 163080
+      },
+      "think_reply": {
+        "new": 524163,
+        "reread": 1954747
+      },
+      "delegate": {
+        "new": 513,
+        "reread": 170238
+      },
+      "deliver_chain": {
+        "new": 2074,
+        "reread": 172056
+      },
+      "mixed_shell": {
+        "new": 44729,
+        "reread": 3997332
+      },
+      "push_hooks": {
+        "new": 3073,
+        "reread": 238694
+      }
+    }
+  },
+  "prompts": {
+    "harness": 6,
+    "handoff": 2
+  },
+  "owner_decisions": [
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "Approve the stop-waiting hook spec",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "spec wording",
+      "category": "spec and design",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "Ship the research workflow",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D3",
+      "header": "Plugin stage source and non-blocking stages",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D4",
+      "header": "When a feature run asks you an architecture question",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "2026-12-23-feature-runs-may-stop-for-architecture",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "361052225"
+    }
+  ],
+  "friction": {
+    "tool_errors": 3,
+    "interrupts": 0,
+    "secret_scans": 17,
+    "slow": [
+      [
+        121,
+        "cat > /tmp/doctor-issue.md <<'EOF'\n### What happened\n\n`opens"
+      ],
+      [
+        130,
+        "python3 -I .claude/skills/adversarial-review/review.py run \""
+      ],
+      [
+        205,
+        "python3 -I scripts/docs-check/records.py . | tail -1 && git "
+      ],
+      [
+        165,
+        "python3 -I .claude/skills/adversarial-review/review.py run \""
+      ],
+      [
+        544,
+        "python3 -I .claude/skills/adversarial-review/review.py run \""
+      ],
+      [
+        601,
+        "python3 -I .claude/skills/adversarial-review/review.py run \""
+      ],
+      [
+        197,
+        "git commit -q --amend -F - <<'EOF'\nPropose: a feature run la"
+      ],
+      [
+        452,
+        "cat > docs/adr/2026-12-23-feature-runs-may-stop-for-architec"
+      ],
+      [
+        600,
+        "python3 - <<'EOF'\np='docs/adr/2026-12-23-feature-runs-may-st"
+      ],
+      [
+        601,
+        "cd /Users/tianhonglee/Developer/factory/.claude/worktrees/ro"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 16.7,
+    "PostToolUse": 12.6,
+    "PostToolBatch": 11.8,
+    "PostToolUseFailure": 0.2,
+    "Stop": 3.2
+  },
+  "reply_gaps": {},
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 33,
+      "s": 457.5,
+      "pure_calls": 1,
+      "pure_s": 0.9
+    },
+    "gh pr list": {
+      "calls": 4,
+      "s": 14.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 6,
+      "s": 8.9,
+      "pure_calls": 1,
+      "pure_s": 0.9
+    },
+    "gh repo view": {
+      "calls": 1,
+      "s": 0.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 24,
+      "s": 1430.1,
+      "pure_calls": 1,
+      "pure_s": 0.7
+    },
+    "gh api repos": {
+      "calls": 2,
+      "s": 2.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh label list": {
+      "calls": 1,
+      "s": 0.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr checks": {
+      "calls": 1,
+      "s": 2.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 2,
+      "s": 126.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 17,
+      "s": 1639.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 5,
+      "s": 238.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 7,
+      "s": 61.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 3,
+      "s": 22.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 3,
+      "s": 215.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr view": {
+      "calls": 7,
+      "s": 50.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue comment": {
+      "calls": 1,
+      "s": 5.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue close": {
+      "calls": 2,
+      "s": 6.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 6,
+    "s": 46.4
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 4,
+      "s": 762.7
+    }
+  }
+}
