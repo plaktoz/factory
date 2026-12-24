@@ -9,11 +9,12 @@ A round is one task with one plan, one branch, one review and one pull request (
 
 ## Steps
 
-1. **Resume or collect.** Run `git fetch -q origin`, then `mkdir -p .scratch/plan-round`. From the repo root run `python3 -I scripts/open-work.py collect --json > .scratch/plan-round/items.json`, then run it without `--json` to print the table.
-   - If a row in `skip` says `in flight: round branch <b> plans it`, a round is still open. Do not plan a new one. Check out `<b>`, read its plan, and go to step 7 with that plan. In the hand-over, say which round you resumed.
+1. **Resume or collect.** Run `git fetch -q --prune origin`, then `mkdir -p .scratch/plan-round`. With `--prune`, a deleted round branch claims nothing. From the repo root run `python3 -I scripts/open-work.py collect --json > .scratch/plan-round/items.json`, then run it without `--json` to print the table.
+   - A `skip` row that says `in flight: round branch <b> plans it` names an open round. Its items are claimed, and the other ready items are free for a new round. When the owner asked to pick up or resume the open work, resume the oldest open round first. Check out `<b>` and hold its plan to steps 5 and 6: if a box breaks the shape in step 5 or the plan has no review, fix that and push before step 7. Then go to step 7 with that plan, and say in the hand-over which round you resumed.
+   - A `skip` row that says `delivered it; it waits on that round's merge` names a round whose pull request is open or sits in an integration batch. Leave it alone.
    - If a `ready` reason names an open pull request, that pull request changes the item's files. Put the item last in its lane, or leave it out.
 
-   Done when the table prints and no open round exists, or you are in step 7 on the open round.
+   Done when the table prints and you know which round you resume, if any.
 2. **Judge the `judge` rows.** Each row is a `docs/tasks.md` item or a plan box written in prose. Read it, then set its `bucket` in `items.json` to `ready`, `decision`, `blocked` or `skip`. Give a one-line `reason` that quotes what it waits on.
    - Use `blocked` for an item that needs the owner, a live machine, a login or days of daily runs.
    - Use `decision` for an item whose remaining work is only a decision.
@@ -34,7 +35,7 @@ A round is one task with one plan, one branch, one review and one pull request (
    - Then predict the round's merge route. Run `python3 -I scripts/docs-check/owner_merge.py --paths <every claimed file>`. Exit 1 means the round's pull request goes to the integration branch. The output names the paths that send it there.
 
    Done when `lanes` exits 0 and you know the route.
-5. **Write the plan** as `docs/plans/plaktoz-round-<date>.md` on a new branch `plaktoz/round-<date>`. Use `<date>` from `date +%F`. The collector parses the plan, so keep this exact shape:
+5. **Write the plan** as `docs/plans/plaktoz-round-<date>.md` on a new branch `plaktoz/round-<date>`. Use `<date>` from `date +%F`. If `git ls-remote --heads origin plaktoz/round-<date>` prints a line, a round of that name exists, so add `-b`, `-c` and so on to the date. The collector parses the plan, so keep this exact shape:
 
    ```
    Goal: <one line: the items, the lane count, the route>.
@@ -60,13 +61,13 @@ A round is one task with one plan, one branch, one review and one pull request (
    ```
 
    Under the line, print one line per lane (lane, items, files), the predicted route from step 4, and every item left out with its bucket and reason. Done when the owner has all four in one message.
-8. **Work the round** (under `/goal`). Run at most two lane subagents at a time (decision `two-agents-three-workers`). Start the longest lane first, and start the next lane when one returns. Give each subagent a brief that holds:
+8. **Work the round** (under `/goal`). Run at most two lane subagents at a time (decision `two-agents-three-workers`). The cap counts every agent on the machine, so when `pgrep -fl pytest` shows another session's suite, run one lane at a time. Start the longest lane first, and start the next lane when one returns. Give each subagent a brief that holds:
    - the plan boxes of its lane, the issue numbers, and the review lines from step 6;
    - its claim: it edits only those files. If it needs another file, it stops that box, names the file and returns;
-   - its tests: the affected test files with `-n 3`, run with `FACTORY_TIER_RECORD=<file>` so that a test that starts a process is recorded, not failed (`factory/engine/tests/tiers.py`);
+   - its tests: the affected test files with `-n 3`. In the engine and launcher suites, run them with `FACTORY_TIER_RECORD=<file>` so that a test that starts a process is recorded, not failed (`factory/engine/tests/tiers.py`). The `scripts` suite has no tier guard, so a lane there hands back no record file;
    - what it hands back: its branch, its commit hashes, the green test command, the tier-record file, each `docs/decisions.md` line, and each renamed or deleted test that a marker list names.
 
-   When a lane returns, merge its branch into the round branch. Tick its boxes with the evidence it returned. If a subagent needs a file outside its claim, move the item to the lane that owns the file, or run it after that lane. If an item turns out to need the owner, park it as `[-]` with its issue. It becomes a card for `decision-sweep`.
+   When a lane returns, merge its branch into the round branch. Tick its boxes with the evidence it returned, and push the round branch. A session that resumes the round reads only what is pushed. If a subagent needs a file outside its claim, move the item to the lane that owns the file, or run it after that lane. If an item turns out to need the owner, park it as `[-]` with its issue. It becomes a card for `decision-sweep`.
 
    The merge box then adds the recorded tests to `integration_tests.txt` and writes the decision lines. It runs the engine, launcher and scripts suites and each `test_*.py` under `.claude/skills` and `.claude/hooks`, runs the adversarial review on the round's whole diff, and delivers as `AGENTS.md` (Delivering) says. In the same pull request, it deletes the plan. Done when the goal's condition holds.
 
