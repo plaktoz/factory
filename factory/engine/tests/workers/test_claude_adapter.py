@@ -385,6 +385,15 @@ def test_the_output_format_from_config_args_is_not_duplicated(stub, machine, mak
     assert stub.argv().count("--output-format") == 1
 
 
+def test_an_output_format_in_its_equals_form_is_dropped_too(stub, machine, make_ctx, tmp_path):
+    """Row 2026-11-21-a-running-claude-task-streams-its-log: config args cannot override the stream format (#488)."""
+    conf = harness("claude", GW_CONF.env, args=["--output-format=json", "--effort=high"])
+    attempt(gateway_adapter(machine), make_ctx(), conf, tmp_path)
+    argv = stub.argv()
+    assert not any(a.startswith("--output-format=") for a in argv)
+    assert argv[argv.index("--output-format") + 1] == "stream-json" and "--effort=high" in argv
+
+
 # ---- failure kinds, timeout and stop ------------------------------------------------------------------------------
 
 def test_a_rate_limit_is_its_own_error_kind(stub, machine, make_ctx, tmp_path):

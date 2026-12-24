@@ -30,7 +30,7 @@ from .errors import FactoryError
 from .gh import FileTracker, GitHubPullRequests, GitHubTracker
 from .housekeeping import GcPlan
 from .intake import SyncReport
-from .loadcfg import load_config, resolve_harness
+from .loadcfg import claude_args, load_config, resolve_harness
 from .notes import NoteRef
 from .prs import PullRequests
 from .types import CheckResult, RunRef, Source
@@ -46,9 +46,13 @@ def _gh_runner(repo: Path) -> Callable[[list[str]], subprocess.CompletedProcess]
 
 def default_workers(cfg: Config) -> dict[str, WorkerAdapter]:
     """The configured harness, with its real adapter. A codex repo needs its `harnesses.codex` entry in the machine
-    file: resolve_harness refuses a missing entry or an unset variable there, at startup, not at the first worker."""
+    file: resolve_harness refuses a missing entry or an unset variable there, at startup, not at the first worker.
+    A claude entry is optional; when present, its `args` must pass the allow list (#488), also at startup."""
     harness = (cfg.repo or {}).get("harness", "claude")
     if harness == "claude":
+        entry = (cfg.machine.get("harnesses") or {}).get("claude")
+        if isinstance(entry, dict):
+            claude_args(entry.get("args"))
         return {harness: ClaudeAdapter()}
     if harness == "codex":
         resolve_harness(cfg, harness, env=os.environ)

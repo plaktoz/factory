@@ -387,3 +387,82 @@ def test_a_runbook_role_gets_the_paths_of_the_apps_with_that_role():
     assert default_scope_for_role(apps, "backend") == ["services/api/**", "services/worker/**"]
     assert default_scope_for_role(apps, "frontend") == ["web/**"]
     assert default_scope_for_role(apps, "contract") == []
+
+
+# --- harnesses.claude.args: an allow list (#488, module 9 Isolation) ---
+
+ALLOWED_CLAUDE_ARGS = [
+    ["--verbose"],
+    ["--fallback-model", "m"], ["--fallback-model=m"],
+    ["--effort", "high"], ["--effort=high"],
+    ["--betas", "b1"], ["--betas=b1"],
+    ["--max-budget-usd", "2"], ["--max-budget-usd=2"],
+    ["--debug-file", "/tmp/d.log"], ["--debug-file=/tmp/d.log"],
+    ["--output-format", "json"], ["--output-format=json"],
+]
+
+# Each would widen a worker past module 9's isolation flags, or could: a deny list cannot name them all.
+REFUSED_CLAUDE_ARGS = [
+    ["--verbose", "--settings=x"],
+    ["--betas", "--setting-sources=project,user"],
+    ["--settings", "x"],
+    ["--setting-sources=project,user"],
+    ["--allowed-tools", "Bash"],
+    ["--append-system-prompt-file", "f"],
+    ["--resume"],
+    ["-c"],
+    ["--dangerously-skip-permissions"],
+    ["--verbose=x"],
+    ["--verbose", "x"],
+    ["--effort"],
+    ["--effort="],
+    ["--effort", "high", "low"],
+    ["--betas", "b1", "b2"],
+    ["--fallback-model=-x"],
+]
+
+
+def _claude_machine(tmp_path, args) -> str:
+    import json as _json
+    return write_home(tmp_path, f"harnesses:\n  claude:\n    command: claude\n    args: {_json.dumps(args)}\n")
+
+
+@pytest.mark.parametrize("args", ALLOWED_CLAUDE_ARGS, ids=lambda a: " ".join(a))
+def test_each_allowed_claude_arg_passes_resolve_harness(tmp_path, args):
+    cfg = load_config(None, env={"FACTORY_HOME": str(_claude_machine(tmp_path, args))})
+    assert resolve_harness(cfg, "claude", env={}).args == args
+
+
+@pytest.mark.parametrize("args", REFUSED_CLAUDE_ARGS, ids=lambda a: " ".join(a))
+def test_a_claude_arg_outside_the_allow_list_is_refused_by_resolve_harness(tmp_path, args):
+    cfg = load_config(None, env={"FACTORY_HOME": str(_claude_machine(tmp_path, args))})
+    with pytest.raises(FactoryError) as e:
+        resolve_harness(cfg, "claude", env={})
+    assert e.value.code == "config.invalid"
+    assert "harnesses.claude.args" in e.value.message and "--fallback-model" in e.value.message
+
+
+def test_the_refusal_names_the_arg_it_refused(tmp_path):
+    cfg = load_config(None, env={"FACTORY_HOME": str(_claude_machine(tmp_path, ["--allowed-tools", "Bash"]))})
+    with pytest.raises(FactoryError) as e:
+        resolve_harness(cfg, "claude", env={})
+    assert "'--allowed-tools'" in e.value.message
+
+
+def test_claude_args_that_are_not_a_list_of_strings_are_refused(tmp_path):
+    home = write_home(tmp_path, "harnesses:\n  claude:\n    command: claude\n    args: --verbose\n")
+    cfg = load_config(None, env={"FACTORY_HOME": str(home)})
+    with pytest.raises(FactoryError) as e:
+        resolve_harness(cfg, "claude", env={})
+    assert e.value.code == "config.invalid" and "harnesses.claude.args" in e.value.message
+
+
+def test_a_machine_file_without_a_claude_entry_still_loads(tmp_path):
+    cfg = load_config(None, env={"FACTORY_HOME": str(write_home(tmp_path, "max_workers: 2\n"))})
+    assert "claude" not in (cfg.machine.get("harnesses") or {})
+
+
+def test_codex_args_are_not_checked_against_the_claude_allow_list(tmp_path):
+    home = write_home(tmp_path, "harnesses:\n  codex:\n    command: codex\n    args: [--resume]\n")
+    cfg = load_config(None, env={"FACTORY_HOME": str(home)})
+    assert resolve_harness(cfg, "codex", env={}).args == ["--resume"]
