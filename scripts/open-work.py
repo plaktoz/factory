@@ -197,7 +197,63 @@ def collect(root: Path) -> list[dict]:
     if not tasks.exists():
         sys.exit(f"open-work: no docs/tasks.md under {root}; run it inside this repo")
     out += classify_tasks(tasks.read_text(encoding="utf-8"), exists)
+    skip_open_rounds(out, round_claims(open_round_plans(root)))
     return carry_plan_waits(out)
+
+
+def open_round_plans(root: Path) -> dict[str, tuple[str, bool]]:
+    """Branch -> (plan text, delivered), for each pushed `round-` branch that `origin/main` has not merged. Such a
+    round is still being worked, often with no pull request yet, so its items are not free for a new round. The round's
+    pull request deletes its plan, and an item pull request into an integration branch closes nothing, so a branch
+    whose plan is gone is a delivered round: its plan is read from the last commit that had it, and it still claims
+    its items until `origin/main` merges it. Run `git fetch --prune origin` first, so a deleted branch claims nothing."""
+    def git(*args):
+        r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+        return r.stdout if r.returncode == 0 else None
+
+    refs = git("for-each-ref", "--no-merged", "origin/main", "--format=%(refname:short)", "refs/remotes/origin")
+    if refs is None:
+        sys.exit("open-work: git cannot list the branches origin/main has not merged; run `git fetch origin` first")
+    out = {}
+    for ref in refs.split():
+        branch = ref.removeprefix("origin/")
+        if not re.search(r"(?:^|/)round-", branch):
+            continue
+        path = f"docs/plans/{branch.replace('/', '-')}.md"
+        plan = git("show", f"{ref}:{path}")
+        if plan is not None:
+            out[branch] = (plan, False)
+            continue
+        last = (git("log", "-1", "--format=%H", ref, "--not", "origin/main", "--", path) or "").strip()
+        plan = git("show", f"{last}^:{path}") if last else None
+        if plan is None:
+            print(f"open-work: round branch {branch} has no {path}, so it claims nothing", file=sys.stderr)
+        else:
+            out[branch] = (plan, True)
+    return out
+
+
+def round_claims(plans: dict[str, tuple[str, bool]]) -> dict[int, tuple[str, bool]]:
+    """Issue number -> (round branch, delivered), for each box of that branch's plan: the issues named before the
+    box's first colon (`- [ ] A1 (#475): ...`), whether open, started or ticked. A parked `[-]` box leaves its issue
+    free. A box is a line that starts `- [`, as `classify_plan` and the plan check read it."""
+    out = {}
+    for branch, (text, delivered) in plans.items():
+        for m in re.finditer(r"^- \[[ x~]\] ([^:\n]*):", text, re.M):
+            for n in re.findall(r"#(\d+)", m.group(1)):
+                out.setdefault(int(n), (branch, delivered))
+    return out
+
+
+def skip_open_rounds(items: list[dict], claims: dict[int, tuple[str, bool]]) -> None:
+    """An issue an open round plans is in flight there. A skip keeps its own reason, and a decision stays one, so
+    `decision-sweep` still sees a new question."""
+    for it in items:
+        n = int(it["ref"][1:]) if it["kind"] == "issue" else None
+        if n in claims and it["bucket"] not in ("skip", "decision"):
+            branch, delivered = claims[n]
+            why = "delivered it; it waits on that round's merge" if delivered else "plans it; resume that round"
+            it["bucket"], it["reason"] = "skip", f"in flight: round branch {branch} {why}"
 
 
 def flag_open_pr_files(items: list[dict], pr_paths: dict[str, int]) -> None:
