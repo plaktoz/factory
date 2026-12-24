@@ -5,7 +5,7 @@
   "sessions": [
     "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
   ],
-  "commits": 23,
+  "commits": 25,
   "lines": {
     "product": 0,
     "spec": 16,
@@ -16,18 +16,18 @@
     "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
   ],
   "time": {
-    "wall_s": 134770.2,
+    "wall_s": 134790.4,
     "buckets": {
       "agent_think": 57.2,
-      "think_reply": 5250.4,
-      "investigate": 13800.5,
+      "think_reply": 5253.9,
+      "investigate": 13804.7,
       "github": 491.6,
       "records_checks": 1813.6,
       "commit_hooks": 1078.5,
       "wait_machine": 70712.2,
       "delegate": 2.6,
       "deliver_chain": 125.0,
-      "mixed_shell": 2775.8,
+      "mixed_shell": 2788.4,
       "away": 37365.3,
       "push_hooks": 6.9,
       "wait_reply": 1231.4,
@@ -37,10 +37,10 @@
   },
   "tokens": {
     "main": {
-      "input": 890,
-      "output": 455786,
-      "cache_creation": 10008584,
-      "cache_read": 80778688
+      "input": 894,
+      "output": 456719,
+      "cache_creation": 10009915,
+      "cache_read": 81405570
     },
     "subagent": {
       "input": 0,
@@ -50,8 +50,8 @@
     },
     "by_activity": {
       "investigate": {
-        "new": 5843820,
-        "reread": 41882728
+        "new": 5845001,
+        "reread": 42195643
       },
       "github": {
         "new": 1316722,
@@ -82,8 +82,8 @@
         "reread": 2746172
       },
       "mixed_shell": {
-        "new": 414155,
-        "reread": 8682790
+        "new": 415242,
+        "reread": 8996757
       },
       "push_hooks": {
         "new": 3868,
@@ -181,6 +181,12 @@
     }
   ],
   "agent_decisions": [
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "135c7dafd"
+    },
     {
       "id": "2026-12-23-doctor-checks-personal-claude-md",
       "importance": "high",
@@ -293,7 +299,7 @@
   "friction": {
     "tool_errors": 5,
     "interrupts": 0,
-    "secret_scans": 46,
+    "secret_scans": 47,
     "slow": [
       [
         121,
@@ -471,9 +477,9 @@
   },
   "hooks": {
     "SessionStart": 0.3,
-    "PreToolUse": 43.0,
-    "PostToolUse": 34.1,
-    "PostToolBatch": 30.1,
+    "PreToolUse": 43.4,
+    "PostToolUse": 34.3,
+    "PostToolBatch": 30.3,
     "PostToolUseFailure": 0.4,
     "Stop": 9.4
   },
@@ -510,8 +516,8 @@
       "pure_s": 0.0
     },
     "records": {
-      "calls": 50,
-      "s": 2773.6,
+      "calls": 52,
+      "s": 2780.6,
       "pure_calls": 1,
       "pure_s": 0.7
     },
@@ -540,8 +546,8 @@
       "pure_s": 0.0
     },
     "git commit": {
-      "calls": 66,
-      "s": 2995.9,
+      "calls": 68,
+      "s": 3002.9,
       "pure_calls": 1,
       "pure_s": 1.6
     },
