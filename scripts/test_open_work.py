@@ -168,3 +168,41 @@ def test_the_lanes_command_reads_the_collect_json(tmp_path, capsys):
     f.write_text(json.dumps([ow.item("#1", "issue", "t", "", "ready", "", ["a.py"])]))
     assert ow.main(["lanes", str(f)]) == 0
     assert capsys.readouterr().out.strip() == "Lane A: #1  files: a.py"
+
+
+def test_an_unmerged_round_plan_claims_the_issue_each_box_opens_with_but_not_a_parked_one():
+    plan = ("Goal: x.\n\n- [x] Lane A, #450: split it. (commit abc1234)\n- [ ] A1 (#475): source. Files: `a.py`.\n"
+            "- [~] #446: add events after #426 lands.\n- [-] D (#477): parked on #487.\n"
+            "- [ ] B: rename; #371's count carries over.\n- [ ] Merge the lanes and deliver.\n")
+    assert ow.round_claims({"me/round-1": plan}) == {450: "me/round-1", 475: "me/round-1", 446: "me/round-1"}
+
+
+def test_an_issue_an_open_round_plans_is_skipped_and_a_held_one_keeps_its_reason():
+    items = [ow.classify_issue(issue(n, labels=lbl), owner=OWNER, open_issues=set(), in_flight={}, exists=lambda p: True)
+             for n, lbl in ((1, ()), (2, ("kiv",)), (3, ()))]
+    ow.skip_open_rounds(items, {1: "me/round-1", 2: "me/round-1"})
+    assert [(it["bucket"], it["reason"]) for it in items] == [
+        ("skip", "in flight: round branch me/round-1 plans it; resume that round"),
+        ("skip", "kiv: the owner holds it"), ("ready", "no hold, question or blocker")]
+
+
+def test_open_round_plans_reads_only_round_branches_that_main_has_not_merged(tmp_path):
+    import subprocess
+
+    def git(*a):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True,
+                              capture_output=True, text=True).stdout
+    git("init", "-q", "-b", "main")
+    (tmp_path / "x").write_text("x\n")
+    git("add", "."); git("commit", "-q", "-m", "base")
+    for branch, merged in (("me/round-open", False), ("me/round-done", True), ("me/fix-it", False)):
+        git("checkout", "-q", "-b", branch, "main")
+        (tmp_path / "docs" / "plans").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "docs" / "plans" / f"{branch.replace('/', '-')}.md").write_text(f"- [ ] #1: {branch}.\n")
+        git("add", "."); git("commit", "-q", "-m", branch)
+        git("update-ref", f"refs/remotes/origin/{branch}", "HEAD")
+        git("checkout", "-q", "main")
+        if merged:
+            git("merge", "-q", "--no-ff", "-m", "merge", branch)
+    git("update-ref", "refs/remotes/origin/main", "main")
+    assert ow.open_round_plans(tmp_path) == {"me/round-open": "- [ ] #1: me/round-open.\n"}

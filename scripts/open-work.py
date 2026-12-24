@@ -197,7 +197,48 @@ def collect(root: Path) -> list[dict]:
     if not tasks.exists():
         sys.exit(f"open-work: no docs/tasks.md under {root}; run it inside this repo")
     out += classify_tasks(tasks.read_text(encoding="utf-8"), exists)
+    skip_open_rounds(out, round_claims(open_round_plans(root)))
     return carry_plan_waits(out)
+
+
+def open_round_plans(root: Path) -> dict[str, str]:
+    """Branch -> plan text, for each pushed `round-` branch that `origin/main` has not merged. Such a round is still
+    being worked, often with no pull request yet, so its items are not free for a new round."""
+    def git(*args):
+        r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+        return r.stdout if r.returncode == 0 else None
+
+    refs = git("for-each-ref", "--no-merged", "origin/main", "--format=%(refname:short)", "refs/remotes/origin")
+    if refs is None:
+        sys.exit("open-work: git cannot list the branches origin/main has not merged; run `git fetch origin` first")
+    out = {}
+    for ref in refs.split():
+        branch = ref.removeprefix("origin/")
+        if re.search(r"(?:^|/)round-", branch):
+            plan = git("show", f"{ref}:docs/plans/{branch.replace('/', '-')}.md")
+            if plan is not None:
+                out[branch] = plan
+    return out
+
+
+def round_claims(plans: dict[str, str]) -> dict[int, str]:
+    """Issue number -> the round branch whose plan has a box for it: each issue named before the box's first colon
+    (`- [ ] A1 (#475): ...`), whether open, started or ticked. A parked `[-]` box leaves its issue free."""
+    out = {}
+    for branch, text in plans.items():
+        for m in re.finditer(r"^\s*- \[[ xX~]\] ([^:\n]*):", text, re.M):
+            for n in re.findall(r"#(\d+)", m.group(1)):
+                out.setdefault(int(n), branch)
+    return out
+
+
+def skip_open_rounds(items: list[dict], claims: dict[int, str]) -> None:
+    """An issue an open round plans is in flight there. A skip keeps its own reason, and a decision stays one, so
+    `decision-sweep` still sees a new question."""
+    for it in items:
+        n = int(it["ref"][1:]) if it["kind"] == "issue" else None
+        if n in claims and it["bucket"] not in ("skip", "decision"):
+            it["bucket"], it["reason"] = "skip", f"in flight: round branch {claims[n]} plans it; resume that round"
 
 
 def flag_open_pr_files(items: list[dict], pr_paths: dict[str, int]) -> None:
