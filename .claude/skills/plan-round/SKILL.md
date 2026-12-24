@@ -1,6 +1,6 @@
 ---
 name: plan-round
-description: Collect every open GitHub issue and internal task that a session can start now, group them into lanes that touch disjoint files so they run in parallel, write the round plan, and hand the owner a /goal line that works the round to merge. Use when the owner asks to plan or batch the open work, pick up everything that is ready, run the backlog in parallel, or resume a round that is not merged.
+description: Collect every open GitHub issue and internal task that a session can start now, group them into lanes that touch disjoint files so they run in parallel, write the round plan, and hand the owner a /goal line that works round after round to merge until no ready work is left. Use when the owner asks to plan or batch the open work, pick up everything that is ready, run the backlog in parallel, or resume a round that is not merged.
 ---
 
 A **round** is every ready item, split into **lanes**. A lane is a set of items that share a file, so they run in order. Lanes share no file, so they run at the same time, each in its own worktree. A lane's file list is its **claim**: the proof that parallel is safe. Work that is not ready belongs to someone else: `kiv` to the owner, a decision to `decision-sweep`, a blocker to whatever blocks it.
@@ -18,6 +18,7 @@ A round is one task with one plan, one branch, one review and one pull request (
 2. **Judge the `judge` rows.** Each row is a `docs/tasks.md` item or a plan box written in prose. Read it, then set its `bucket` in `items.json` to `ready`, `decision`, `blocked` or `skip`. Give a one-line `reason` that quotes what it waits on.
    - Use `blocked` for an item that needs the owner, a live machine, a login or days of daily runs.
    - Use `decision` for an item whose remaining work is only a decision.
+   - Use `skip` for an item that a box of an unmerged round's plan already covers. The collector claims only issue numbers, so check each `docs/tasks.md` row against those plans yourself.
 
    Done when no row is `judge`.
 3. **Claim each ready item's files.** The script's `files` are a first draft: the paths the issue names in backticks. Read the issue and its comments (`gh issue view <n> --comments`). For an approved spec, the owner's approval comment and any decision-sweep block can change the spec, so read them. Then grep for the code the issue describes and open it. List every file the fix will edit:
@@ -27,7 +28,7 @@ A round is one task with one plan, one branch, one review and one pull request (
 
    Leave out the **shared records** that most lanes write: `docs/decisions.md`, `docs/tasks.md`, the `integration_tests.txt`, `slow_tests.txt` and `flaky_under_load.txt` lists, and `docs/retro/`. A lane hands back its lines for these files, and the merge box writes them. If you claim them, every lane collapses into one.
 
-   While you read, check the fix against the stop triggers in `AGENTS.md` (Deciding). If the only fix adds a dependency, changes a file in `factory/schemas/` that the owner has not approved, or reopens a `Decisions` row, the item is a `decision`, not lane work. Move it.
+   While you read, check the fix against the stop triggers in `AGENTS.md` (Deciding). If the only fix adds a dependency, changes a file in `factory/schemas/` that the owner has not approved, or reopens a `Decisions` row, the item is a `decision`, not lane work. Park it as step 8 says for an item that needs the owner, so the collector also sees it as a `decision`.
 
    Done when each ready item's `files` lists only paths you opened, and no ready item hits a stop trigger that the owner has not cleared.
 4. **Make the lanes.** Run `python3 -I scripts/open-work.py lanes .scratch/plan-round/items.json`. Items that share a file, directly or through another item, land in one lane.
@@ -35,7 +36,7 @@ A round is one task with one plan, one branch, one review and one pull request (
    - Then predict the round's merge route. Run `python3 -I scripts/docs-check/owner_merge.py --paths <every claimed file>`. Exit 1 means the round's pull request goes to the integration branch. The output names the paths that send it there.
 
    Done when `lanes` exits 0 and you know the route.
-5. **Write the plan** as `docs/plans/plaktoz-round-<date>.md` on a new branch `plaktoz/round-<date>`. Use `<date>` from `date +%F`. If `git ls-remote --heads origin plaktoz/round-<date>` prints a line, a round of that name exists, so add `-b`, `-c` and so on to the date. The collector parses the plan, so keep this exact shape:
+5. **Write the plan** as `docs/plans/plaktoz-round-<date>.md` on a new branch `plaktoz/round-<date>`, cut from `origin/main` (`git switch -c plaktoz/round-<date> origin/main`), never from the previous round's branch. Use `<date>` from `date +%F`. If `git ls-remote --heads origin plaktoz/round-<date>` prints a line, a round of that name exists, so add `-b`, `-c` and so on to the date. The collector parses the plan, so keep this exact shape:
 
    ```
    Goal: <one line: the items, the lane count, the route>.
@@ -57,7 +58,7 @@ A round is one task with one plan, one branch, one review and one pull request (
 7. **Hand over.** `/goal` is a command that only the owner types. Print it ready to paste, under 4000 characters, with a condition that a check can judge:
 
    ```
-   /goal Work the round in docs/plans/plaktoz-round-<date>.md on branch plaktoz/round-<date> with the plan-round skill, step 8: at most two lane subagents at a time, each in its own worktree, items in a lane in order. Done when every box in the plan is ticked with evidence or parked [-] with its issue, the adversarial review verdict is in the PR, and the PR is merged or sent to the integration branch per AGENTS.md step 7. Skip kiv issues; park any item that hits a stop trigger and keep going.
+   /goal Work the open work round by round with the plan-round skill, steps 8 and 9, starting with the round in docs/plans/plaktoz-round-<date>.md on branch plaktoz/round-<date>: at most two lane subagents at a time, each in its own worktree, items in a lane in order. Each round ends with every box ticked with evidence or parked [-] with its issue, and its PR carrying the adversarial review verdict and routed per AGENTS.md step 7. Done when steps 1 to 4 leave no ready item, or a round ends with no item built; then report what waits on the owner. Skip kiv issues; park any item that hits a stop trigger, label it question, and keep going.
    ```
 
    Under the line, print one line per lane (lane, items, files), the predicted route from step 4, and every item left out with its bucket and reason. Done when the owner has all four in one message.
@@ -67,12 +68,19 @@ A round is one task with one plan, one branch, one review and one pull request (
    - its tests: the affected test files with `-n 3`. In the engine and launcher suites, run them with `FACTORY_TIER_RECORD=<file>` so that a test that starts a process is recorded, not failed (`factory/engine/tests/tiers.py`). The `scripts` suite has no tier guard, so a lane there hands back no record file;
    - what it hands back: its branch, its commit hashes, the green test command, the tier-record file, each `docs/decisions.md` line, and each renamed or deleted test that a marker list names.
 
-   When a lane returns, merge its branch into the round branch. Tick its boxes with the evidence it returned, and push the round branch. A session that resumes the round reads only what is pushed. If a subagent needs a file outside its claim, move the item to the lane that owns the file, or run it after that lane. If an item turns out to need the owner, park it as `[-]` with its issue. It becomes a card for `decision-sweep`.
+   When a lane returns, merge its branch into the round branch. Tick its boxes with the evidence it returned, and push the round branch. A session that resumes the round reads only what is pushed. If a subagent needs a file outside its claim, move the item to the lane that owns the file, or run it after that lane. If an item turns out to need the owner, park it as `[-]` with its issue, comment on the issue with what the owner must decide, and add the `question` label (`gh issue edit <n> --add-label question`). If the choice is a stop trigger, also write its `proposed` ADR in a pull request of its own to `main`, as `AGENTS.md` (Deciding) says. The label puts it in the `decision` bucket, so the next round does not plan it again, and `decision-sweep` removes the label when the owner decides.
 
-   The merge box then adds the recorded tests to `integration_tests.txt` and writes the decision lines. It runs the engine, launcher and scripts suites and each `test_*.py` under `.claude/skills` and `.claude/hooks`, runs the adversarial review on the round's whole diff, and delivers as `AGENTS.md` (Delivering) says. In the same pull request, it deletes the plan. Done when the goal's condition holds.
+   The merge box then adds the recorded tests to `integration_tests.txt` and writes the decision lines. It runs the engine, launcher and scripts suites and each `test_*.py` under `.claude/skills` and `.claude/hooks`, runs the adversarial review on the round's whole diff, and delivers as `AGENTS.md` (Delivering) says. In the same pull request, it deletes the plan. Done when every box is ticked with evidence or parked `[-]`, and the round's pull request is merged into `main`, merged into the integration branch, or listed as waiting on the owner (exit 2 twice, or a conflict or red check that a fix cannot clear). A round in any of these states is unmerged into `main`, so the round branch still claims its items.
+9. **Close out, then continue** (under `/goal`).
+   - **Close out the round.** If it merged into `main`, check that each issue its boxes finish is closed (`gh issue view <n> --json state`). Close any that the merge did not close, and say so in the task record. Then paste the task record into `docs/tasks.md` through a separate pull request, as `AGENTS.md` (Delivering, step 8) says for the merger. If the round went to the integration branch, its issues stay open until the owner merges the batch: list the batch pull request under what waits on the owner.
+   - **Look for more.** Wait for the task-record pull request to merge (`gh pr checks <n> --watch`), so the next paste does not conflict with it. Then run `git fetch -q --prune origin` and `git switch --detach origin/main`, so the collector reads `main`'s `docs/tasks.md`, and go back to step 1. The round you just delivered still claims its items until `main` merges it, so they show as `skip`. If an open round's items show in flight, resume it as step 1 says.
+   - **Continue or stop.** Run steps 2 to 4. If they leave a `ready` item and the last round built at least one item, plan the next round with steps 5 and 6, then work it with step 8 at once: the running goal covers it, so skip step 7. Otherwise stop, without pushing a plan: either no item is `ready`, or the last round ended with every box parked.
+   - **Report** in one message: each round's pull request and route, each issue closed, each item parked with its question, the `decision` rows for `decision-sweep`, and the `blocked` rows with what they wait on.
+
+   Done when steps 1 to 4 leave no `ready` item or a round built nothing, and the owner has the report.
 
 ## Rules
 
 - Do not read, plan, comment on or close a `kiv` issue (`AGENTS.md`). The collector drops it before you see it.
-- An item is in flight, and not planned again, when an open pull request closes it or an unmerged round branch's plan names it. A pull request that only writes `Refs #n` leaves the issue open. A parked `[-]` box leaves it open too.
+- An item is in flight, and not planned again, when an open pull request closes it or an unmerged round branch's plan names it. A pull request that only writes `Refs #n` leaves the issue open. A parked `[-]` box leaves it open too, so its `question` label is what keeps it out of the next round.
 - The collector's rules live in `scripts/open-work.py`, with tests in `scripts/test_open_work.py`. When a bucket is wrong, fix the rule and add a test there. Do not add a note here.
