@@ -249,7 +249,8 @@ def _openspec_check(as_scheduler: bool) -> CheckResult:
 
 def _harness_checks(as_scheduler: bool) -> list[CheckResult]:
     """Module 9: `srt` and its canary, then the Claude binary and credentials, then, only when those pass, the Claude
-    sandbox canary and the isolation probe, which spend one short model call each. A call with no binary or no
+    sandbox canary and the isolation probe, which spend one short model call each, and the "personal instructions"
+    check, which spends two (row 2026-12-23-doctor-checks-personal-claude-md). A call with no binary or no
     credentials could only fail, so it is not made and the failing check says why. With `as_scheduler` the Claude
     checks see the short environment cron gives a job; `srt` and Node still come from this process's PATH."""
     from tempfile import TemporaryDirectory
@@ -284,6 +285,7 @@ def _harness_checks(as_scheduler: bool) -> list[CheckResult]:
             worktree.mkdir()
             task_dir.mkdir()
             out.append(claude_mod.probe_isolation(conf, worktree, task_dir, environ=environ, factory=home))
+        out.append(claude_mod.check_personal_instructions(conf, environ=environ, factory=home))
     return out
 
 

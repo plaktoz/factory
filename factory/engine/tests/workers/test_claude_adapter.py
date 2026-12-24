@@ -517,3 +517,79 @@ def test_helpers_on_and_off_give_attempt_evidence_of_the_same_shape(stub, machin
     off, _ = attempt(gateway_adapter(machine), make_ctx(helpers=HelperPolicy("off", 0, [], None)), GW_CONF, tmp_path)
     on, _ = attempt(gateway_adapter(machine), make_ctx(helpers=HelperPolicy("auto", 2, ["api", "tests"], 10)), GW_CONF, tmp_path)
     assert {k: type(v) for k, v in vars(off).items()} == {k: type(v) for k, v in vars(on).items()}
+
+
+# ---- doctor's "personal instructions" check (#477, row 2026-12-23-doctor-checks-personal-claude-md) ---------------
+# The stub echoes each .md file under $HOME/.claude when its --setting-sources includes `user`, as a real Claude loads
+# the user config folder (stub_claude.py). So the check call must show no sentinel and the control call must show both.
+
+def _instructions(stub, machine, factory_home, conf=None, **kw):
+    return C.check_personal_instructions(conf or harness(str(stub.exe), GW_CONF.env), environ={**machine, **ENV_GW},
+                                         factory=factory_home, **kw)
+
+
+def test_the_personal_instructions_check_passes_when_only_the_control_shows_the_sentinels(stub, machine, factory_home):
+    stub.set(result=str(RECORDED / "stream.jsonl"))
+    check = _instructions(stub, machine, factory_home)
+    assert check.name == "personal instructions"
+    assert check.ok is True, check.detail
+
+
+def test_the_check_fails_when_a_worker_loads_the_user_claude_md(stub, machine, factory_home):
+    """#488's own case: a second --setting-sources after the adapter's wins, so user settings reach the worker."""
+    stub.set(result=str(RECORDED / "stream.jsonl"))
+    conf = harness(str(stub.exe), GW_CONF.env, args=["--setting-sources", "project,user"])
+    check = _instructions(stub, machine, factory_home, conf=conf)
+    assert check.ok is False
+    assert "CLAUDE.md" in check.detail and "rules" in check.detail and "reached the worker" in check.detail
+
+
+def test_the_check_fails_when_the_control_does_not_show_each_sentinel(stub, machine, factory_home):
+    stub.set(result=str(RECORDED / "stream.jsonl"), user_skip="rules")
+    check = _instructions(stub, machine, factory_home)
+    assert check.ok is False
+    assert "control" in check.detail and "rules" in check.detail
+
+
+def test_the_check_fails_when_a_call_exits_non_zero(stub, machine, factory_home):
+    stub.set(result=str(RECORDED / "stream.jsonl"), exit=1)
+    check = _instructions(stub, machine, factory_home)
+    assert check.ok is False and "exit 1" in check.detail
+
+
+def test_the_check_fails_when_a_call_times_out(stub, machine, factory_home):
+    stub.set(result=str(RECORDED / "stream.jsonl"), sleep=30)
+    check = _instructions(stub, machine, factory_home, timeout=1)
+    assert check.ok is False and "timed out" in check.detail
+
+
+def test_the_check_fails_when_a_call_gives_no_result_event(stub, machine, factory_home, tmp_path):
+    events = tmp_path / "init-only.jsonl"
+    events.write_text(json.dumps({"type": "system", "subtype": "init", "plugins": [], "mcp_servers": []}) + "\n")
+    stub.set(result=str(events))
+    check = _instructions(stub, machine, factory_home)
+    assert check.ok is False and "no complete result" in check.detail
+
+
+def test_the_check_worker_gets_a_real_workers_argv_and_env_with_only_home_changed(stub, machine, factory_home):
+    stub.set(result=str(RECORDED / "stream.jsonl"))
+    conf = harness(str(stub.exe), {**GW_CONF.env, "CLAUDE_CONFIG_DIR": "/elsewhere/.claude"}, args=["--effort=high"])
+    assert _instructions(stub, machine, factory_home, conf=conf).ok
+    env, argv = stub.env(), stub.argv()               # the control call, the last one the stub recorded
+    home = Path(env["HOME"])
+    assert home != Path(machine["HOME"]) and not home.is_relative_to(factory_home)
+    assert env["CLAUDE_CONFIG_DIR"] == str(home / ".claude")
+    assert env["ANTHROPIC_AUTH_TOKEN"] == ENV_GW["ANTHROPIC_AUTH_TOKEN"] and "FACTORY_TASK_DIR" in env
+    assert argv.count("--setting-sources") == 1 and argv[argv.index("--setting-sources") + 1] == "project,user"
+    assert "--effort=high" in argv and "--strict-mcp-config" in argv
+    assert not home.exists()                         # the throwaway HOME is removed when the check ends
+
+
+def test_the_check_refuses_a_throwaway_home_under_a_denied_path(stub, machine, factory_home, monkeypatch):
+    (factory_home / "tmp").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("TMPDIR", str(factory_home / "tmp"))
+    import tempfile
+    monkeypatch.setattr(tempfile, "tempdir", None)
+    check = _instructions(stub, machine, factory_home)
+    assert check.ok is False and "denied" in check.detail
+    assert not (stub.record / "argv.txt").exists()   # no model call was made
