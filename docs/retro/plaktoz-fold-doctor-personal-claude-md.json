@@ -1,0 +1,635 @@
+{
+  "task": "fold-doctor-personal-claude-md",
+  "branch": "plaktoz/fold-doctor-personal-claude-md",
+  "base": "origin/main",
+  "sessions": [
+    "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
+  ],
+  "commits": 25,
+  "lines": {
+    "product": 0,
+    "spec": 16,
+    "process": 1
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
+  ],
+  "time": {
+    "wall_s": 134790.4,
+    "buckets": {
+      "agent_think": 57.2,
+      "think_reply": 5253.9,
+      "investigate": 13804.7,
+      "github": 491.6,
+      "records_checks": 1813.6,
+      "commit_hooks": 1078.5,
+      "wait_machine": 70712.2,
+      "delegate": 2.6,
+      "deliver_chain": 125.0,
+      "mixed_shell": 2788.4,
+      "away": 37365.3,
+      "push_hooks": 6.9,
+      "wait_reply": 1231.4,
+      "run_tests": 15.5,
+      "write_adr": 43.4
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 894,
+      "output": 456719,
+      "cache_creation": 10009915,
+      "cache_read": 81405570
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 5845001,
+        "reread": 42195643
+      },
+      "github": {
+        "new": 1316722,
+        "reread": 8184382
+      },
+      "records_checks": {
+        "new": 393631,
+        "reread": 5009995
+      },
+      "commit_hooks": {
+        "new": 441970,
+        "reread": 6017199
+      },
+      "wait_machine": {
+        "new": 551,
+        "reread": 163080
+      },
+      "think_reply": {
+        "new": 1465266,
+        "reread": 6584291
+      },
+      "delegate": {
+        "new": 513,
+        "reread": 170238
+      },
+      "deliver_chain": {
+        "new": 574015,
+        "reread": 2746172
+      },
+      "mixed_shell": {
+        "new": 415242,
+        "reread": 8996757
+      },
+      "push_hooks": {
+        "new": 3868,
+        "reread": 469025
+      },
+      "run_tests": {
+        "new": 909,
+        "reread": 658244
+      },
+      "write_adr": {
+        "new": 9840,
+        "reread": 210544
+      }
+    }
+  },
+  "prompts": {
+    "harness": 13,
+    "handoff": 4,
+    "deliver": 2,
+    "approve": 1,
+    "poll": 1
+  },
+  "owner_decisions": [
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "Approve the stop-waiting hook spec",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "spec wording",
+      "category": "spec and design",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "Ship the research workflow",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D3",
+      "header": "Plugin stage source and non-blocking stages",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D4",
+      "header": "When a feature run asks you an architecture question",
+      "answer": "Approve as written",
+      "day": "2026-12-23",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "How doctor checks for a personal CLAUDE.md",
+      "answer": "Check and control on every run",
+      "day": "2026-12-24",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "What a bad architecture packet leaves behind",
+      "answer": "Block like any stage",
+      "day": "2026-12-24",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "135c7dafd"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "eff1ec40f"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "70d121c79"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "da53c58b8"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "bc17d2905"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "33cdc3e1d"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "5d78a875e"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "171e3e074"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "27f1c8bb4"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "0dcd97c43"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "abb62ce7e"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "9ead233c0"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "7fe1729a5"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "c4fb5db32"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "2c29836d0"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "38e0116c1"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "2570b85e7"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "9fe62ad2c"
+    },
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "264efb8f6"
+    }
+  ],
+  "friction": {
+    "tool_errors": 5,
+    "interrupts": 0,
+    "secret_scans": 47,
+    "slow": [
+      [
+        121,
+        "cat > /tmp/doctor-issue.md <<'EOF'\n### What happened\n\n`opens"
+      ],
+      [
+        130,
+        "python3 -I .claude/skills/adversarial-review/review.py run \""
+      ],
+      [
+        205,
+        "python3 -I scripts/docs-check/records.py . | tail -1 && git "
+      ],
+      [
+        165,
+        "python3 -I .claude/skills/adversarial-review/review.py run \""
+      ],
+      [
+        544,
+        "python3 -I .claude/skills/adversarial-review/review.py run \""
+      ],
+      [
+        601,
+        "python3 -I .claude/skills/adversarial-review/review.py run \""
+      ],
+      [
+        197,
+        "git commit -q --amend -F - <<'EOF'\nPropose: a feature run la"
+      ],
+      [
+        452,
+        "cat > docs/adr/2026-12-23-feature-runs-may-stop-for-architec"
+      ],
+      [
+        600,
+        "python3 - <<'EOF'\np='docs/adr/2026-12-23-feature-runs-may-st"
+      ],
+      [
+        601,
+        "cd /Users/tianhonglee/Developer/factory/.claude/worktrees/ro"
+      ],
+      [
+        204,
+        "cd /Users/tianhonglee/Developer/factory/.claude/worktrees/fo"
+      ],
+      [
+        349,
+        "sed -n 361p openspec/specs/workflows-and-plugins/spec.md | g"
+      ],
+      [
+        270,
+        "python3 - <<'EOF'\np='openspec/specs/workflows-and-plugins/sp"
+      ],
+      [
+        164,
+        "git ls-remote --heads origin 'integration-2026-12-23' | wc -"
+      ],
+      [
+        253,
+        "git commit -qam \"Bring the work board's dates in line with r"
+      ],
+      [
+        212,
+        "until [ -s /private/tmp/claude-501/-Users-tianhonglee-Develo"
+      ],
+      [
+        181,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        317,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        136,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        317,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        303,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        347,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        529,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        600,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        212,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        591,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        591,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        181,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        303,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        332,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        224,
+        "cd /Users/tianhonglee/Developer/factory/.claude/worktrees/cl"
+      ],
+      [
+        573,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        363,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        591,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        362,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        583,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        342,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        261,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        362,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        261,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        221,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        281,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        261,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.3,
+    "PreToolUse": 43.4,
+    "PostToolUse": 34.3,
+    "PostToolBatch": 30.3,
+    "PostToolUseFailure": 0.4,
+    "Stop": 9.4
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 4,
+      "s": 1231.4
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 61,
+      "s": 732.2,
+      "pure_calls": 1,
+      "pure_s": 0.9
+    },
+    "gh pr list": {
+      "calls": 5,
+      "s": 18.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 12,
+      "s": 18.5,
+      "pure_calls": 1,
+      "pure_s": 0.9
+    },
+    "gh repo view": {
+      "calls": 1,
+      "s": 0.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 52,
+      "s": 2780.6,
+      "pure_calls": 1,
+      "pure_s": 0.7
+    },
+    "gh api repos": {
+      "calls": 3,
+      "s": 3.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh label list": {
+      "calls": 1,
+      "s": 0.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr checks": {
+      "calls": 2,
+      "s": 78.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 3,
+      "s": 129.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 68,
+      "s": 3002.9,
+      "pure_calls": 1,
+      "pure_s": 1.6
+    },
+    "sleep": {
+      "calls": 7,
+      "s": 332.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 23,
+      "s": 143.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 8,
+      "s": 69.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 4,
+      "s": 294.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr view": {
+      "calls": 10,
+      "s": 60.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue comment": {
+      "calls": 4,
+      "s": 23.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue close": {
+      "calls": 2,
+      "s": 6.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 3,
+      "s": 10.4,
+      "pure_calls": 1,
+      "pure_s": 6.9
+    },
+    "gh pr edit": {
+      "calls": 1,
+      "s": 18.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 4,
+      "s": 7.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue edit": {
+      "calls": 1,
+      "s": 2.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 9,
+    "s": 126.1
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 10,
+      "s": 9400.1
+    },
+    "over_30min": {
+      "n": 1,
+      "s": 4195.1
+    }
+  }
+}
