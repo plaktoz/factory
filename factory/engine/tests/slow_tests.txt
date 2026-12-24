@@ -1,5 +1,5 @@
 # Tests that take 10 s or more, measured with `pytest --durations=0 --durations-min=7` on 2026-12-15.
-# conftest.py marks each one `slow`. The fast run skips them, and the quarantined tests, with `-m "not slow and not flaky_under_load"`; the daily winston-wolf run does not.
+# conftest.py marks each one `slow`. The fast run skips them, and the quarantined tests, with `-m "not slow and not flaky_under_load"`; the daily-suite run does not.
 # A line that names no test fails the run, so a rename cannot leave a stale entry. Regenerate with the command above.
 tests/delivery/test_delivery.py::test_any_protected_path_dependency_change_used_note_architecture_decision_or_skipped_gate_gives_auto_false_with_that_rule_named
 tests/delivery/test_delivery.py::test_the_merge_json_the_engine_writes_validates_against_its_schema
