@@ -7,7 +7,7 @@ This folder holds only `proposed` ADRs: questions waiting for the owner. An acce
 The full text of a folded ADR is in git, in the commit that deleted it. To read one:
 
 ```sh
-git show "$(git log --diff-filter=D --format=%H -1 -- docs/adr/<id>.md)^:docs/adr/<id>.md"
+git show "$(git log --full-history --diff-filter=D --format=%H -1 -- docs/adr/<id>.md)^:docs/adr/<id>.md"
 ```
 
 `<id>` is the file name without `.md`. The first fold, of the ADRs from 2026-11-14 to 2026-11-22, is the commit whose message starts "Fold accepted ADRs into the specs".
