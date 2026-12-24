@@ -31,7 +31,7 @@ def test_the_fast_run_leaves_out_every_quarantined_test():
     fast = set(_collect("-m", FAST_RUN).stdout.split())
     listed = _ids(ENGINE / "tests" / "flaky_under_load.txt")
     assert listed and not listed & fast
-    for doc in (ENGINE / "tests" / "slow_tests.txt", ENGINE.parents[1] / ".claude/skills/winston-wolf/SKILL.md"):
+    for doc in (ENGINE / "tests" / "slow_tests.txt", ENGINE.parents[1] / ".claude/skills/daily-suite/SKILL.md"):
         assert FAST_RUN in doc.read_text(), f"{doc.name} names another fast run"
 
 
