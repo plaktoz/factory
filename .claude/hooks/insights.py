@@ -108,47 +108,90 @@ def capture(event, folder):
         tmp.replace(pos_file)
 
 
-def take(repo, batch):
+def take(repo, copy_to):
+    """Move the spool into the batch (kept in the spool folder, so a crashed run hands it back) and copy it out."""
     folder = spool_dir(repo)
     with Locked(folder):
-        spool = folder / "spool.jsonl"
+        spool, batch = folder / "spool.jsonl", folder / "batch.jsonl"
         lines = spool.read_text().splitlines(keepends=True) if spool.exists() else []
-        with Path(batch).open("a") as f:
+        with batch.open("a") as f:
             f.writelines(lines)
         spool.write_text("")
-    print(len(Path(batch).read_text().splitlines()))
+        text = batch.read_text()
+    Path(copy_to).write_text(text)
+    print(len(text.splitlines()))
     return 0
 
 
-def back(repo, batch, verdicts=None, outcome=None):
-    batch = Path(batch)
-    if not batch.exists():
-        return 0
-    entries = [json.loads(l) for l in batch.read_text().splitlines() if l.strip()]
-    judged = {}
-    if verdicts and Path(verdicts).exists():
-        judged = {v["hash"]: v for v in json.loads(Path(verdicts).read_text()) if isinstance(v, dict) and "hash" in v}
-    results = {}
-    if outcome and Path(outcome).exists():
-        for line in Path(outcome).read_text().splitlines():
-            if "\t" in line:
-                f, why = line.split("\t", 1)
-                results[f] = why
-    keep = []
-    for e in entries:
-        v = judged.get(e["hash"])
-        if v is not None and not v.get("file"):
-            continue  # dropped by the judge: settled
-        if v is not None and results.get(v["file"]) == "ok":
-            continue  # its file went out: settled
-        if v is not None and v["file"] in results:
-            e = {**e, "refused": f"{v['file']}: {results[v['file']]}"}
-        keep.append(e)
+def _judged(result):
+    """The verdict list in the judging run's final text: the first JSON array in it, fenced or not."""
+    m = re.search(r"```(?:json)?\s*(\[.*?\])\s*```", result, re.S) or re.search(r"(\[.*\])", result, re.S)
+    data = json.loads(m.group(1)) if m else []
+    return [v for v in data if isinstance(v, dict) and isinstance(v.get("hash"), str)]
+
+
+def insight_text(v, date, run):
+    """The file for one kept verdict. Code writes the front matter, so the model only judges and rewrites."""
+    evidence = ", ".join(str(e).replace(",", " ").replace("]", ")") for e in v.get("evidence") or [])
+    status = v.get("status") if v.get("status") in ("observed", "encoded") else "observed"
+    front = [f"date: {date}", f"agent_run: {run}", f"evidence: [{evidence}]", f"status: {status}"]
+    if status == "encoded":
+        front.append(f"encoded_in: {v.get('encoded_in') or ''}")
+    body = " ".join(str(v.get("body") or "").split())
+    rule = " ".join(str(v.get("candidate_rule") or "").split())
+    return "---\n" + "\n".join(front) + "\n---\n" + body + "\n" + (f"Candidate rule: {rule}\n" if rule else "")
+
+
+def write(repo, judge_out, date):
+    """Write one docs/insights/<date>-<slug>.md per kept verdict in <repo>, the verdicts to the spool folder, and print
+    each file written. A slug that is not kebab-case, or whose file exists, is refused there and then."""
+    out = json.loads(Path(judge_out).read_text())
+    run = out.get("session_id") or "unknown"
+    verdicts, written = [], set()
+    for v in _judged(out.get("result") or ""):
+        if not v.get("keep"):
+            verdicts.append({"hash": v["hash"], "file": None, "reason": v.get("reason") or "dropped"})
+            continue
+        slug = str(v.get("slug") or "")
+        rel = f"docs/insights/{date}-{slug}.md"
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", slug) or rel in written or (Path(repo) / rel).exists():
+            verdicts.append({"hash": v["hash"], "file": rel, "error": "the slug is not kebab-case or the file exists"})
+            continue
+        (Path(repo) / rel).write_text(insight_text(v, date, run), encoding="utf-8")
+        written.add(rel)
+        verdicts.append({"hash": v["hash"], "file": rel})
+        print(rel)
+    (spool_dir(repo) / "verdicts.json").write_text(json.dumps(verdicts))
+    return 0
+
+
+def back(repo, outcome=None):
+    """Put every batch entry the run did not settle back in the spool, and clear the batch."""
     folder = spool_dir(repo)
     with Locked(folder):
+        batch, vfile = folder / "batch.jsonl", folder / "verdicts.json"
+        entries = [json.loads(l) for l in batch.read_text().splitlines() if l.strip()] if batch.exists() else []
+        judged = {v["hash"]: v for v in json.loads(vfile.read_text())} if vfile.exists() else {}
+        results = {}
+        if outcome and Path(outcome).exists():
+            for line in Path(outcome).read_text().splitlines():
+                if "\t" in line:
+                    f, why = line.split("\t", 1)
+                    results[f] = why
+        keep = []
+        for e in entries:
+            v = judged.get(e["hash"])
+            if v is not None and not v.get("file"):
+                continue  # dropped by the judge: settled
+            if v is not None and results.get(v["file"]) == "ok":
+                continue  # its file went out: settled
+            if v is not None and (v.get("error") or v["file"] in results):
+                e = {**e, "refused": f"{Path(v['file']).name}: {v.get('error') or results[v['file']]}"}
+            keep.append(e)
         with (folder / "spool.jsonl").open("a") as f:
             f.writelines(json.dumps(e) + "\n" for e in keep)
-        batch.unlink()
+        batch.unlink(missing_ok=True)
+        vfile.unlink(missing_ok=True)
     return 0
 
 
@@ -179,8 +222,10 @@ if __name__ == "__main__":
     cmd = sys.argv[1:]
     if cmd[:1] == ["take"] and len(cmd) == 3:
         sys.exit(take(cmd[1], cmd[2]))
-    if cmd[:1] == ["back"] and len(cmd) in (3, 5):
+    if cmd[:1] == ["write"] and len(cmd) == 4:
+        sys.exit(write(*cmd[1:]))
+    if cmd[:1] == ["back"] and len(cmd) in (2, 3):
         sys.exit(back(*cmd[1:]))
     if cmd:
-        sys.exit("usage: insights.py | insights.py take <repo> <batch> | insights.py back <repo> <batch> [<verdicts> <outcome>]")
+        sys.exit("usage: insights.py | take <repo> <copy-to> | write <repo> <judge.json> <date> | back <repo> [<outcome>]")
     sys.exit(hook())
