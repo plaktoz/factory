@@ -16,21 +16,22 @@ def _fake_world(monkeypatch, tmp_path, *, srt=True, claude=True):
     monkeypatch.setattr(ClaudeAdapter, "check", lambda self, conf: CheckResult("claude", claude, "claude", "fix claude"))
     monkeypatch.setattr(claude_mod, "canary_claude", lambda conf, **kw: calls.append("claude canary") or CheckResult("claude canary", True, "", ""))
     monkeypatch.setattr(claude_mod, "probe_isolation", lambda conf, wt, td, **kw: calls.append("probe") or CheckResult("worker isolation", True, "", ""))
+    monkeypatch.setattr(claude_mod, "check_personal_instructions", lambda conf, **kw: calls.append("instructions") or CheckResult("personal instructions", True, "", ""))
     return calls
 
 
 def test_a_healthy_machine_runs_the_sandbox_canary_the_claude_canary_and_the_probe(monkeypatch, tmp_path):
     calls = _fake_world(monkeypatch, tmp_path)
     names = [c.name for c in api._harness_checks(False)]
-    assert names == ["srt", "srt canary", "claude", "claude canary", "worker isolation"]
-    assert calls == ["srt canary", "claude canary", "probe"]
+    assert names == ["srt", "srt canary", "claude", "claude canary", "worker isolation", "personal instructions"]
+    assert calls == ["srt canary", "claude canary", "probe", "instructions"]
 
 
 def test_no_model_call_is_made_when_the_claude_binary_or_credentials_check_fails(monkeypatch, tmp_path):
     calls = _fake_world(monkeypatch, tmp_path, claude=False)
     checks = api._harness_checks(False)
     assert [c.name for c in checks] == ["srt", "srt canary", "claude"] and not checks[-1].ok
-    assert "claude canary" not in calls and "probe" not in calls
+    assert "claude canary" not in calls and "probe" not in calls and "instructions" not in calls
 
 
 def test_a_missing_srt_skips_its_canary_and_still_reports_it(monkeypatch, tmp_path):
