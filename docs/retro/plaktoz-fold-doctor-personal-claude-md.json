@@ -5,7 +5,7 @@
   "sessions": [
     "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
   ],
-  "commits": 20,
+  "commits": 22,
   "lines": {
     "product": 0,
     "spec": 16,
@@ -16,18 +16,18 @@
     "dbeb6a7e-0665-4aec-bfeb-13ea0cd1e01e"
   ],
   "time": {
-    "wall_s": 133906.8,
+    "wall_s": 134465.7,
     "buckets": {
       "agent_think": 57.2,
-      "think_reply": 5218.3,
-      "investigate": 13290.8,
+      "think_reply": 5238.0,
+      "investigate": 13531.5,
       "github": 491.6,
-      "records_checks": 1522.1,
+      "records_checks": 1806.3,
       "commit_hooks": 1078.5,
       "wait_machine": 70712.2,
       "delegate": 2.6,
       "deliver_chain": 125.0,
-      "mixed_shell": 2745.8,
+      "mixed_shell": 2760.1,
       "away": 37365.3,
       "push_hooks": 6.9,
       "wait_reply": 1231.4,
@@ -37,10 +37,10 @@
   },
   "tokens": {
     "main": {
-      "input": 866,
-      "output": 449784,
-      "cache_creation": 9997846,
-      "cache_read": 77086547
+      "input": 880,
+      "output": 453784,
+      "cache_creation": 10004945,
+      "cache_read": 79226545
     },
     "subagent": {
       "input": 0,
@@ -50,16 +50,16 @@
     },
     "by_activity": {
       "investigate": {
-        "new": 5834753,
-        "reread": 39728630
+        "new": 5841271,
+        "reread": 40952065
       },
       "github": {
         "new": 1316722,
         "reread": 8184382
       },
       "records_checks": {
-        "new": 392332,
-        "reread": 4393748
+        "new": 392813,
+        "reread": 4699949
       },
       "commit_hooks": {
         "new": 441970,
@@ -82,8 +82,8 @@
         "reread": 2746172
       },
       "mixed_shell": {
-        "new": 407757,
-        "reread": 7760994
+        "new": 411871,
+        "reread": 8371356
       },
       "push_hooks": {
         "new": 3868,
@@ -181,6 +181,12 @@
     }
   ],
   "agent_decisions": [
+    {
+      "id": "2026-12-23-doctor-checks-personal-claude-md",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "eff1ec40f"
+    },
     {
       "id": "2026-12-23-doctor-checks-personal-claude-md",
       "importance": "high",
@@ -448,14 +454,22 @@
       [
         261,
         "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        221,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
+      ],
+      [
+        281,
+        "until grep -q \"^exit\" /private/tmp/claude-501/-Users-tianhon"
       ]
     ]
   },
   "hooks": {
     "SessionStart": 0.3,
-    "PreToolUse": 41.8,
-    "PostToolUse": 33.0,
-    "PostToolBatch": 29.0,
+    "PreToolUse": 42.5,
+    "PostToolUse": 33.6,
+    "PostToolBatch": 29.6,
     "PostToolUseFailure": 0.4,
     "Stop": 9.4
   },
@@ -492,8 +506,8 @@
       "pure_s": 0.0
     },
     "records": {
-      "calls": 46,
-      "s": 2480.6,
+      "calls": 48,
+      "s": 2762.2,
       "pure_calls": 1,
       "pure_s": 0.7
     },
@@ -522,8 +536,8 @@
       "pure_s": 0.0
     },
     "git commit": {
-      "calls": 64,
-      "s": 2985.1,
+      "calls": 65,
+      "s": 2985.3,
       "pure_calls": 1,
       "pure_s": 1.6
     },
