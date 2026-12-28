@@ -49,10 +49,10 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: All built-in workflows and `_triage` load without problems
-- **CRITERION:** All built-in workflows and `_triage` load without problems. (not ticked: new-app and research have no file in `factory/workflows/` yet, so "all" is not testable. The five that exist load: factory/engine/tests/workflow/test_workflow.py::test_built_in_workflow_loads_without_problems, parametrised over `_triage`, bug-fix, chore, feature and feature-oneshot)
+- **CRITERION:** All built-in workflows and `_triage` load without problems. (not ticked: new-app has no file in `factory/workflows/` yet, so "all" is not testable. The six that exist load: factory/engine/tests/workflow/test_workflow.py::test_built_in_workflow_loads_without_problems, parametrised over `_triage`, bug-fix, chore, feature, feature-oneshot and research)
 - **WHEN** the module is built
 - **THEN** this criterion is met
-- **Test:** none, because new-app and research have no file in `factory/workflows/` yet, so "all" is not testable. The five that exist load: factory/engine/tests/workflow/test_workflow.py::test_built_in_workflow_loads_without_problems, parametrised over `_triage`, bug-fix, chore, feature and feature-oneshot
+- **Test:** none, because new-app has no file in `factory/workflows/` yet, so "all" is not testable. The six that exist load: factory/engine/tests/workflow/test_workflow.py::test_built_in_workflow_loads_without_problems, parametrised over `_triage`, bug-fix, chore, feature, feature-oneshot and research
 
 ### Requirement: A cycle in `needs`, an unknown skill, an unknown check or an unknown `goto` stage are each reported with their
 The module SHALL meet the criterion named in the scenario below.
@@ -351,7 +351,7 @@ stages:
 
 **Built-in workflows and scope**
 
-In phase 1a this module builds loading, validation, `expand_tasks_from` and `expand_helpers`. The engine runs the three shipped workflows. Plugins, hooks, plugin `when` and `tasks_from` for plugins are phase 1b, and so are new-app and research ([phase split](../roadmap-phase-1/spec.md#phase-split)); `feature` ships in phase 1b with seven stages (see the feature section below). The research example below is described only so its shape can be built; no shipped file exists for it.
+In phase 1a this module builds loading, validation, `expand_tasks_from` and `expand_helpers`. The engine runs the three shipped workflows. Plugins, hooks, plugin `when` and `tasks_from` for plugins are phase 1b, and so are new-app and research ([phase split](../roadmap-phase-1/spec.md#phase-split)); `feature` ships in phase 1b with seven stages (see the feature section below). The research example below ships as `factory/workflows/research.yaml` (#474).
 
 | Workflow | Phase | Shipped file | Where it is specified |
 | --- | --- | --- | --- |
@@ -361,7 +361,7 @@ In phase 1a this module builds loading, validation, `expand_tasks_from` and `exp
 | feature | 1b | `factory/workflows/feature.yaml` | The feature section below. Four stages today, to become `spec`, `plan`, `implement`, `verify`, `review`, `security` and `archive` (Decisions, `2026-12-03-feature-workflow-on-openspec`). Its verify stage runs one test task for each language the run changed, with a `test-report` gate (owner decision 2026-11-25, `feature-verify-per-language`). [Module 11](../human-stops/spec.md) gives an architecture stage that feature runs only for a request labelled `architecture` (row `2026-12-23-feature-runs-may-stop-for-architecture`), but no engine code evaluates the label yet (#476) or reads a skill's architect packet |
 | feature-oneshot | 1b | `factory/workflows/feature-oneshot.yaml` | The one-shot feature section below. `feature` without its `plan` stage and its approval stop. Triage picks it for a `feature` request that names no runbook ([module 4](../intake-and-triage/spec.md)) |
 | new-app | 1b | none | No stage list. [Module 11](../human-stops/spec.md) gives its architecture stage, which always runs |
-| research | 1b | none | This file, the example below (illustrative) |
+| research | 1b | `factory/workflows/research.yaml` | This file, the example below, shipped as written (#474). Read-only, `doc` sink: the report reaches the repo as a pull request that adds `docs/research/<run id>.md`, and the branch is made only at delivery (test: `factory/engine/tests/engine/test_research_run.py::test_a_research_run_gathers_each_question_and_delivers_one_report_pull_request`) |
 | reviewer-eval | phase 2 | `factory/workflows/reviewer-eval.yaml`, shipped in the kit | Not in this file. It is phase 2 work that stayed on main. It is its own workflow, not a stage in `bug-fix.yaml`: nothing starts it except a person who runs the eval by hand |
 
 **Bug-fix workflow**
@@ -582,9 +582,9 @@ The spec gave no fields to four report schemas, so a gate that names one could n
 | `stage-report` | reproduce, root-cause, propose, fix, implement | `stage`, `summary`; `claims[]` of `claim`, `file`, `line`; optional `files_changed` | `{schema: stage-report}`; `evidence-cites-code` requires at least one claim and checks each cited file and line exists in the worktree |
 | `test-report` | the engine, from the verify tasks' JUnit files (`write_test_report`) | `total`, `failed[]` (test names) | `{schema: test-report}` |
 | `review-findings` | review-standards, review-spec, critique, plugin reviewers | `findings[]` of `file`, `line`, `severity` (low, medium, high), `rule`, optional `message` | `no-blocking-findings`: a finding of **medium or high** blocks (the owner accepted this; it matches `review_findings_at_or_above: medium` in module 13) |
-| `source-notes` | gather | `sources[]` of `address`, `says`, `trust` (free text; no scale is specified) | `{schema: source-notes}`. The check `every-claim-has-source` is still unbuilt, because the spec does not say how a claim is matched to a source |
+| `source-notes` | gather | `sources[]` of `address`, `says`, `trust` (free text; no scale is specified) | `{schema: source-notes}`. The check `every-claim-has-source` matches each claim of `report.md` to these addresses: every paragraph, list item and table row outside the unknowns and sources sections cites `[n]` (defined in the report's Sources list) or an address, and every cited address is in some gather task's `source-notes` ([module 8](../gates-and-rework/spec.md); owner decision D2, 2026-12-23, #474). The `synthesize` skill states this format |
 
-`questions.json` is a list of plain questions, `{id, question}`, not `source-notes` (owner decision, 2026-11-21). `source-notes` is what each `gather` task writes. The research workflow is phase 1b.
+`questions.json` is a list of plain questions, `{id, question}`, not `source-notes` (owner decision, 2026-11-21). `source-notes` is what each `gather` task writes. The research workflow is phase 1b; its file ships (#474). A critique whose source check fails sends the run back to `synthesize` once, and a second failure blocks the run for a person (test: `factory/engine/tests/engine/test_research_run.py::test_a_critique_failure_goes_back_to_synthesize_once_and_the_second_failure_blocks`).
 
 **Deterministic plugin tasks, checks and hooks**
 

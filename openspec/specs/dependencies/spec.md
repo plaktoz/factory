@@ -27,10 +27,10 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: Research end to end: read-only run, a branch only at delivery, report 
-- **CRITERION:** Research end to end: read-only run, a branch only at delivery, report PR (1b, gates phase 1b, not 1a). (not ticked: phase 1b; no research workflow is built in 1a)
+- **CRITERION:** Research end to end: read-only run, a branch only at delivery, report PR (1b, gates phase 1b, not 1a). (not ticked: no live research run yet. The workflow ships (`factory/workflows/research.yaml`, #474) and runs end to end against the fakes (factory/engine/tests/engine/test_research_run.py::test_a_research_run_gathers_each_question_and_delivers_one_report_pull_request), but a live run needs a repo whose `gather` stage names an MCP source server, since the worker has no web tool, and it opens a real report pull request; none has been run)
 - **WHEN** the module is built
 - **THEN** this criterion is met
-- **Test:** none, because phase 1b; no research workflow is built in 1a
+- **Test:** none, because no live research run yet: the fake run passes, and a live run needs a repo whose `gather` stage names an MCP source server and opens a real report pull request
 
 ### Requirement: Kill the engine mid-fix, then let the next tick resume it: only unfinished tasks run
 The module SHALL meet the criterion named in the scenario below.

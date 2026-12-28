@@ -1,0 +1,28 @@
+name: research
+type: research
+sink: doc
+policy:
+  write: false
+defaults:
+  retries: 2
+  timeout_minutes: 30
+  checkpoint_every_minutes: 10
+  max_restarts: 3
+stages:
+  - id: scope
+    tasks: [{id: questions, skill: scope, out: questions.json}]
+    approval: human                     # you confirm the sub-questions: [{"id": "q1", "question": "..."}]
+  - id: gather
+    needs: [scope]
+    tasks_from: questions.json          # one task per sub-question, in parallel
+    task_template: {skill: gather, helpers: {mode: off}, timeout_minutes: 20}
+    join: all
+    gate: [{schema: source-notes}]
+  - id: synthesize
+    needs: [gather]
+    tasks: [{id: draft, skill: synthesize, out: report.md}]
+  - id: critique
+    needs: [synthesize]
+    tasks: [{id: red-team, skill: critique, out: critique.json}]
+    gate: [{check: every-claim-has-source}]
+    on_fail: {goto: synthesize, max: 1}

@@ -470,17 +470,25 @@ def test_triage_candidates_offer_only_workflows_that_load(repo, cfg):
     offered = [wid for wid, _, _ in triage_candidates(make_request(title="Something vague"), loads)]
     assert offered == sorted(offered)  # equal keyword hits (none) fall back to workflow id order
     assert offered and all(loads(wid) for wid in offered)
-    # the shipped kit has bug-fix, chore and the one-shot feature workflow (a request names no runbook, so feature
-    # offers feature-oneshot); new-app and research are phase 1b and do not load yet
-    assert set(offered) == {"bug-fix", "chore", "feature-oneshot"}
-    assert set(TYPE_WORKFLOW.values()) - set(offered) == {"new-app", "research", "feature"}
+    # the shipped kit has bug-fix, chore, research and the one-shot feature workflow (a request names no runbook, so
+    # feature offers feature-oneshot); new-app is phase 1b and does not load yet
+    assert set(offered) == {"bug-fix", "chore", "feature-oneshot", "research"}
+    assert set(TYPE_WORKFLOW.values()) - set(offered) == {"new-app", "feature"}
 
 
 def test_a_workflow_that_does_not_load_is_never_offered_even_when_its_keywords_match(repo, cfg):
     from factory_engine.triage import triage_candidates
     req = make_request(title="Scaffold a new app from scratch and investigate the options")  # new-app, research words
     ids = [wid for wid, _, _ in triage_candidates(req, _kit_loads(repo, cfg))]
-    assert "new-app" not in ids and "research" not in ids
+    assert "new-app" not in ids and "research" in ids
+
+
+def test_triage_offers_research_first_for_a_request_that_says_compare(repo, cfg):
+    """AC-1 of #474: research.yaml loads, so a request that says "compare" is offered research first."""
+    from factory_engine.triage import triage_candidates
+    req = make_request(title="Compare the two vendors' seat prices")
+    ids = [wid for wid, _, _ in triage_candidates(req, _kit_loads(repo, cfg))]
+    assert ids[0] == "research"
 
 
 def test_the_shipped_feature_workflow_is_offered_first_for_a_feature_request(repo, cfg):
