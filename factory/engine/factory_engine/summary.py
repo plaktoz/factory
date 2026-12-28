@@ -154,6 +154,8 @@ def gate_results(run_dir: Path) -> dict[tuple[str | None, str], bool]:
         if e.type not in GATE_EVENTS:
             continue
         gate, stage = str(e.data.get("gate")), e.data.get("stage")
+        if stage is None and e.type == "task_gate_failed":
+            continue  # written before checks counted here (#475): the rule then ignored it, and nothing could clear it
         if stage is None:
             last = {k: v for k, v in last.items() if k[1] != gate}
         else:

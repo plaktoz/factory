@@ -625,3 +625,23 @@ def test_a_check_that_failed_and_was_reworked_to_green_does_not_fail_the_gates_r
     assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
     assert state.read_run(run_dir).loops == {"extra->implement": 1}
     assert _merge_rule(run_dir)["passed"] is True, _merge_rule(run_dir)
+
+
+def test_a_check_that_passes_after_a_retry_of_a_blocked_run_does_not_fail_the_gates_rule(new_run, repo, cfg, tracker,
+                                                                                         prs, clock):
+    """The check fails on both loops, so the run blocks at the loop limit, and `factory retry` reruns it in the same
+    stage visit (no new `stage_started`). It passes, and its `gate_passed` clears the failure (third round review)."""
+    add_plugin(repo, plugin_yaml("      - {id: scan, run: {script: scripts/scan.py}, out: scan.json}\n",
+                                 on_fail="    on_fail: {goto: implement, max: 1}\n"),
+               {"scripts/scan.py": "print(1)\n"}, cfg=cfg)
+    run_dir = new_run()
+    work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
+    failed = AttemptResult("failed", 1, None, None, None, [], None)
+    script, writes = chore_script(run_dir, change=[ok(work("change", "change.json"))] * 2,
+                                  scan=[failed, failed, ok(work("scan", "scan.json"))])
+    writes["scan"] = {"scan.json": "{}"}
+    eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "blocked"}
+    eng.retry(RUN_ID)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    assert _merge_rule(run_dir)["passed"] is True, _merge_rule(run_dir)

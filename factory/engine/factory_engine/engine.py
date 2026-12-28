@@ -1253,6 +1253,11 @@ class Engine:
         elif ok:
             self._checkpoint(ts, spec)
             ts.status = "done"
+            if self._is_deterministic(spec):
+                # A check's pass is a gate result like a stage gate's, so it clears this task's earlier failure of it
+                # in the same stage visit, such as after `factory retry` (#475).
+                state.append_event(run_dir, "gate_passed", gate=self._check_name(spec), code="ok", exit_code=0,
+                                   stage=ts.stage, task_id=spec.id)
         else:
             self._after_failed_attempt(run_dir, ts, spec, outcome)
         state.write_task(run_dir, ts, lock=lock)
