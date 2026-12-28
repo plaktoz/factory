@@ -406,6 +406,38 @@ def test_a_type_label_wins_over_front_matter_and_keywords(cfg):
     assert r.workflow == "feature-oneshot"   # no runbook is named, so the request is one-shot
 
 
+# --- #476: the `architecture` label reaches the run's request from every source, and only that label asks ----------
+
+def _request_of(home):
+    return state.read_run(home / "runs" / KEY / runs_in(home)[0]).request
+
+
+@pytest.mark.parametrize("source", ["github", "markdown", "add"])
+def test_the_architecture_label_reaches_the_runs_request_from_each_source(repo, cfg, tracker, home, source):
+    from factory_engine.triage import asks_architecture
+    if source == "github":
+        tracker.add(issue(title="Add the CSV export", labels=("factory", "feature", "Architecture")))
+        intake.sync(repo, cfg, tracker)
+    elif source == "markdown":
+        inbox_file(repo, "export.md", "---\ntitle: Add the CSV export\nlabels: [feature, architecture]\n---\nBody.\n")
+        intake.sync(repo, cfg, tracker)
+    else:
+        spec = repo / "export.md"
+        spec.write_text("---\nlabels: architecture\n---\nExport it.\n")
+        intake.add(repo, cfg, "Add the CSV export", files=[spec])
+    request = _request_of(home)
+    assert "architecture" in [lab.strip().lower() for lab in request.source.labels]
+    assert asks_architecture(request)
+
+
+def test_only_the_architecture_label_asks_and_it_does_not_change_the_type(cfg):
+    from factory_engine.triage import asks_architecture
+    req = make_request(labels=("feature", "architecture"), title="Add export", runbooks=("backend",))
+    assert asks_architecture(req) and triage_rules(req, cfg).workflow == "feature"
+    assert not asks_architecture(make_request(labels=("feature", "architectural")))
+    assert not asks_architecture(make_request(body="We need an architecture decision."))
+
+
 def test_front_matter_type_wins_over_keywords(cfg):
     req = make_request(type="chore", type_source="front_matter", title="Fix crash")
     r = triage_rules(req, cfg)

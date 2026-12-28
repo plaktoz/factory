@@ -454,6 +454,7 @@ Users want to download a report as CSV.</pre></div>
       <tr><td>A feature with no <code>runbooks</code></td><td><code>feature-oneshot</code></td><td>The pull request only</td></tr>
       <tr><td>A feature with <code>runbooks</code> (<code>contract</code>, <code>backend</code>, <code>frontend</code>)</td><td><code>feature</code></td><td>The plan (<code>tasks.md</code>), then the pull request</td></tr>
     </table></div>
+    <p class="muted">Add the label <code>architecture</code> (an issue label, or <code>labels: [architecture]</code> in the front matter) when you want to choose the stack yourself. Either feature workflow then stops first with the architect's options, before anything builds, and your choice goes to <code>plan</code> or <code>implement</code>. A label added after the run starts changes nothing.</p>
   </div>
 </section>
 

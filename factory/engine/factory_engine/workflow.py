@@ -190,6 +190,39 @@ def _security_review_problems(wf: Workflow, stage_graph: dict[str, list[str]]) -
                     f"add a stage with a {SECURITY_SKILL} task and make `archive` need it (see the shipped feature.yaml)")]
 
 
+ARCHITECTURE_STAGE = "architecture"
+ARCHITECT_TASK = "architect"
+
+
+def with_architecture_stage(wf: Workflow) -> Workflow:
+    """The workflow with the architecture stop ahead of its first stage (#476): one `architect` task that writes
+    `packet.json`, and a human stop the engine raises from that packet. Every stage that needed nothing now needs it.
+
+    The engine adds it for a feature run whose request is labelled `architecture`; no workflow file names it, so a
+    repo's own feature.yaml gets it too. A workflow that has a stage of that id already is returned as it is."""
+    if any(s.id == ARCHITECTURE_STAGE for s in wf.stages):
+        return wf
+    task = TaskSpec(id=ARCHITECT_TASK, skill="architect", cmd=None, run=None, scope=[], deny=[], needs=[],
+                    helpers=HelperPolicy(mode="off", max=0, split_hints=[], timeout_minutes=None), out="packet.json",
+                    timeout_minutes=wf.defaults.timeout_minutes, retries=wf.defaults.retries, model=None, when=None)
+    stop = Stage(id=ARCHITECTURE_STAGE, needs=[], tasks=[task], tasks_from=None, join="all", gate=[], on_fail=None,
+                 on_conflict=None, approval="human", on_reject=None, sync_base=False, source="workflow")
+    later = [s if s.needs else replace(s, needs=[ARCHITECTURE_STAGE]) for s in wf.stages]
+    return replace(wf, stages=[stop, *later])
+
+
+def first_building_stage(wf: Workflow) -> str | None:
+    """The first stage after the architecture stop that runs a skill task: the one whose tasks get the owner's choice.
+    A `tasks_from: tracks` stage counts, since each track runs its runbook's skill, and so does a skill template."""
+    ids = [s.id for s in wf.stages]
+    if ARCHITECTURE_STAGE not in ids:
+        return None
+    for s in wf.stages[ids.index(ARCHITECTURE_STAGE) + 1:]:
+        if any(t.skill for t in s.tasks) or s.tasks_from == "tracks" or (s.task_template or {}).get("skill"):
+            return s.id
+    return None
+
+
 def expand_tasks_from(stage: Stage, artifact: Path) -> list[TaskSpec]:
     """One task per item of the JSON array in `artifact`, each in the workflow's task form (module 5).
 
