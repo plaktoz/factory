@@ -61,10 +61,7 @@ def load_workflow(repo: Path, cfg: Config, name: str, *, apply_plugins: bool = T
 
     wf = _parse(doc, name)
     problems = [replace(p, file=str(path)) for p in validate_workflow(wf, cfg)]
-    if any(s.id == ARCHITECTURE_STAGE for s in wf.stages):
-        # The engine adds this stage and runs the decision-packet path on it by id (#476), so no file may name it.
-        problems.append(Problem(str(path), None, f"stage id {ARCHITECTURE_STAGE!r} is the engine's",
-                                "rename the stage; the engine adds the architecture stop to a labelled feature run"))
+    problems += [Problem(str(path), None, m, RESERVED_HINT) for m in reserved_id_problems(wf.stages)]
     if wf.name != name:
         problems.append(Problem(str(path), None, f"name: {wf.name!r} does not match the file name {name!r}",
                                 f"set name: {name}"))
@@ -196,6 +193,15 @@ def _security_review_problems(wf: Workflow, stage_graph: dict[str, list[str]]) -
 
 ARCHITECTURE_STAGE = "architecture"
 ARCHITECT_TASK = "architect"
+RESERVED_HINT = "rename it; the engine adds the architecture stop and its architect task to a labelled feature run"
+
+
+def reserved_id_problems(stages: list[Stage]) -> list[str]:
+    """The engine adds the stage `architecture` and its task `architect`, and finds both by id (#476), so a workflow
+    file or a plugin that names either would share their state. One message for each that is named."""
+    found = [f"stage id {ARCHITECTURE_STAGE!r} is the engine's" for s in stages if s.id == ARCHITECTURE_STAGE]
+    found += [f"task id {ARCHITECT_TASK!r} is the engine's" for s in stages for t in s.tasks if t.id == ARCHITECT_TASK]
+    return found
 
 
 def with_architecture_stage(wf: Workflow) -> Workflow:

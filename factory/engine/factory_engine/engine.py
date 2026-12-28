@@ -66,6 +66,11 @@ ROUTINE_EVENTS = {"retry": "run_retried", "goto": "run_routed", "skip": "gate_sk
 ANSWER_ENDS = frozenset({ANSWER_APPLIED, ANSWER_REFUSED})
 
 
+def _routes_checks(stage: Stage | None) -> bool:
+    """A stage whose command task's exit is a check (D2): one with `on_fail`, or one that does not block (#475)."""
+    return stage is not None and (stage.on_fail is not None or not stage.blocking)
+
+
 def _last_blocking_stage(wf: Workflow) -> Stage:
     """The stage whose on_fail edge takes red CI and a failed pre-push hook (module 8). A `blocking: false` plugin stage
     has no on_fail, so one inserted after the last stage does not take that routing from it (#475)."""
@@ -707,14 +712,12 @@ class Engine:
         """The triage.json the gate reads: the `classify` task's when it ran and gave an answer the engine can trust,
         else the rules'. Classify runs only when the rules' confidence was low, so its file is the later answer (#509).
 
-        The model writes that file, so the engine takes it only with a confidence of at least CLASSIFY_CONFIDENCE and
-        the workflow `workflow_for` gives its type, and records `type_source: llm` whatever the model wrote, so a model
-        cannot claim a rule's provenance and pass `auto.type_source`. Any other answer leaves the rules' unresolved
-        file, whose gate fails, so a person picks the workflow at the triage stop."""
+        The model writes that file, so the engine takes only its type (`triage.trusted_classify_answer`), derives the
+        workflow and records `type_source: llm`, so a model cannot claim a rule's provenance and pass
+        `auto.type_source`. An answer it refuses leaves the rules' unresolved file, whose gate fails, so a person picks
+        the workflow at the triage stop. The stage has finished, so every triage task is done here."""
         path = run_dir / "tasks" / "classify" / "work" / "triage.json"
-        if not (path.parent.parent / "task.json").is_file() or state.read_task(run_dir, "classify").status != "done":
-            return self._rules_artifact(run_dir)
-        doc = triage.trusted_classify_answer(path, request)
+        doc = triage.trusted_classify_answer(path, request, self._loads)
         if doc is None:
             return self._rules_artifact(run_dir)
         path.write_text(json.dumps(doc, indent=2))
@@ -1282,7 +1285,7 @@ class Engine:
         elif ok:
             self._checkpoint(ts, spec)
             ts.status = "done"
-            if self._is_deterministic(spec) and self._routes_checks(run_dir, ts.stage):
+            if self._is_deterministic(spec) and _routes_checks(self._stage_def(run_dir, ts.stage)):
                 # On a stage where a check's failure is a gate result, so is its pass: it clears this task's earlier
                 # failure in the same stage visit, such as after `factory retry` (#475). Elsewhere a command task is
                 # not a gate and logs none.
@@ -1358,7 +1361,7 @@ class Engine:
         ends done, so the stage joins and the next stage starts."""
         self._reset_to_checkpoint(run_dir, ts, spec.id)
         stage = self._stage_def(run_dir, ts.stage)
-        if self._is_check_failure(run_dir, spec, outcome) and self._routes_checks(run_dir, ts.stage):
+        if self._is_check_failure(run_dir, spec, outcome) and _routes_checks(stage):
             ts.status = "failed" if stage.blocking else "done"
             state.append_event(run_dir, "task_gate_failed", task_id=spec.id, attempt=ts.attempt, code=CHECK_FAILED,
                                exit_code=outcome.exit_code, gate=self._check_name(spec), stage=ts.stage)
@@ -1366,11 +1369,6 @@ class Engine:
             ts.status = "pending"
         else:
             ts.status = "failed"
-
-    def _routes_checks(self, run_dir: Path, stage_id: str) -> bool:
-        """A stage whose command task's exit is a check (D2): one with `on_fail`, or one that does not block (#475)."""
-        stage = self._stage_def(run_dir, stage_id)
-        return stage is not None and (stage.on_fail is not None or not stage.blocking)
 
     def _check_name(self, spec: TaskSpec) -> str:
         return gates.gate_name(GateSpec("cmd", self._command_of(spec), None, None, {}))

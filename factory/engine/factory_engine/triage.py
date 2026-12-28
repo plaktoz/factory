@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import Config
+from .errors import FactoryError
 from .types import GateContext, GateResult, GateSpec, Request
 
 # Built-in request types and the workflow each one selects (module 5 ships these workflows).
@@ -49,22 +50,27 @@ def asks_architecture(request: Request) -> bool:
 CLASSIFY_CONFIDENCE = 0.8  # the classify skill's threshold: below it the engine asks a person
 
 
-def trusted_classify_answer(path: Path, request: Request) -> dict | None:
-    """The classify task's triage.json with `type_source: llm`, or None when it is not an answer the engine acts on:
-    not a JSON object, a type that is not a request type, a workflow other than the one `workflow_for` gives that type
-    for this request, or a confidence below CLASSIFY_CONFIDENCE (#509; fourth round review)."""
+def trusted_classify_answer(path: Path, request: Request, loads: Callable[[str], bool]) -> dict | None:
+    """The classify task's answer as the engine records it, or None when the engine does not act on it (#509; fourth
+    and fifth round reviews).
+
+    The model's only judgement is the type: the engine derives the workflow with `workflow_for` and writes
+    `type_source: llm`, whatever the model put in either. It refuses a file that fails triage.schema.json (which also
+    bounds the confidence to 0..1 and refuses NaN), a type that is not a request type or whose workflow does not load,
+    and a confidence below CLASSIFY_CONFIDENCE."""
+    from .validate import validate
     try:
-        doc = json.loads(path.read_text())
-    except (OSError, ValueError):
+        doc = json.loads(path.read_text(), parse_constant=lambda name: None)  # NaN and Infinity read as null
+        if not isinstance(doc, dict) or doc.get("type") not in TYPE_WORKFLOW:
+            return None
+        # The engine's own fields are set before the check, so a model that leaves them out is not refused for it.
+        doc = {**doc, "schema_version": 1, "workflow": workflow_for(doc["type"], request), "type_source": "llm"}
+        validate(doc, "triage", file=str(path))
+    except (OSError, ValueError, FactoryError):
         return None
-    if not isinstance(doc, dict) or doc.get("type") not in TYPE_WORKFLOW:
+    if doc["confidence"] < CLASSIFY_CONFIDENCE or not loads(doc["workflow"]):
         return None
-    confidence = doc.get("confidence")
-    if not isinstance(confidence, (int, float)) or isinstance(confidence, bool) or confidence < CLASSIFY_CONFIDENCE:
-        return None
-    if doc.get("workflow") != workflow_for(doc["type"], request):
-        return None
-    return {**doc, "type_source": "llm"}
+    return doc
 
 
 def type_for_workflow(workflow: str) -> str | None:

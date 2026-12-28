@@ -627,6 +627,17 @@ def test_a_check_that_failed_and_was_reworked_to_green_does_not_fail_the_gates_r
     assert _merge_rule(run_dir)["passed"] is True, _merge_rule(run_dir)
 
 
+def test_only_a_command_task_whose_exit_is_a_check_logs_a_gate_pass(new_run, repo, cfg, tracker, prs, clock):
+    """A clean chore: `check` runs on verify, which has on_fail, so its pass is a gate result; `rules` runs on
+    `_triage`, which has none, so it is not a gate and logs no gate event (fifth round review)."""
+    run_dir = new_run()
+    script, writes = chore_script(run_dir)
+    eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    check_passes = [(e["task_id"], e["stage"]) for e in events(run_dir, "gate_passed") if e["gate"].startswith("cmd: ")]
+    assert check_passes == [("check", "verify")]
+
+
 def test_a_check_that_passes_after_a_retry_of_a_blocked_run_does_not_fail_the_gates_rule(new_run, repo, cfg, tracker,
                                                                                          prs, clock):
     """The check fails on both loops, so the run blocks at the loop limit, and `factory retry` reruns it in the same

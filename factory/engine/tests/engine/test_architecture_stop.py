@@ -225,17 +225,34 @@ def test_classify_cannot_claim_a_rule_typed_source_so_its_run_is_never_auto_merg
     assert (run.workflow, run.request.type_source) == ("feature-oneshot", "llm")
 
 
+@pytest.mark.parametrize("workflow", ["feature", "Chore", None, "omitted"])
+def test_the_engine_derives_the_workflow_from_classifys_type(new_run, engine, workflow):
+    """The model's judgement is the type; the workflow is the engine's (`workflow_for`), so a feature request with no
+    runbooks runs feature-oneshot whatever workflow the model named (fifth round review)."""
+    run_dir = new_run(_request(labels=(), runbooks=(), typed=False))
+    script, writes = _script(run_dir, UNRESOLVED)
+    answer = {"type": "feature", "workflow": workflow, "confidence": 0.95}  # no schema_version or type_source
+    if workflow == "omitted":
+        del answer["workflow"]
+    writes["classify"] = {"triage.json": json.dumps(answer)}
+    eng, _ = engine(script, writes)
+    eng.tick(RUN)
+    assert state.read_run(run_dir).workflow == "feature-oneshot"
+
+
 @pytest.mark.parametrize("answer", [
     {"type": "feature", "workflow": "feature-oneshot", "confidence": 0.3, "type_source": "llm"},   # below 0.8
-    {"type": "feature", "workflow": "feature", "confidence": 1.0, "type_source": "llm"},           # no runbooks
-    {"type": "feature", "workflow": "Chore", "confidence": 1.0, "type_source": "llm"},             # not its workflow
     {"type": "spike", "workflow": "spike", "confidence": 1.0, "type_source": "llm"},               # not a type
+    {"type": "new-app", "workflow": "new-app", "confidence": 0.9, "type_source": "llm"},           # does not load
     {"type": "feature", "workflow": "feature-oneshot"},                                            # no confidence
+    {"type": "feature", "workflow": "feature-oneshot", "confidence": 5, "type_source": "llm"},     # above 1
+    {"type": "feature", "workflow": "x", "confidence": 0.9, "type_source": "llm", "extra": 1},     # not the schema
+    '{"schema_version": 1, "type": "feature", "workflow": "x", "confidence": NaN, "type_source": "llm"}',
     "not json",
 ])
 def test_a_classify_answer_that_is_unsure_or_malformed_stops_for_a_person(new_run, engine, answer):
-    """Only an answer of at least 0.8 whose workflow is the one `workflow_for` gives picks the workflow; any other
-    leaves the rules' unresolved file, so the run stops at triage for a person (fourth round review)."""
+    """Only a schema-valid answer of at least 0.8 naming a request type whose workflow loads picks the workflow; any
+    other leaves the rules' unresolved file, so the run stops at triage for a person (fourth and fifth reviews)."""
     run_dir = new_run(_request(labels=(), runbooks=(), typed=False))
     script, writes = _script(run_dir, UNRESOLVED)
     writes["classify"] = {"triage.json": answer if isinstance(answer, str) else json.dumps({"schema_version": 1,

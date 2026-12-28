@@ -319,11 +319,15 @@ def test_blocking_that_is_not_a_boolean_fails_the_plugin_load_with_the_key_named
     assert "insert.stage.blocking" in e.value.message
 
 
-def test_a_plugin_may_not_insert_the_architecture_stage_the_engine_adds(repo):
-    add_plugin(repo, LINT_EXTRA.replace("    id: lint-extra\n", "    id: architecture\n"))
+@pytest.mark.parametrize("old, new, named", [
+    ("    id: lint-extra\n", "    id: architecture\n", "stage id 'architecture'"),
+    ("{id: lint,", "{id: architect,", "task id 'architect'"),
+])
+def test_a_plugin_may_not_insert_the_architecture_stage_the_engine_adds(repo, old, new, named):
+    add_plugin(repo, LINT_EXTRA.replace(old, new))
     with pytest.raises(FactoryError) as e:
         enable_plugin(repo, CFG, "lint-extra")
-    assert e.value.code == "config.invalid" and "architecture" in e.value.message
+    assert e.value.code == "config.invalid" and named in e.value.message
 
 
 def test_blocking_false_with_on_fail_is_refused_at_load(repo):

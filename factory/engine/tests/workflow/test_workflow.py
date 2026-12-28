@@ -140,13 +140,16 @@ def test_a_repo_workflow_beats_the_kit_workflow(repo):
     assert [s.id for s in wf.stages] == ["only"]
 
 
-def test_a_workflow_file_may_not_name_the_architecture_stage_the_engine_adds(repo):
-    """The id is the engine's (#476): the decision-packet path runs only on the stage the engine added."""
-    write(repo, "chore", wf_text("  - id: architecture\n    tasks: [{id: a, cmd: [make, test]}]\n").replace(
-        "name: t\ntype: t", "name: chore\ntype: chore"))
+@pytest.mark.parametrize("stages, named", [
+    ("  - id: architecture\n    tasks: [{id: a, cmd: [make, test]}]\n", "stage id 'architecture'"),
+    ("  - id: design\n    tasks: [{id: architect, cmd: [make, test]}]\n", "task id 'architect'"),
+])
+def test_a_workflow_file_may_not_name_the_architecture_stage_the_engine_adds(repo, stages, named):
+    """Both ids are the engine's (#476): it finds the stop and its task by id, and task state is keyed by id."""
+    write(repo, "chore", wf_text(stages).replace("name: t\ntype: t", "name: chore\ntype: chore"))
     with pytest.raises(FactoryError) as e:
         load_workflow(repo, CFG, "chore")
-    assert e.value.code == "config.invalid" and "architecture" in e.value.message
+    assert e.value.code == "config.invalid" and named in e.value.message
 
 
 def test_an_unknown_workflow_name_fails_fast(repo):
