@@ -239,8 +239,7 @@ def test_the_dashboard_shows_a_run_written_before_stage_source_and_one_with_a_pl
     old = make_run(home, make_repo(tmp_path, "payments"), key="github.com/acme/payments", run_id="fix-a-aaaaa")
     set_run(old, held, status="running", stage="fix")
     doc = json.loads((old.run_dir / "run.json").read_text())
-    for s in doc["stages"]:
-        s.pop("source")
+    assert all("source" not in s for s in doc["stages"])  # a workflow stage writes no source, as an old kit's run does
     (old.run_dir / "run.json").write_text(json.dumps(doc))
     new = make_run(home, make_repo(tmp_path, "portal"), key="github.com/acme/portal", run_id="fix-b-bbbbb")
     set_run(new, held, status="running", stage="lint-extra",
