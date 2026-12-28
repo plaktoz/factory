@@ -125,6 +125,21 @@ def test_the_same_request_without_the_label_goes_straight_to_plan(new_run, engin
     assert STAGE not in [s.id for s in run.stages]
 
 
+def test_a_labelled_run_an_older_engine_took_past_triage_gets_no_stop(new_run, engine):
+    """A run that started a feature stage with no architecture stop, as one begun before #476 did, keeps going: the
+    engine adds the stop only to a run that has not passed triage, or that already has it (fourth round review)."""
+    from dataclasses import replace
+    from factory_engine.types import StageState
+    run_dir, eng, _ = labelled_feature_run(new_run, engine, labels=("feature",))  # parks at plan, no stop
+    run = state.read_run(run_dir)
+    run = replace(run, request=replace(run.request, source=replace(run.request.source, labels=["feature", "architecture"])))
+    assert {s.id for s in run.stages} >= {"triage", "spec"} and STAGE not in {s.id for s in run.stages}
+    assert STAGE not in [s.id for s in eng._load(run.workflow, run).stages]
+    fresh = replace(run, stages=[s for s in run.stages if s.id == "triage"])
+    assert [s.id for s in eng._load(run.workflow, fresh).stages][0] == STAGE
+    assert all(isinstance(s, StageState) for s in fresh.stages)
+
+
 def test_the_label_is_matched_as_triage_matches_type_labels(new_run, engine):
     run_dir, _, _ = labelled_feature_run(new_run, engine, labels=(" Architecture ",))
     assert state.read_run(run_dir).stage == STAGE
@@ -196,6 +211,40 @@ def test_a_confident_classify_answer_picks_the_workflow_with_no_person_asked(new
     run = state.read_run(run_dir)
     assert (run.workflow, run.request.type, run.request.type_source) == ("feature-oneshot", "feature", "llm")
     assert not D.decision_path(run_dir, "triage", 1).exists()
+
+
+def test_classify_cannot_claim_a_rule_typed_source_so_its_run_is_never_auto_merged_as_one(new_run, engine):
+    """The model wrote `type_source: explicit`; the engine records `llm`, which `auto.type_source` refuses (fourth
+    round review)."""
+    run_dir = new_run(_request(labels=(), runbooks=(), typed=False))
+    script, writes = _script(run_dir, UNRESOLVED)
+    writes["classify"] = {"triage.json": _triage("feature-oneshot", "explicit")}
+    eng, _ = engine(script, writes)
+    eng.tick(RUN)
+    run = state.read_run(run_dir)
+    assert (run.workflow, run.request.type_source) == ("feature-oneshot", "llm")
+
+
+@pytest.mark.parametrize("answer", [
+    {"type": "feature", "workflow": "feature-oneshot", "confidence": 0.3, "type_source": "llm"},   # below 0.8
+    {"type": "feature", "workflow": "feature", "confidence": 1.0, "type_source": "llm"},           # no runbooks
+    {"type": "feature", "workflow": "Chore", "confidence": 1.0, "type_source": "llm"},             # not its workflow
+    {"type": "spike", "workflow": "spike", "confidence": 1.0, "type_source": "llm"},               # not a type
+    {"type": "feature", "workflow": "feature-oneshot"},                                            # no confidence
+    "not json",
+])
+def test_a_classify_answer_that_is_unsure_or_malformed_stops_for_a_person(new_run, engine, answer):
+    """Only an answer of at least 0.8 whose workflow is the one `workflow_for` gives picks the workflow; any other
+    leaves the rules' unresolved file, so the run stops at triage for a person (fourth round review)."""
+    run_dir = new_run(_request(labels=(), runbooks=(), typed=False))
+    script, writes = _script(run_dir, UNRESOLVED)
+    writes["classify"] = {"triage.json": answer if isinstance(answer, str) else json.dumps({"schema_version": 1,
+                                                                                            **answer})}
+    eng, _ = engine(script, writes)
+    eng.run([RUN])
+    run = state.read_run(run_dir)
+    assert (run.stage, run.workflow) == ("triage", None)
+    assert D.decision_path(run_dir, "triage", 1).is_file()
 
 
 def test_a_persons_answer_at_the_triage_stop_reaches_the_stop(new_run, engine):

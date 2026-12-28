@@ -10,6 +10,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from .config import Config
 from .types import GateContext, GateResult, GateSpec, Request
@@ -43,6 +44,27 @@ ARCHITECTURE_LABEL = "architecture"
 def asks_architecture(request: Request) -> bool:
     """Whether the request carries the `architecture` label, matched as the type labels are (strip, lower case)."""
     return ARCHITECTURE_LABEL in {lab.strip().lower() for lab in request.source.labels}
+
+
+CLASSIFY_CONFIDENCE = 0.8  # the classify skill's threshold: below it the engine asks a person
+
+
+def trusted_classify_answer(path: Path, request: Request) -> dict | None:
+    """The classify task's triage.json with `type_source: llm`, or None when it is not an answer the engine acts on:
+    not a JSON object, a type that is not a request type, a workflow other than the one `workflow_for` gives that type
+    for this request, or a confidence below CLASSIFY_CONFIDENCE (#509; fourth round review)."""
+    try:
+        doc = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(doc, dict) or doc.get("type") not in TYPE_WORKFLOW:
+        return None
+    confidence = doc.get("confidence")
+    if not isinstance(confidence, (int, float)) or isinstance(confidence, bool) or confidence < CLASSIFY_CONFIDENCE:
+        return None
+    if doc.get("workflow") != workflow_for(doc["type"], request):
+        return None
+    return {**doc, "type_source": "llm"}
 
 
 def type_for_workflow(workflow: str) -> str | None:

@@ -61,6 +61,10 @@ def load_workflow(repo: Path, cfg: Config, name: str, *, apply_plugins: bool = T
 
     wf = _parse(doc, name)
     problems = [replace(p, file=str(path)) for p in validate_workflow(wf, cfg)]
+    if any(s.id == ARCHITECTURE_STAGE for s in wf.stages):
+        # The engine adds this stage and runs the decision-packet path on it by id (#476), so no file may name it.
+        problems.append(Problem(str(path), None, f"stage id {ARCHITECTURE_STAGE!r} is the engine's",
+                                "rename the stage; the engine adds the architecture stop to a labelled feature run"))
     if wf.name != name:
         problems.append(Problem(str(path), None, f"name: {wf.name!r} does not match the file name {name!r}",
                                 f"set name: {name}"))
@@ -199,9 +203,7 @@ def with_architecture_stage(wf: Workflow) -> Workflow:
     `packet.json`, and a human stop the engine raises from that packet. Every stage that needed nothing now needs it.
 
     The engine adds it for a feature run whose request is labelled `architecture`; no workflow file names it, so a
-    repo's own feature.yaml gets it too. A workflow that has a stage of that id already is returned as it is."""
-    if any(s.id == ARCHITECTURE_STAGE for s in wf.stages):
-        return wf
+    repo's own feature.yaml gets it too. No workflow file or plugin may name that stage id, so wf has none."""
     task = TaskSpec(id=ARCHITECT_TASK, skill="architect", cmd=None, run=None, scope=[], deny=[], needs=[],
                     helpers=HelperPolicy(mode="off", max=0, split_hints=[], timeout_minutes=None), out="packet.json",
                     timeout_minutes=wf.defaults.timeout_minutes, retries=wf.defaults.retries, model=None, when=None)

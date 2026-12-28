@@ -278,6 +278,10 @@ def merge_insert(wf: Workflow, manifest: dict, name: str) -> Workflow:
         raise FactoryError("config.invalid", f"{name}: insert.{anchor_key} names {anchor!r}, which is not a stage of {wf.name}",
                            hint="stages: " + ", ".join(ids))
     spec = dict(insert["stage"])
+    from .workflow import ARCHITECTURE_STAGE
+    if spec.get("id") == ARCHITECTURE_STAGE:
+        raise FactoryError("config.invalid", f"{name}: insert.stage id {ARCHITECTURE_STAGE!r} is the engine's",
+                           hint="rename the stage; the engine adds the architecture stop to a labelled feature run")
     blocking = spec.pop("blocking", True)
     if not blocking and spec.get("on_fail") is not None:
         # A stage that does not block never routes back, so an on_fail edge on it would never be followed (#475).

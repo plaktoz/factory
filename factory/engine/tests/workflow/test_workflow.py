@@ -103,7 +103,7 @@ def test_no_feature_file_names_an_architecture_stage_and_the_stop_goes_ahead_of_
     assert stopped.stages[1].needs == ["architecture"]
     assert [s.needs for s in stopped.stages[2:]] == [s.needs for s in wf.stages[1:]]
     assert first_building_stage(stopped) == first
-    assert validate_workflow(stopped, CFG) == [] and with_architecture_stage(stopped) == stopped
+    assert validate_workflow(stopped, CFG) == []
 
 
 def test_chore_is_a_write_workflow_with_a_pull_request_sink(repo):
@@ -138,6 +138,15 @@ def test_a_repo_workflow_beats_the_kit_workflow(repo):
     write(repo, "chore", wf_text("  - id: only\n    tasks: [{id: a, cmd: [make, test]}]\n").replace("name: t\ntype: t", "name: chore\ntype: chore"))
     wf = load_workflow(repo, CFG, "chore")
     assert [s.id for s in wf.stages] == ["only"]
+
+
+def test_a_workflow_file_may_not_name_the_architecture_stage_the_engine_adds(repo):
+    """The id is the engine's (#476): the decision-packet path runs only on the stage the engine added."""
+    write(repo, "chore", wf_text("  - id: architecture\n    tasks: [{id: a, cmd: [make, test]}]\n").replace(
+        "name: t\ntype: t", "name: chore\ntype: chore"))
+    with pytest.raises(FactoryError) as e:
+        load_workflow(repo, CFG, "chore")
+    assert e.value.code == "config.invalid" and "architecture" in e.value.message
 
 
 def test_an_unknown_workflow_name_fails_fast(repo):

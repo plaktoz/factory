@@ -666,7 +666,7 @@ class Engine:
         self._execute_tasks(run, run_dir, lock, wf, stage, result)
         if not self._stage_finished(run, run_dir, stage):
             return self._after_tasks(run, run_dir, lock, wf, stage, result)
-        artifact = self._triage_artifact(run_dir)
+        artifact = self._triage_artifact(run_dir, run.request)
         self._apply_triage_answer(run, run_dir, artifact)
         ctx = GateContext(run=run, stage=stage.id, task_id=None, worktree=run.worktree, task_dir=artifact.parent,
                           artifact=artifact, task_base=None, scope=[], deny=[], cfg=self.cfg)
@@ -703,16 +703,22 @@ class Engine:
         artifact.write_text(json.dumps(doc, indent=2))
         state.append_event(run_dir, "triage_answered", workflow=picked)
 
-    def _triage_artifact(self, run_dir: Path) -> Path:
-        """The triage.json the gate reads: the `classify` task's when it ran and wrote one, else the rules'. Classify
-        runs only when the rules' confidence was low, so its file is the later answer (#509). A skipped classify task
-        (attempt 0) wrote nothing."""
-        classify = run_dir / "tasks" / "classify"
-        if (classify / "task.json").is_file() and (classify / "work" / "triage.json").is_file():
-            ts = state.read_task(run_dir, "classify")
-            if ts.status == "done" and ts.attempt > 0:
-                return classify / "work" / "triage.json"
-        return self._rules_artifact(run_dir)
+    def _triage_artifact(self, run_dir: Path, request: Request) -> Path:
+        """The triage.json the gate reads: the `classify` task's when it ran and gave an answer the engine can trust,
+        else the rules'. Classify runs only when the rules' confidence was low, so its file is the later answer (#509).
+
+        The model writes that file, so the engine takes it only with a confidence of at least CLASSIFY_CONFIDENCE and
+        the workflow `workflow_for` gives its type, and records `type_source: llm` whatever the model wrote, so a model
+        cannot claim a rule's provenance and pass `auto.type_source`. Any other answer leaves the rules' unresolved
+        file, whose gate fails, so a person picks the workflow at the triage stop."""
+        path = run_dir / "tasks" / "classify" / "work" / "triage.json"
+        if not (path.parent.parent / "task.json").is_file() or state.read_task(run_dir, "classify").status != "done":
+            return self._rules_artifact(run_dir)
+        doc = triage.trusted_classify_answer(path, request)
+        if doc is None:
+            return self._rules_artifact(run_dir)
+        path.write_text(json.dumps(doc, indent=2))
+        return path
 
     @staticmethod
     def _rules_artifact(run_dir: Path) -> Path:
@@ -1276,9 +1282,10 @@ class Engine:
         elif ok:
             self._checkpoint(ts, spec)
             ts.status = "done"
-            if self._is_deterministic(spec):
-                # A check's pass is a gate result like a stage gate's, so it clears this task's earlier failure of it
-                # in the same stage visit, such as after `factory retry` (#475).
+            if self._is_deterministic(spec) and self._routes_checks(run_dir, ts.stage):
+                # On a stage where a check's failure is a gate result, so is its pass: it clears this task's earlier
+                # failure in the same stage visit, such as after `factory retry` (#475). Elsewhere a command task is
+                # not a gate and logs none.
                 state.append_event(run_dir, "gate_passed", gate=self._check_name(spec), code="ok", exit_code=0,
                                    stage=ts.stage, task_id=spec.id)
         else:
@@ -1351,8 +1358,7 @@ class Engine:
         ends done, so the stage joins and the next stage starts."""
         self._reset_to_checkpoint(run_dir, ts, spec.id)
         stage = self._stage_def(run_dir, ts.stage)
-        routes_checks = stage is not None and (stage.on_fail is not None or not stage.blocking)
-        if self._is_check_failure(run_dir, spec, outcome) and routes_checks:
+        if self._is_check_failure(run_dir, spec, outcome) and self._routes_checks(run_dir, ts.stage):
             ts.status = "failed" if stage.blocking else "done"
             state.append_event(run_dir, "task_gate_failed", task_id=spec.id, attempt=ts.attempt, code=CHECK_FAILED,
                                exit_code=outcome.exit_code, gate=self._check_name(spec), stage=ts.stage)
@@ -1360,6 +1366,11 @@ class Engine:
             ts.status = "pending"
         else:
             ts.status = "failed"
+
+    def _routes_checks(self, run_dir: Path, stage_id: str) -> bool:
+        """A stage whose command task's exit is a check (D2): one with `on_fail`, or one that does not block (#475)."""
+        stage = self._stage_def(run_dir, stage_id)
+        return stage is not None and (stage.on_fail is not None or not stage.blocking)
 
     def _check_name(self, spec: TaskSpec) -> str:
         return gates.gate_name(GateSpec("cmd", self._command_of(spec), None, None, {}))
