@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# insights-daily (issue #458): judge the `★ Insight` blocks the Stop hook spooled, and open one pull request a day that
+# adds a docs/insights/<date>-<slug>.md file for each kept one. `run` does the day's run, `install` writes the daily
+# launchd job (it loads nothing), `remove` unloads and deletes it.
+#
+# The model only judges: a headless `claude -p` with read-only tools answers with a JSON list of verdicts, and
+# .claude/hooks/insights.py writes the files. Code then checks every file with `records.py --insights`. A refused file
+# is deleted and its entry goes back to the spool with the reason; the other files still go out. A change outside
+# docs/insights/, a failed model run or a failed check pushes nothing and hands the whole batch back, so a secret never
+# reaches the remote. The branch is `insights/<date>`, gets the normal adversarial review and a cost file, and its pull
+# request waits for the owner's merge: auto-merge stays off (owner decision 2026-12-22, decision-sweep D2).
+#
+# Environment: INSIGHTS_REPO (default: this checkout), INSIGHTS_OUT (default ~/.factory/insights-daily),
+# INSIGHTS_DATE (default today). Tests set all three and put stub `claude`, `codex` and `gh` on PATH.
+set -u
+REPO="${INSIGHTS_REPO:-$(git -C "$(dirname "$0")" rev-parse --show-toplevel)}"
+OUT="${INSIGHTS_OUT:-$HOME/.factory/insights-daily}"
+DATE="${INSIGHTS_DATE:-$(date +%Y-%m-%d)}"
+BRANCH="insights/$DATE"
+LABEL="com.factory.insights-daily"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+NOTIFY="$HOME/.claude/channels/telegram/notify.sh"
+
+say() { [ -x "$NOTIFY" ] && "$NOTIFY" "insights-daily: $1" >/dev/null 2>&1; echo "insights-daily: $1" >&2; }
+
+cleanup() {
+  rm -rf "$OUT/lock"
+  if [ -n "${tree:-}" ]; then
+    git -C "$REPO" worktree remove --force "$tree/wt" 2>/dev/null; rm -rf "$tree"
+    git -C "$REPO" branch -q -D "$BRANCH" 2>/dev/null
+  fi
+}
+
+# Hand the batch back to the spool. With an outcome file, the entries it settles stay out.
+handback() { python3 -I "$HOOK" back "$wt" ${1:+"$1"} || say "could not hand the batch back to the spool"; }
+
+judge_prompt() {
+  cat <<EOF
+You judge the insights that coding sessions in this repository wrote while they worked. Read $BATCH: each line is one
+JSON entry {"hash", "session_id", "branch", "timestamp", "text"}. An entry with "refused" was written yesterday and
+refused by the check for the reason given; rewrite it without that, or drop it. Read docs/insights/ (the insights kept
+so far) and any file of the repository you need. Change nothing.
+
+For each entry decide:
+- Keep it only when it is specific to this repository or its agent harness, and no file in docs/insights/ says it.
+- A kept one is rewritten to stand alone in two to five sentences, for a reader who never saw the session. Name the
+  pull request, issue, commit, ADR or file it rests on. Write no machine path, e-mail address, token or person's name:
+  the file is published.
+- Its status is "encoded" when a test or rule in the repository already enforces it; then "encoded_in" names that test
+  (path::test_name) or rule file. Otherwise its status is "observed".
+- "evidence" lists what it rests on: "PR #n", "issue #n", a commit sha, or repo-relative paths that exist.
+- "slug" is a short kebab-case name for the file, unique in this answer.
+
+Answer with only a JSON array, one object per entry, and nothing else:
+[{"hash": "<the entry's hash>", "keep": true, "slug": "...", "body": "...", "candidate_rule": "<one line, or empty>",
+  "status": "observed", "encoded_in": "", "evidence": ["..."]},
+ {"hash": "<the entry's hash>", "keep": false, "reason": "<one line>"}]
+EOF
+}
+
+run() {
+  mkdir -p "$OUT"
+  if ! mkdir "$OUT/lock" 2>/dev/null; then
+    local held; held="$(cat "$OUT/lock/pid" 2>/dev/null)"
+    if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then echo "insights-daily is already running" >&2; return 0; fi
+    rm -rf "$OUT/lock"; mkdir "$OUT/lock" 2>/dev/null || { echo "insights-daily is already running" >&2; return 0; }
+  fi
+  echo $$ >"$OUT/lock/pid"
+  tree="$(mktemp -d)"; trap cleanup EXIT
+  local ferr; ferr="$(git -C "$REPO" fetch -q origin main 2>&1)" || {
+    say "fetch of origin/main failed: $(printf '%s' "$ferr" | head -1 | cut -c1-160)"; return 1; }
+  # One pull request a day: a branch already pushed today means today's run went out; the spool waits for tomorrow.
+  if [ -n "$(git -C "$REPO" ls-remote --heads origin "$BRANCH" 2>/dev/null)" ]; then
+    echo "insights-daily: $BRANCH is already on origin; nothing to do" >&2; return 0
+  fi
+  wt="$tree/wt"
+  git -C "$REPO" worktree add -q --detach "$wt" origin/main || { say "could not make a worktree"; return 1; }
+  HOOK="$wt/.claude/hooks/insights.py"; BATCH="$wt/.scratch/insights-batch.jsonl"
+  mkdir -p "$wt/.scratch"
+  local n; n="$(python3 -I "$HOOK" take "$wt" "$BATCH")" || { say "could not read the spool"; return 1; }
+  if [ "$n" = 0 ]; then handback; return 0; fi  # nothing spooled: no model call, no message
+
+  local judged="$OUT/$DATE-judge.json"
+  ( cd "$wt" && INSIGHTS_JUDGE=1 INSIGHTS_BATCH="$BATCH" claude -p --output-format json --tools Read,Grep,Glob \
+      --permission-mode dontAsk "$(judge_prompt)" ) >"$judged" 2>"$OUT/$DATE-judge.err" || {
+    handback; say "the judging run failed (exit $?); the $n spooled insights wait for tomorrow"; return 1; }
+  local written; written="$(python3 -I "$HOOK" write "$wt" "$judged" "$DATE")" || {
+    handback; say "the judging run gave no verdicts; the $n spooled insights wait for tomorrow"; return 1; }
+
+  # The model has read-only tools; this is the check that it changed nothing else.
+  local stray; stray="$(git -C "$wt" status --porcelain --untracked-files=all | cut -c4- | grep -v '^docs/insights/')"
+  if [ -n "$stray" ]; then
+    handback; say "the run changed files outside docs/insights ($(printf '%s' "$stray" | head -3 | tr '\n' ' ')); nothing was pushed"
+    return 1
+  fi
+
+  local outcome="$OUT/$DATE-outcome.tsv" passed=() refused=() f problems
+  : >"$outcome"
+  # A verdict write() refused (a bad slug, a file that exists) is already in the verdicts; every written file is checked.
+  for f in $written; do
+    if problems="$(cd "$wt" && python3 -I scripts/docs-check/records.py --insights "$f")"; then
+      passed+=("$f")
+    else
+      printf '%s\t%s\n' "$f" "$(printf '%s\n' "$problems" | grep "^records: $f: " | sed "s|^records: $f: ||" | tr '\n' ';' | sed 's/;$//')" >>"$outcome"
+      refused+=("$(basename "$f")"); rm -f "$wt/$f"
+    fi
+  done
+  local note=""; [ ${#refused[@]} -gt 0 ] && note="; refused ${refused[*]} (kept in the spool with the reason)"
+  if [ ${#passed[@]} -eq 0 ]; then
+    handback "$outcome"; [ -n "$note" ] && say "no insight passed the check$note"; return 0
+  fi
+
+  local run_id; run_id="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("session_id") or "unknown")' "$judged")"
+  git -C "$wt" switch -q -C "$BRANCH" && git -C "$wt" add -- "${passed[@]}" &&
+    git -C "$wt" commit -q -m "Add the insights of $DATE (${#passed[@]} files)" -m "$(printf '%s\n' "${passed[@]}")" \
+      -m "Agent-Run: $run_id" || { handback "$outcome"; say "could not commit the insights; nothing was pushed"; return 1; }
+
+  # The normal adversarial review (owner decision 2026-12-22, D2 choice 4): its verdict goes in the pull request body.
+  local review rv=ok
+  review="$(cd "$wt" && python3 -I .claude/skills/adversarial-review/review.py run \
+    "Add the insights a daily headless run judged from the sessions of $DATE, one docs/insights file each.")" || rv=failed
+  local folder; folder="$(printf '%s\n' "$review" | head -1)"
+  [ -d "$folder" ] && { mkdir -p "$OUT/$DATE-review"; cp "$folder"/*.md "$folder/meta.json" "$OUT/$DATE-review/" 2>/dev/null; }
+
+  ( cd "$wt" && python3 -I scripts/task-record.py write >/dev/null ) && git -C "$wt" add docs/retro &&
+    git -C "$wt" commit -q -m "Record the task cost for $BRANCH" -m "Agent-Run: $run_id" ||
+    { handback "$outcome"; say "could not write the cost file; nothing was pushed"; return 1; }
+  git -C "$wt" push -q origin "HEAD:refs/heads/$BRANCH" || { handback "$outcome"; say "push of $BRANCH failed"; return 1; }
+  for f in "${passed[@]}"; do printf '%s\tok\n' "$f" >>"$outcome"; done
+  handback "$outcome"
+
+  local body; body="$(pr_body "$rv" "$OUT/$DATE-review")"
+  local url; url="$(cd "$wt" && gh pr create --base main --head "$BRANCH" --title "Insights of $DATE" --body "$body")" || {
+    say "pushed $BRANCH, but could not open its pull request; open it by hand$note"; return 1; }
+  say "${#passed[@]} insight(s) in $url, which waits for your merge (auto-merge is off)$note"
+  return 0
+}
+
+# The pull request body. A review line that holds a machine path, an e-mail address or a token shape is left out,
+# since the body is public.
+pr_body() {
+  local lens
+  printf 'One file per insight that the daily run kept from the sessions of %s (issue #458).\n\n' "$DATE"
+  printf 'Auto-merge is off: this waits for the owner'"'"'s merge (owner decision 2026-12-22, decision-sweep D2).\n\n'
+  printf '## Adversarial review\n\nThe review run %s.\n' "$1"
+  for lens in "$2"/*.md; do
+    [ -f "$lens" ] || continue
+    printf '\n### %s\n\n' "$(basename "$lens" .md)"
+    grep -vE '/(Users|home)/|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}|(ghp_|gho_|github_pat_|sk-|xox|AKIA)[A-Za-z0-9_-]{16,}' "$lens"
+  done
+  printf '\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'
+}
+
+install() {
+  mkdir -p "$(dirname "$PLIST")" "$OUT"
+  # launchd reads no shell profile, so the job loads ~/.config/env.sh for the model login, as the dashboard's launch
+  # script does (process row 2026-12-15-dashboard-agent-login). It runs origin/main's copy of this script.
+  cat >"$PLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>-c</string><string>[ -f "\$HOME/.config/env.sh" ] &amp;&amp; . "\$HOME/.config/env.sh"; git -C "\$INSIGHTS_REPO" fetch -q origin main; s="\$(git -C "\$INSIGHTS_REPO" show origin/main:scripts/insights-daily.sh)" || { n="\$HOME/.claude/channels/telegram/notify.sh"; [ -x "\$n" ] &amp;&amp; "\$n" "insights-daily: no origin/main copy of the script to run (fetch failed?)"; exit 1; }; printf %s "\$s" | bash -s run</string></array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string><key>INSIGHTS_REPO</key><string>$REPO</string></dict>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>$OUT/launchd.log</string><key>StandardErrorPath</key><string>$OUT/launchd.log</string>
+</dict></plist>
+PL
+  echo "wrote $PLIST"; echo "load it: launchctl bootstrap gui/\$(id -u) $PLIST"
+}
+
+remove() { launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null; rm -f "$PLIST" && echo "removed"; }
+
+case "${1:-run}" in run) run;; install) install;; remove) remove;; *) echo "usage: insights-daily.sh run|install|remove" >&2; exit 2;; esac

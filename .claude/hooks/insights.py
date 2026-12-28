@@ -1,10 +1,13 @@
 """Capture the `★ Insight` blocks a session writes into a spool, for the daily run to judge (issue #458).
 
-  python3 -I insights.py                                    Claude Stop and SessionEnd hook (async): reads the hook's
-                                                            JSON on stdin, spools new blocks from transcript_path
-  python3 -I insights.py take <repo> <batch>                move the spool into <batch>; print how many entries
-  python3 -I insights.py back <repo> <batch> [<verdicts> <outcome>]
-                                                            put back every batch entry the run did not settle
+  python3 -I insights.py                               Claude Stop and SessionEnd hook (async): reads the hook's JSON
+                                                       on stdin, spools new blocks from transcript_path
+  python3 -I insights.py take <repo> <copy-to>         move the spool into the batch; copy the batch to <copy-to> and
+                                                       print how many entries it holds
+  python3 -I insights.py write <repo> <judge.json> <date>
+                                                       write one docs/insights file per kept verdict of the judging
+                                                       run (`claude -p --output-format json` output) into <repo>
+  python3 -I insights.py back <repo> [<outcome.tsv>]   put back every batch entry the run did not settle
 
 The spool sits in the common git folder (`git rev-parse --git-common-dir`)/factory-insights, so `git worktree remove`
 does not lose it: `spool.jsonl` (one entry per block), `seen` (the hash of every block ever spooled, so a block is
@@ -124,10 +127,17 @@ def take(repo, copy_to):
 
 
 def _judged(result):
-    """The verdict list in the judging run's final text: the first JSON array in it, fenced or not."""
-    m = re.search(r"```(?:json)?\s*(\[.*?\])\s*```", result, re.S) or re.search(r"(\[.*\])", result, re.S)
-    data = json.loads(m.group(1)) if m else []
-    return [v for v in data if isinstance(v, dict) and isinstance(v.get("hash"), str)]
+    """The verdict list in the judging run's final text: the first JSON array of objects in it, fenced or not. None when
+    the text holds no such array, so a run that answered in prose settles nothing."""
+    dec = json.JSONDecoder()
+    for m in re.finditer(r"\[", result):
+        try:
+            data, _ = dec.raw_decode(result, m.start())
+        except ValueError:
+            continue
+        if isinstance(data, list) and all(isinstance(v, dict) for v in data):
+            return [v for v in data if isinstance(v.get("hash"), str)]
+    return None
 
 
 def insight_text(v, date, run):
@@ -144,11 +154,21 @@ def insight_text(v, date, run):
 
 def write(repo, judge_out, date):
     """Write one docs/insights/<date>-<slug>.md per kept verdict in <repo>, the verdicts to the spool folder, and print
-    each file written. A slug that is not kebab-case, or whose file exists, is refused there and then."""
+    each file written. Only a verdict on an entry of the batch counts. A slug that is not kebab-case, or whose file
+    exists, is refused there and then. Exits 1, writing nothing, when the run failed or gave no verdict list."""
     out = json.loads(Path(judge_out).read_text())
+    judged = _judged(str(out.get("result") or "")) if isinstance(out, dict) and not out.get("is_error") else None
+    if judged is None:
+        print("insights: the judging run failed or gave no JSON list of verdicts", file=sys.stderr)
+        return 1
+    folder = spool_dir(repo)
+    batch = folder / "batch.jsonl"
+    hashes = {json.loads(l)["hash"] for l in batch.read_text().splitlines() if l.strip()} if batch.exists() else set()
     run = out.get("session_id") or "unknown"
     verdicts, written = [], set()
-    for v in _judged(out.get("result") or ""):
+    for v in judged:
+        if v["hash"] not in hashes or any(x["hash"] == v["hash"] for x in verdicts):
+            continue  # not an entry of this batch, or judged twice: the first verdict counts
         if not v.get("keep"):
             verdicts.append({"hash": v["hash"], "file": None, "reason": v.get("reason") or "dropped"})
             continue
@@ -157,11 +177,12 @@ def write(repo, judge_out, date):
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", slug) or rel in written or (Path(repo) / rel).exists():
             verdicts.append({"hash": v["hash"], "file": rel, "error": "the slug is not kebab-case or the file exists"})
             continue
+        (Path(repo) / "docs/insights").mkdir(parents=True, exist_ok=True)
         (Path(repo) / rel).write_text(insight_text(v, date, run), encoding="utf-8")
         written.add(rel)
         verdicts.append({"hash": v["hash"], "file": rel})
         print(rel)
-    (spool_dir(repo) / "verdicts.json").write_text(json.dumps(verdicts))
+    (folder / "verdicts.json").write_text(json.dumps(verdicts))
     return 0
 
 
