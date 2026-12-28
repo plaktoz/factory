@@ -130,20 +130,47 @@ def _junit(run_dir: Path) -> tuple[int, int] | None:
     return (total, failed) if found else None
 
 
+GATE_EVENTS = ("gate_passed", "gate_failed", "task_gate_failed")
+
+
+def gate_results(run_dir: Path) -> dict[tuple[str | None, str], bool]:
+    """The latest result of each gate, keyed by (stage, gate name): True passed, False failed (#475).
+
+    Two stages may run gates of the same name, so a stage's result never hides another's. A task's failed check
+    (`task_gate_failed`) counts as a failed gate, and a later `gate_passed` of that stage and gate clears it. An event
+    written before events carried a stage has none: it is matched by gate name alone, so it replaces every earlier
+    result of that gate, and any later result of that gate, in any stage, replaces it."""
+    last: dict[tuple[str | None, str], bool] = {}
+    for e in read_events(run_dir):
+        if e.type not in GATE_EVENTS:
+            continue
+        gate, stage = str(e.data.get("gate")), e.data.get("stage")
+        if stage is None:
+            last = {k: v for k, v in last.items() if k[1] != gate}
+        else:
+            last.pop((None, gate), None)
+        last[(stage, gate)] = e.type == "gate_passed"
+    return last
+
+
+def gate_label(key: tuple[str | None, str]) -> str:
+    stage, gate = key
+    return gate if stage is None else f"{stage}: {gate}"
+
+
 def _evidence(run: Run, run_dir: Path) -> str:
     parts = []
     tests = _junit(run_dir)
     if tests:
         parts.append(f"Tests {tests[0] - tests[1]} passed, {tests[1]} failed")
-    gates: dict[str, bool] = {}
-    for e in read_events(run_dir):
-        if e.type in ("gate_passed", "gate_failed"):
-            gates[str(e.data.get("gate"))] = e.type == "gate_passed"
-    if "scope-diff" in gates:
-        parts.append(f"Scope check {'passed' if gates['scope-diff'] else 'failed'}")
+    gates = gate_results(run_dir)
+    scope = [ok for (_, g), ok in gates.items() if g == "scope-diff"]
+    if scope:
+        parts.append(f"Scope check {'passed' if all(scope) else 'failed'}")
     if gates:
-        ok = sum(gates.values())
-        parts.append(f"Gates {ok} passed, {len(gates) - ok} failed")
+        failed = [gate_label(k) for k, ok in gates.items() if not ok]
+        parts.append(f"Gates {len(gates) - len(failed)} passed, {len(failed)} failed"
+                     + (f" ({'; '.join(failed)})" if failed else ""))
     if any(s.id.startswith("review") for s in run.stages):
         blocking, unreadable = findings_at_or_above(run, run_dir, "low")
         if unreadable:

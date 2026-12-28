@@ -196,10 +196,11 @@ def test_record_gates_logs_the_outcome_but_not_the_output(tmp_path):
     results = [GateResult(passed=True, gate="cmd: [a]", code="ok", output_tail="", details={"exit_code": 0}),
                GateResult(passed=False, gate="cmd: [b]", code="gate.exit_code", output_tail=secret_output,
                           details={"exit_code": 3})]
-    record_gates(run_dir, results)
+    record_gates(run_dir, results, stage="verify")
     events = read_jsonl(run_dir / "events.jsonl")
     assert [(e["type"], e["data"]["gate"]) for e in events] == [("gate_passed", "cmd: [a]"), ("gate_failed", "cmd: [b]")]
     assert events[1]["data"]["exit_code"] == 3
+    assert {e["data"]["stage"] for e in events} == {"verify"}
     assert secret_output not in (run_dir / "events.jsonl").read_text()
 
 
@@ -227,12 +228,90 @@ def test_an_unknown_check_name_is_refused(tmp_path):
         resolve("made-up-check")
 
 
-def test_the_source_check_refuses_to_pass_because_the_spec_does_not_say_how_a_claim_is_checked(tmp_path):
-    worktree, base = make_repo(tmp_path)
+# --- every-claim-has-source (#474): each claim of report.md cites a source a gather task recorded ---
+
+REPORT = """# Seat pricing
+
+Vendor A charges 12 USD per seat a month [1].
+
+## Evidence
+
+- Vendor B charges 10 USD per seat, billed yearly [2].
+- Both include SSO on the top plan, see https://b.example/pricing and [1].
+
+| Vendor | Price |
+| --- | --- |
+| A | 12 USD [1] |
+
+## What is unknown
+
+Whether either vendor discounts above 500 seats.
+
+## Sources
+
+[1] https://a.example/pricing
+[2] https://b.example/pricing
+"""
+
+
+def _research_run(tmp_path, report: str, notes: dict[str, list[str]]):
+    """A run folder with a synthesize task's report.md and one gather task's source-notes per entry of `notes`."""
+    worktree, _ = make_repo(tmp_path)
+    run_dir, run = make_run(tmp_path, worktree)
+    draft = run_dir / "tasks" / "draft" / "work"
+    draft.mkdir(parents=True)
+    (draft / "report.md").write_text(report)
+    for task, addresses in notes.items():
+        work = run_dir / "tasks" / task / "work"
+        work.mkdir(parents=True)
+        doc = {"schema_version": 1, "question": "q",
+               "sources": [{"address": a, "says": "a price", "trust": "vendor page"} for a in addresses]}
+        (work / "artifact.json").write_text(__import__("json").dumps(doc))
+    critique = run_dir / "tasks" / "red-team" / "work"
+    critique.mkdir(parents=True)
+    (critique / "critique.json").write_text('{"schema_version": 1, "findings": []}')
+    ctx = ctx_for(run, worktree, artifact=critique / "critique.json")
+    return run_gates([check("every-claim-has-source")], ctx)[0]
+
+
+def test_the_source_check_passes_a_report_whose_every_claim_cites_a_gathered_source(tmp_path):
+    result = _research_run(tmp_path, REPORT, {"q1": ["https://a.example/pricing"], "q2": ["https://b.example/pricing"]})
+    assert (result.passed, result.code, result.details) == (True, "ok", {"claims": 4})
+
+
+def test_the_source_check_fails_an_uncited_claim_and_names_its_line(tmp_path):
+    report = REPORT.replace("billed yearly [2].", "billed yearly.")
+    result = _research_run(tmp_path, report, {"q1": ["https://a.example/pricing"], "q2": ["https://b.example/pricing"]})
+    assert (result.passed, result.code) == (False, "gate.sources")
+    assert result.output_tail == "report.md:7: cites no source: - Vendor B charges 10 USD per seat, billed yearly."
+
+
+def test_the_source_check_fails_a_cited_address_that_no_source_notes_holds_and_names_it(tmp_path):
+    result = _research_run(tmp_path, REPORT, {"q1": ["https://a.example/pricing"]})
+    assert (result.passed, result.code) == (False, "gate.sources")
+    lines = result.output_tail.splitlines()
+    assert "report.md:7: cites https://b.example/pricing, which no gather task's source-notes holds" in lines
+    assert "report.md:8: cites https://b.example/pricing, which no gather task's source-notes holds" in lines
+    assert result.details == {"problems": len(lines)}
+
+
+def test_the_source_check_fails_a_number_the_sources_list_does_not_define(tmp_path):
+    report = REPORT.replace("a month [1].", "a month [3].")
+    result = _research_run(tmp_path, report, {"q1": ["https://a.example/pricing"], "q2": ["https://b.example/pricing"]})
+    assert result.output_tail == "report.md:3: cites [3], which the Sources list does not define"
+
+
+def test_a_claim_may_cite_a_gathered_address_that_is_not_a_url(tmp_path):
+    report = "# Answer\n\nThe limit is 50 requests a minute (docs/limits.md).\n"
+    result = _research_run(tmp_path, report, {"q1": ["docs/limits.md"]})
+    assert result.passed, result.output_tail
+
+
+def test_the_source_check_with_no_report_fails_as_a_missing_artifact(tmp_path):
+    worktree, _ = make_repo(tmp_path)
     _, run = make_run(tmp_path, worktree)
-    with pytest.raises(FactoryError) as err:
-        run_gates([check("every-claim-has-source")], ctx_for(run, worktree, task_base=base))
-    assert err.value.code == "config.invalid"
+    (result,) = run_gates([check("every-claim-has-source")], ctx_for(run, worktree))
+    assert (result.passed, result.code) == (False, "gate.no_artifact")
 
 
 def test_a_review_check_with_no_artifact_fails_the_gate_and_never_passes(tmp_path):

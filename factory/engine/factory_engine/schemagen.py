@@ -32,9 +32,12 @@ OPTIONAL_FIELDS: dict[str, set[str]] = {
     "task": {"worker_pgid"},
 }
 # dataclass name -> fields that may be absent wherever that dataclass appears, nested ones included. Request sits inside
-# run.json, so a run written before E3 has no `change` or `runbooks` there. The dataclass defaults fill them in.
+# run.json, so a run written before E3 has no `change` or `runbooks` there, and one written before #475 has no stage
+# `source`. The dataclass defaults fill them in.
 OPTIONAL_BY_CLASS: dict[str, set[str]] = {
     "Request": {"change", "runbooks"},
+    # A stage's source (#475): a run written before it reads every stage as workflow.
+    "StageState": {"source"},
 }
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "schemas"
 

@@ -18,7 +18,7 @@ from factory_engine.workflow import expand_helpers, expand_tasks_from, load_work
 KIT = Path(__file__).resolve().parents[3]  # factory/
 CFG = Config(machine={}, repo={})
 
-BUILT_IN_1A = ["_triage", "bug-fix", "chore", "feature", "feature-oneshot"]
+BUILT_IN_1A = ["_triage", "bug-fix", "chore", "feature", "feature-oneshot", "research"]
 
 
 @pytest.fixture(autouse=True)
@@ -781,3 +781,18 @@ def test_two_parallel_tasks_with_overlapping_scopes_are_refused_so_a_join_cannot
     with pytest.raises(FactoryError) as exc:
         wf_mod.load_workflow(repo, Config(machine={}, repo={}), "chore")
     assert "overlapping scopes" in str(exc.value)
+
+
+def test_the_shipped_research_workflow_matches_the_spec_shape(repo):
+    """#474: read-only, the doc sink, the scope approval, one gather task per question, and critique's source check
+    sending the run back to synthesize once."""
+    wf = load_workflow(repo, CFG, "research")
+    assert (wf.type, wf.sink, wf.policy.write) == ("research", "doc", False)
+    assert [s.id for s in wf.stages] == ["scope", "gather", "synthesize", "critique"]
+    by_id = {s.id: s for s in wf.stages}
+    assert by_id["scope"].approval == "human"
+    assert by_id["gather"].tasks_from == "questions.json" and by_id["gather"].task_template["skill"] == "gather"
+    assert by_id["synthesize"].tasks[0].out == "report.md"
+    critique = by_id["critique"]
+    assert [g.check for g in critique.gate] == ["every-claim-has-source"]
+    assert (critique.on_fail.goto, critique.on_fail.max) == ("synthesize", 1)

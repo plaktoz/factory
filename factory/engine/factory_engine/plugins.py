@@ -265,7 +265,8 @@ def merge_insert(wf: Workflow, manifest: dict, name: str) -> Workflow:
 
     `after` puts the stage right after the anchor, and the stage that followed the anchor in the list waits for it
     (owner decision D4, 2026-11-22). `before` puts it right before the anchor, and the anchor waits for it. A plugin
-    author lists no order: the loader rewrites the neighbour's `needs`.
+    author lists no order: the loader rewrites the neighbour's `needs`. `blocking: false` (default true, #475) makes a
+    stage that reports a failed gate or check and lets the next stage start; with `on_fail` beside it, config.invalid.
     """
     from .workflow import _parse_stage  # the workflow parser builds every stage the same way
 
@@ -277,9 +278,14 @@ def merge_insert(wf: Workflow, manifest: dict, name: str) -> Workflow:
         raise FactoryError("config.invalid", f"{name}: insert.{anchor_key} names {anchor!r}, which is not a stage of {wf.name}",
                            hint="stages: " + ", ".join(ids))
     spec = dict(insert["stage"])
+    blocking = spec.pop("blocking", True)
+    if not blocking and spec.get("on_fail") is not None:
+        # A stage that does not block never routes back, so an on_fail edge on it would never be followed (#475).
+        raise FactoryError("config.invalid", f"{name}: insert.stage sets both blocking: false and on_fail",
+                           hint="drop on_fail for a stage that reports without blocking, or drop blocking: false")
     if anchor_key == "after":
         spec["needs"] = [anchor]
-    inserted = replace(_parse_stage(spec, wf.defaults), source=f"plugin:{name}")
+    inserted = replace(_parse_stage(spec, wf.defaults), source=f"plugin:{name}", blocking=blocking)
     pos = ids.index(anchor)
     if anchor_key == "after":
         stages = wf.stages[:pos + 1] + [inserted]
