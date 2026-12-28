@@ -35,6 +35,16 @@ def workflow_for(rtype: str, request: Request) -> str:
     return TYPE_WORKFLOW[rtype]
 
 
+# The label that asks a feature run for the owner's architecture choice before anything builds (module 5, row
+# 2026-12-23-feature-runs-may-stop-for-architecture, #476). It is read from the request the run was created with.
+ARCHITECTURE_LABEL = "architecture"
+
+
+def asks_architecture(request: Request) -> bool:
+    """Whether the request carries the `architecture` label, matched as the type labels are (strip, lower case)."""
+    return ARCHITECTURE_LABEL in {lab.strip().lower() for lab in request.source.labels}
+
+
 def type_for_workflow(workflow: str) -> str | None:
     """The request type a workflow id belongs to, or None. Both feature workflows belong to `feature`."""
     if workflow == ONE_SHOT_WORKFLOW:

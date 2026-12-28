@@ -13,7 +13,8 @@ from factory_engine import skills
 from factory_engine.config import Config
 from factory_engine.errors import FactoryError
 from factory_engine.types import HelperPolicy, Problem, Stage, TaskSpec
-from factory_engine.workflow import expand_helpers, expand_tasks_from, load_workflow, validate_workflow
+from factory_engine.workflow import (expand_helpers, expand_tasks_from, first_building_stage, load_workflow,
+                                     validate_workflow, with_architecture_stage)
 
 KIT = Path(__file__).resolve().parents[3]  # factory/
 CFG = Config(machine={}, repo={})
@@ -87,9 +88,22 @@ def test_bug_fix_matches_the_spec_shape(repo):
     assert all(s.source == "workflow" for s in wf.stages)
 
 
-def test_feature_has_no_architecture_stage(repo):
-    wf = load_workflow(repo, CFG, "feature")
-    assert "architecture" not in [s.id for s in wf.stages]
+@pytest.mark.parametrize("name, first", [("feature", "plan"), ("feature-oneshot", "implement")])
+def test_no_feature_file_names_an_architecture_stage_and_the_stop_goes_ahead_of_the_first_stage(repo, name, first):
+    """#476: no workflow file has the stop; the engine adds it with `with_architecture_stage` for a labelled request."""
+    wf = load_workflow(repo, CFG, name)
+    assert "architecture" not in [s.id for s in wf.stages] and first_building_stage(wf) is None
+
+    stopped = with_architecture_stage(wf)
+
+    assert [s.id for s in stopped.stages] == ["architecture", *[s.id for s in wf.stages]]
+    stop = stopped.stages[0]
+    assert (stop.approval, stop.needs, [(t.id, t.skill, t.out) for t in stop.tasks]) == (
+        "human", [], [("architect", "architect", "packet.json")])
+    assert stopped.stages[1].needs == ["architecture"]
+    assert [s.needs for s in stopped.stages[2:]] == [s.needs for s in wf.stages[1:]]
+    assert first_building_stage(stopped) == first
+    assert validate_workflow(stopped, CFG) == [] and with_architecture_stage(stopped) == stopped
 
 
 def test_chore_is_a_write_workflow_with_a_pull_request_sink(repo):

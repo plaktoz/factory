@@ -704,6 +704,18 @@ class Engine:
         state.append_event(run_dir, "triage_answered", workflow=picked)
 
     def _triage_artifact(self, run_dir: Path) -> Path:
+        """The triage.json the gate reads: the `classify` task's when it ran and wrote one, else the rules'. Classify
+        runs only when the rules' confidence was low, so its file is the later answer (#509). A skipped classify task
+        (attempt 0) wrote nothing."""
+        classify = run_dir / "tasks" / "classify"
+        if (classify / "task.json").is_file() and (classify / "work" / "triage.json").is_file():
+            ts = state.read_task(run_dir, "classify")
+            if ts.status == "done" and ts.attempt > 0:
+                return classify / "work" / "triage.json"
+        return self._rules_artifact(run_dir)
+
+    @staticmethod
+    def _rules_artifact(run_dir: Path) -> Path:
         return run_dir / "tasks" / "rules" / "work" / "triage.json"
 
     def _triage_stop(self, run: Run, run_dir: Path, lock: Lock, result: TickResult) -> TickResult:
@@ -999,7 +1011,7 @@ class Engine:
         when = spec.when
         if not when or "confidence_below" not in when:
             return True
-        artifact = self._triage_artifact(run_dir)
+        artifact = self._rules_artifact(run_dir)  # whether classify runs is the rules' confidence
         if not artifact.is_file():
             return True
         return float(json.loads(artifact.read_text()).get("confidence", 0.0)) < float(when["confidence_below"])
@@ -1081,7 +1093,7 @@ class Engine:
         if self._is_deterministic(spec) and spec.out:
             # A command writes its own `out`, so a file left from an earlier loop must not stand for this attempt's.
             (run_dir / "tasks" / spec.id / "work" / spec.out).unlink(missing_ok=True)
-        ctx = self._context(run, run_dir, stage, spec, attempt, worktree, mcp)
+        ctx = self._context(run, run_dir, wf, stage, spec, attempt, worktree, mcp)
         handle = self._worker_for(spec).start(ctx, conf, run_dir / "tasks" / spec.id / "worker.log")
         # The worker runs in its own session (start_new_session), so its process group id is its pid. A fake has no proc.
         proc = handle.data.get("proc")
@@ -1132,8 +1144,8 @@ class Engine:
         if pending:
             notes.mark_delivered(run_dir, spec.id, [n.id for n in pending], attempt=attempt)  # logs note_delivered
 
-    def _context(self, run: Run, run_dir: Path, stage: Stage, spec: TaskSpec, attempt: int, worktree: Path,
-                 mcp: list[McpServer]) -> TaskContext:
+    def _context(self, run: Run, run_dir: Path, wf: Workflow, stage: Stage, spec: TaskSpec, attempt: int,
+                 worktree: Path, mcp: list[McpServer]) -> TaskContext:
         task_dir = run_dir / "tasks" / spec.id / "work"
         task_dir.mkdir(parents=True, exist_ok=True)
         skill = skills.resolve_skill(spec.skill, self.repo, self.cfg) if spec.skill else None
@@ -1141,12 +1153,23 @@ class Engine:
             run_id=run.run_id, task_id=spec.id, stage=stage.id, attempt=attempt, skill=skill, request=run.request,
             worktree=worktree, task_dir=task_dir, scope=list(spec.scope), deny=list(spec.deny), helpers=spec.helpers,
             feedback=sorted((run_dir / "tasks" / spec.id / "feedback").glob("*.json")),
-            notes=notes.delivered_notes(run_dir, spec.id), progress=None,
+            notes=[*notes.delivered_notes(run_dir, spec.id), *self._architecture_notes(run, run_dir, wf, stage, spec)],
+            progress=None,
             output_schema=next((g.schema for g in stage.gate if g.kind == "schema" and spec.skill), None), model=spec.model,
             mcp=mcp, practices=self._practices(run, stage, spec), artifact_name=spec.out or "artifact.json", bash=[],
             cmd=list(spec.cmd) if spec.cmd else None, run=spec.run, plugin_dir=self._plugin_dir(stage),
             question=self._question_of(run_dir, stage, spec), network_domains=list(spec.network_domains),
             network_mach=list(spec.network_mach), network_local_binding=spec.network_local_binding)
+
+    @staticmethod
+    def _architecture_notes(run: Run, run_dir: Path, wf: Workflow, stage: Stage, spec: TaskSpec) -> list[str]:
+        """The owner's architecture choice, for each skill task of the first building stage after the stop (#476). It is
+        read from the stop's open visit at each attempt, so an answer changed through `factory reopen` reaches the next
+        attempt, and a reopened decision with no new answer gives none."""
+        if not spec.skill or stage.id != wf_mod.first_building_stage(wf):
+            return []
+        visit = decisions.latest_visit(run, wf_mod.ARCHITECTURE_STAGE)
+        return decisions.chosen_lines(decisions.try_read(decisions.decision_path(run_dir, wf_mod.ARCHITECTURE_STAGE, visit)))
 
     def _plugin_dir(self, stage: Stage) -> Path | None:
         """The folder of the plugin whose `insert` made this stage, or None for a workflow's own stage (module 5). It is
@@ -1693,6 +1716,19 @@ class Engine:
         """The stage's work is done and it needs approval. With no answer the run waits as awaiting_approval, and the
         engine lets go of the run (module 11: an answer starts a new engine)."""
         visit = decisions.latest_visit(run, stage.id)
+        # A blocked file at this visit whose answer (retry, goto, skip) already ran is not this stop's answer: a stage
+        # blocked by a failed task and retried would otherwise read `retry` as an approval.
+        decisions.clear_answered_blocked(run_dir, stage.id, visit)
+        if stage.id == wf_mod.ARCHITECTURE_STAGE and not decisions.decision_path(run_dir, stage.id, visit).is_file():
+            # #476: the architect's packet is checked, then written as the stop. A bad one is the task's to write again,
+            # as an artifact that fails its schema is, and blocks the run once its retries are used.
+            packet, check = decisions.decision_packet(
+                run_dir / "tasks" / wf_mod.ARCHITECT_TASK / "work" / "packet.json", stage.id)
+            gates.record_gates(run_dir, [check], stage=stage.id, task_id=wf_mod.ARCHITECT_TASK)
+            result.gates.append(check)
+            if packet is None:
+                return self._retry_after_gate(run, run_dir, lock, wf, stage, wf_mod.ARCHITECT_TASK, check, result)
+            decisions.request(run_dir, stage.id, visit, kind="decision", packet=packet)
         if not decisions.decision_path(run_dir, stage.id, visit).is_file():
             # E2: a feature run's approval page lists the files of its change. A run with no change keeps the plain page.
             change_dir = run.worktree / "openspec" / "changes" / run.request.change if run.request.change else None
@@ -1714,9 +1750,12 @@ class Engine:
         routing = rework.route(run, wf, stage, outcome)
         # The operator's notes go to the stage the run is sent back to, as feedback its workers read (module 8).
         # A human rework saves no pending route: its notes are in the decision file, which the next pass reads again.
+        # A question goes back to the packet's stage with the questions as its feedback (module 11, "Not sure").
+        text = outcome.notes if outcome.status == "rework" else "Questions about the packet:\n" + "\n".join(
+            f"{d}: {q}" for d, q in outcome.questions.items()) + (f"\nNotes: {outcome.notes}" if outcome.notes.strip() else "")
         write = (lambda: rework.human_feedback_doc(
-            from_stage=stage.id, to_stage=routing.goto, notes=outcome.notes, loop=routing.loop,
-            max_loops=routing.max)) if outcome.status == "rework" else None
+            from_stage=stage.id, to_stage=routing.goto, notes=text, loop=routing.loop,
+            max_loops=routing.max)) if outcome.status in ("rework", "question") else None
         return self._route_back(run, run_dir, lock, wf, stage, routing, result, write, save_route=False)
 
     def _route_back(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, routing: rework.Routing,
@@ -2064,4 +2103,15 @@ class Engine:
         kit = self.home / "kits" / run.kit_hash if run and run.kit_hash else None
         # A snapshot with no committed .factory/config has no such folder: the run then has no overrides, not the checkout's.
         root = kit / ".factory" / "config" if kit and kit.is_dir() else None
-        return wf_mod.load_workflow(self.repo, self.cfg, name, config_root=root)
+        wf = wf_mod.load_workflow(self.repo, self.cfg, name, config_root=root)
+        return wf_mod.with_architecture_stage(wf) if run is not None and self._asks_architecture(run, wf) else wf
+
+    @staticmethod
+    def _asks_architecture(run: Run, wf: Workflow) -> bool:
+        """A feature run whose request was labelled `architecture` when it was created stops for the owner's choice
+        (#476). The request is the one the run started with, so a label added later changes nothing. A run that started
+        a workflow stage with no architecture stop (one an older engine began) keeps going without one."""
+        if wf.type != "feature" or not triage.asks_architecture(run.request):
+            return False
+        started = {s.id for s in run.stages}
+        return wf_mod.ARCHITECTURE_STAGE in started or started <= {"triage"}
