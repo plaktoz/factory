@@ -1719,7 +1719,7 @@ class Engine:
             # as an artifact that fails its schema is, and blocks the run once its retries are used.
             packet, check = decisions.decision_packet(
                 run_dir / "tasks" / wf_mod.ARCHITECT_TASK / "work" / "packet.json", stage.id)
-            gates.record_gates(run_dir, [check], stage=stage.id)
+            gates.record_gates(run_dir, [check], stage=stage.id, task_id=wf_mod.ARCHITECT_TASK)
             result.gates.append(check)
             if packet is None:
                 return self._retry_after_gate(run, run_dir, lock, wf, stage, wf_mod.ARCHITECT_TASK, check, result)
