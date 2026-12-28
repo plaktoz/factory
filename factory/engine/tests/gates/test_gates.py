@@ -196,11 +196,11 @@ def test_record_gates_logs_the_outcome_but_not_the_output(tmp_path):
     results = [GateResult(passed=True, gate="cmd: [a]", code="ok", output_tail="", details={"exit_code": 0}),
                GateResult(passed=False, gate="cmd: [b]", code="gate.exit_code", output_tail=secret_output,
                           details={"exit_code": 3})]
-    record_gates(run_dir, results, stage="verify")
+    record_gates(run_dir, results, stage="verify", task_id="check")
     events = read_jsonl(run_dir / "events.jsonl")
     assert [(e["type"], e["data"]["gate"]) for e in events] == [("gate_passed", "cmd: [a]"), ("gate_failed", "cmd: [b]")]
     assert events[1]["data"]["exit_code"] == 3
-    assert {e["data"]["stage"] for e in events} == {"verify"}
+    assert {(e["data"]["stage"], e["data"]["task_id"]) for e in events} == {("verify", "check")}
     assert secret_output not in (run_dir / "events.jsonl").read_text()
 
 
@@ -316,6 +316,14 @@ def test_a_heading_that_only_contains_a_skipped_word_is_still_checked(tmp_path, 
     result = _research_run(tmp_path, report, {"q1": ["https://a.example/pricing"]})
     assert (result.passed, result.code) == (False, "gate.sources")
     assert result.output_tail == "report.md:3: cites no source: Runner A is the fastest."
+
+
+@pytest.mark.parametrize("heading", ["## Unknowns", "## Known unknowns", "## What is unknown", "## Unknown"])
+def test_a_heading_that_names_what_is_unknown_is_left_unchecked_in_the_singular_or_plural(tmp_path, heading):
+    report = f"# Answer\n\nRunner A is the fastest [1].\n\n{heading}\n\nWhether B is cheaper.\n\n## Sources\n\n" \
+             "[1] https://a.example/pricing\n"
+    result = _research_run(tmp_path, report, {"q1": ["https://a.example/pricing"]})
+    assert result.passed, result.output_tail
 
 
 def test_a_report_with_no_claim_fails(tmp_path):

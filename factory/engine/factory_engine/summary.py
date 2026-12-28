@@ -134,17 +134,19 @@ GATE_EVENTS = ("gate_passed", "gate_failed", "task_gate_failed")
 
 
 def gate_results(run_dir: Path) -> dict[tuple[str | None, str], bool]:
-    """The latest result of each gate, keyed by (stage, gate name): True passed, False failed (#475).
+    """The result of each gate, keyed by (stage, gate name): True passed, False failed (#475).
 
-    Two stages may run gates of the same name, so a stage's result never hides another's. A task's failed check
-    (`task_gate_failed`) counts as a failed gate, and a later `gate_passed` of that stage and gate clears it. An event
+    Two stages may run gates of the same name, so a stage's result never hides another's. Within a stage, a gate's
+    result is each task's latest run of it (an event's `task_id`; one with none is a task of its own), and it failed
+    when any of those failed, so one task's pass does not hide another's failure. A task's failed check
+    (`task_gate_failed`) counts as a failed gate, and a later `gate_passed` of that task clears it. An event
     written before events carried a stage has none: it is matched by gate name alone, so it replaces every earlier
     result of that gate, and any later result of that gate, in any stage, replaces it.
 
     A stage's `stage_started` drops that stage's earlier results: a rework reruns the stage, so only its latest visit
     counts. A `tasks_from: languages` stage may freeze other tasks on its new visit, and a check it no longer runs must
     not fail the run forever."""
-    last: dict[tuple[str | None, str], bool] = {}
+    last: dict[tuple[str | None, str, str | None], bool] = {}
     for e in read_events(run_dir):
         if e.type == "stage_started":
             last = {k: v for k, v in last.items() if k[0] != e.data.get("stage")}
@@ -155,9 +157,12 @@ def gate_results(run_dir: Path) -> dict[tuple[str | None, str], bool]:
         if stage is None:
             last = {k: v for k, v in last.items() if k[1] != gate}
         else:
-            last.pop((None, gate), None)
-        last[(stage, gate)] = e.type == "gate_passed"
-    return last
+            last = {k: v for k, v in last.items() if k[:2] != (None, gate)}
+        last[(stage, gate, e.data.get("task_id"))] = e.type == "gate_passed"
+    folded: dict[tuple[str | None, str], bool] = {}
+    for (stage, gate, _), ok in last.items():
+        folded[(stage, gate)] = folded.get((stage, gate), True) and ok
+    return folded
 
 
 def gate_label(key: tuple[str | None, str]) -> str:
