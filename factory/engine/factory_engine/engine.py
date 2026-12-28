@@ -665,7 +665,7 @@ class Engine:
         ctx = GateContext(run=run, stage=stage.id, task_id=None, worktree=run.worktree, task_dir=artifact.parent,
                           artifact=artifact, task_base=None, scope=[], deny=[], cfg=self.cfg)
         results = gates.run_gates(stage.gate, ctx)
-        gates.record_gates(run_dir, results)
+        gates.record_gates(run_dir, results, stage=stage.id)
         result.gates.extend(results)
         if any(not g.passed for g in results):
             return self._triage_stop(run, run_dir, lock, result)
@@ -1247,6 +1247,7 @@ class Engine:
         elif ok:
             self._checkpoint(ts, spec)
             ts.status = "done"
+            self._record_check_passed(run_dir, ts, spec)
         else:
             self._after_failed_attempt(run_dir, ts, spec, outcome)
         state.write_task(run_dir, ts, lock=lock)
@@ -1270,12 +1271,12 @@ class Engine:
                           scope=list(spec.scope), deny=[*spec.deny, *policy_deny, *notes.delivered_deny(run_dir, spec.id)],
                           cfg=self.cfg)
         results = gates.run_gates(_gates_for(spec.gate, spec), ctx)
-        gates.record_gates(run_dir, results)
+        gates.record_gates(run_dir, results, stage=ts.stage)
         failed = next((g for g in results if not g.passed), None)
         if failed is None:
             return outcome
         state.append_event(run_dir, "task_gate_failed", task_id=spec.id, gate=failed.gate, attempt=ts.attempt,
-                           output_tail=failed.output_tail[-500:])
+                           output_tail=failed.output_tail[-500:], stage=ts.stage)
         return AttemptResult("failed", None, None, outcome.input_tokens, outcome.output_tokens,
                              outcome.models_observed, "crash")
 
@@ -1312,22 +1313,38 @@ class Engine:
 
     def _after_failed_attempt(self, run_dir: Path, ts: TaskState, spec: TaskSpec, outcome: AttemptResult) -> None:
         """A worker error starts a new attempt from the last checkpoint, up to `retries` (module 8). A `cmd` task that
-        exited non-zero on a stage with `on_fail` failed its check (D2): it is not retried, and `_after_tasks` routes it."""
+        exited non-zero on a stage with `on_fail` failed its check (D2): it is not retried, and `_after_tasks` routes it.
+        On a stage that does not block (a plugin's `blocking: false`, #475) the failed check is reported, and the task
+        ends done, so the stage joins and the next stage starts."""
         self._reset_to_checkpoint(run_dir, ts, spec.id)
-        if self._is_check_failure(run_dir, spec, outcome) and self._has_on_fail(run_dir, ts.stage):
-            ts.status = "failed"
+        stage = self._stage_def(run_dir, ts.stage)
+        routes_checks = stage is not None and (stage.on_fail is not None or not stage.blocking)
+        if self._is_check_failure(run_dir, spec, outcome) and routes_checks:
+            ts.status = "failed" if stage.blocking else "done"
             state.append_event(run_dir, "task_gate_failed", task_id=spec.id, attempt=ts.attempt, code=CHECK_FAILED,
-                               exit_code=outcome.exit_code,
-                               gate=gates.gate_name(GateSpec("cmd", self._command_of(spec), None, None, {})))
+                               exit_code=outcome.exit_code, gate=self._check_name(spec), stage=ts.stage)
         elif rework.classify(outcome) == "task_retry" and rework.may_retry(ts.attempt, spec.retries):
             ts.status = "pending"
         else:
             ts.status = "failed"
 
-    def _has_on_fail(self, run_dir: Path, stage_id: str) -> bool:
+    def _record_check_passed(self, run_dir: Path, ts: TaskState, spec: TaskSpec) -> None:
+        """A deterministic task whose check failed (D2) on an earlier attempt or visit has now passed it: log a
+        `gate_passed` for that check, so the earlier `task_gate_failed` no longer fails `auto.require.gates` (#475)."""
+        if not self._is_deterministic(spec):
+            return
+        gate = self._check_name(spec)
+        if any(e.type == "task_gate_failed" and e.data.get("task_id") == spec.id and e.data.get("gate") == gate
+               for e in state.read_events(run_dir)):
+            state.append_event(run_dir, "gate_passed", gate=gate, code="ok", exit_code=0, stage=ts.stage,
+                               task_id=spec.id)
+
+    def _check_name(self, spec: TaskSpec) -> str:
+        return gates.gate_name(GateSpec("cmd", self._command_of(spec), None, None, {}))
+
+    def _stage_def(self, run_dir: Path, stage_id: str) -> Stage | None:
         run = state.read_run(run_dir)
-        stage = next((s for s in self._load(run.workflow or TRIAGE, run).stages if s.id == stage_id), None)
-        return stage is not None and stage.on_fail is not None
+        return next((s for s in self._load(run.workflow or TRIAGE, run).stages if s.id == stage_id), None)
 
     @staticmethod
     def _command_of(spec: TaskSpec) -> list[str]:
@@ -1456,7 +1473,9 @@ class Engine:
             if json.loads(report.read_text()).get("total", 0) == 0:
                 return self._no_test_results(run, run_dir, lock, wf, stage, specs, result)
         gated = self._run_stage_gates(run, run_dir, wf, stage, specs, result, report=report)
-        if gated is not None:
+        # A stage that does not block (#475) keeps its join when a gate fails as a rework would: the gate_failed event
+        # reports it, and the stage ends as a passed one does. A failed artifact (a worker error) is retried as anywhere.
+        if gated is not None and (stage.blocking or rework.classify(gated[1]) != "rework"):
             task_id, failed = gated
             # A failed gate undoes the join: the run branch goes back to where it was, so the rework starts clean.
             # Unspecified in modules 6 to 8; recorded as a decision in the module 6 file.
@@ -1553,7 +1572,7 @@ class Engine:
                               task_dir=run_dir / "tasks" / spec.id / "work", artifact=artifact if artifact.is_file() else None,
                               task_base=ts.task_base, scope=list(spec.scope), deny=denied, cfg=self.cfg)
             results = gates.run_gates(_gates_for(stage.gate, spec), ctx)
-            gates.record_gates(run_dir, results)
+            gates.record_gates(run_dir, results, stage=stage.id)
             result.gates.extend(results)
             failed = next((g for g in results if not g.passed), None)
             if failed is not None:

@@ -76,19 +76,19 @@ The module SHALL meet the criterion named in the scenario below.
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: A plugin whose `insert` is `after: verify` puts its stage immediately 
-- **CRITERION:** A plugin whose `insert` is `after: verify` puts its stage immediately after `verify` in the merged workflow's stage list, records `plugin:<name>` as that stage's `source` in `run.json`, and leaves the workflow file on disk byte-for-byte unchanged. (not ticked: the placement and the unchanged file are built and tested (test_plugins.py::test_an_enabled_plugin_with_after_verify_puts_its_stage_right_after_verify, ::test_loading_a_plugin_leaves_the_workflow_file_byte_for_byte_unchanged). The `source` is set on the merged Stage, but `run.json` does not record it: StageState has no `source` field, and StageState is a section 18 contract, so that is a stop for the owner)
-- **WHEN** the module is built
-- **THEN** this criterion is met
-- **Test:** none, because the placement and the unchanged file are built and tested (test_plugins.py::test_an_enabled_plugin_with_after_verify_puts_its_stage_right_after_verify, ::test_loading_a_plugin_leaves_the_workflow_file_byte_for_byte_unchanged). The `source` is set on the merged Stage, but `run.json` does not record it: StageState has no `source` field, and StageState is a section 18 contract, so that is a stop for the owner
+- **CRITERION:** A plugin whose `insert` is `after: verify` puts its stage immediately after `verify` in the merged workflow's stage list, records `plugin:<name>` as that stage's `source` in `run.json`, and leaves the workflow file on disk byte-for-byte unchanged. (test: factory/engine/tests/workflow/test_plugins.py::test_an_enabled_plugin_with_after_verify_puts_its_stage_right_after_verify, ::test_loading_a_plugin_leaves_the_workflow_file_byte_for_byte_unchanged; factory/engine/tests/engine/test_plugin_tasks.py::test_a_plugin_stage_after_verify_records_its_plugin_as_its_source_in_run_json; factory/engine/tests/state/test_state.py::test_a_run_json_written_before_stage_source_still_reads_and_its_stages_read_as_workflow; owner approved the StageState change 2026-12-23, D3, #475)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/engine/test_plugin_tasks.py::test_a_plugin_stage_after_verify_records_its_plugin_as_its_source_in_run_json` passes
+- **Test:** factory/engine/tests/engine/test_plugin_tasks.py::test_a_plugin_stage_after_verify_records_its_plugin_as_its_source_in_run_json
 
 ### Requirement: A plugin stage inserted `after: verify` makes the stage that followed `verify` wait for it, and a skipped plug
 The module SHALL meet the criterion named in the scenario below.
 
 #### Scenario: A plugin stage inserted `after: verify` makes the stage that followed 
-- **CRITERION:** A plugin stage inserted `after: verify` makes the stage that followed `verify` wait for it, and a skipped plugin stage is passed through. With `blocking: false`, a failing gate in the inserted stage is reported in the summary and does not stop the next stage. (not ticked: the chain is built and tested (test_plugins.py::test_the_stage_that_followed_verify_now_waits_for_the_inserted_stage). Not built: a skipped stage passed through (no `when` on a manifest stage yet), and `blocking: false` (plugin.schema.json has no `blocking` key, and it is a schema change)
+- **CRITERION:** A plugin stage inserted `after: verify` makes the stage that followed `verify` wait for it, and a skipped plugin stage is passed through. With `blocking: false`, a failing gate in the inserted stage is reported in the summary and does not stop the next stage. (not ticked: the chain and `blocking: false` are built and tested (test_plugins.py::test_the_stage_that_followed_verify_now_waits_for_the_inserted_stage; factory/engine/tests/engine/test_plugin_tasks.py::test_a_failed_gate_in_a_non_blocking_stage_lets_the_next_stage_start_and_is_named_in_the_summary_and_pr, ::test_a_failed_check_in_a_non_blocking_stage_is_reported_and_the_next_stage_starts, #475). Left: a skipped plugin stage passed through, because the engine does not evaluate a manifest-level `when` yet, so no plugin stage can be skipped)
 - **WHEN** the module is built
 - **THEN** this criterion is met
-- **Test:** none, because the chain is built and tested (test_plugins.py::test_the_stage_that_followed_verify_now_waits_for_the_inserted_stage). Not built: a skipped stage passed through (no `when` on a manifest stage yet), and `blocking: false` (plugin.schema.json has no `blocking` key, and it is a schema change
+- **Test:** none, because the skipped-stage half is not built: the engine does not evaluate a manifest-level `when` yet, so no plugin stage can be skipped. The chain and `blocking: false` are tested
 
 ### Requirement: `expand_helpers` returns sibling tasks for `none` and the task itself for `native`
 The module SHALL meet the criterion named in the scenario below.
@@ -569,7 +569,7 @@ insert:
 
 - **Hook points.** A plugin can insert a stage before or after a named stage (`insert`, which `plugin.schema.json` has), add a task to a stage, add a gate to a stage, or replace a task's skill. The last three have no keys in `plugin.schema.json` yet, so the schema must gain them before a manifest may use them. Phase 1b syntax: `add_task: {stage: <id>, task: {...}}`, `add_gate: {stage: <id>, gate: {...}}` and `replace_skill: {stage: <id>, task: <id>, skill: <name>}`. An added task or gate goes after the stage's existing ones. `replace_skill` changes a task's skill, because a stage has no skill of its own.
 - **`when`.** The engine evaluates only `confidence_below` today (triage, `_when_holds`). Any other key holds, so a `changed_paths` condition is not enforced in phase 1a. In phase 1b, `when: {changed_paths: [...]}` on a task is checked when the task is due to start, against the files the run branch changes from its base. That is the diff the scope check reads (`gitops.changed_files`). If no changed file matches any glob, the task is skipped: it is recorded as done with no attempts, as `_skip_task` records a skipped task. A manifest-level `when` is checked when the run reaches the inserted stage. If it does not hold, the stage is marked skipped and none of its tasks or gates run.
-- Plugins apply in file order and never edit workflow files. Each added stage records its source, such as `plugin:frontend-review`, in `run.json`.
+- Plugins apply in file order and never edit workflow files. Each added stage records its source, such as `plugin:frontend-review`, in `run.json` (`StageState.source`, #475); every other stage records `workflow`.
 - A plugin applies only to the workflows its `applies_to` names, by workflow name (`bug-fix`), not by the `type` key (`bug`). Its `goto` must name a stage in each of them. Phase 1b runs the goto check of `validate_workflow` on the merged workflow, so a plugin stage whose `goto` names a missing stage fails the load with `config.invalid` at `stages.<id>.on_fail.goto`, before any worker starts.
 - The gate reads only the findings JSON, so free-form skill output never decides pass or fail. Impeccable needs a one-time design context per repo, listed as a plugin setup step; check its license and command names before pinning.
 
@@ -627,13 +627,13 @@ hooks:
 | --- | --- | --- |
 | `name`, `version` | yes | The plugin's name and version string |
 | `applies_to` | yes | Workflow names it applies to, such as `bug-fix` |
-| `insert` | yes | `stage` (required) with `id` (required), `needs`, `tasks`, `join`, `gate`, `on_fail`, `on_conflict`, `approval` and `on_reject`, and `after` or `before` naming the stage it goes next to. No other key is allowed |
+| `insert` | yes | `stage` (required) with `id` (required), `needs`, `tasks`, `join`, `gate`, `on_fail`, `on_conflict`, `approval`, `on_reject` and `blocking` (a boolean, default `true`), and `after` or `before` naming the stage it goes next to. No other key is allowed. `blocking: false` with `on_fail` is refused with `config.invalid` |
 | `requires` | no | `skills`: skill names that must be in `skills.lock` |
 | `when` | no | A condition on the run, checked when the inserted stage is reached (see below) |
 | `os` | no | Systems the plugin's scripts may run on: `linux`, `macos`, `windows` |
 | `hooks` | no | A list of `{on, run}`; `on` names events, `run` a `script` or `python` with its `args` |
 
-The schema does not yet take `blocking`, `add_task`, `add_gate` or `replace_skill`; those are phase 1b, as the hook points below say.
+The schema does not yet take `add_task`, `add_gate` or `replace_skill`; those are phase 1b, as the hook points below say. It takes `blocking` (#475, below).
 
 **The contract a deterministic task follows**
 
@@ -704,7 +704,7 @@ class Workflow: name: str; type: str; sink: str; policy: Policy; defaults: Defau
 @dataclass
 class Stage:    id: str; needs: list[str]; tasks: list[TaskSpec]; tasks_from: str | None; join: str
                 gate: list[GateSpec]; on_fail: OnFail | None; on_conflict: OnFail | None
-                approval: str; on_reject: str | None; sync_base: bool; source: str; task_template: dict | None   # workflow or plugin:<name>; with tasks_from, the fields each question's task starts from
+                approval: str; on_reject: str | None; sync_base: bool; source: str; task_template: dict | None; blocking: bool   # workflow or plugin:<name>; with tasks_from, the fields each question's task starts from; blocking: false only on a plugin stage that reports without stopping the run (#475), true otherwise
 @dataclass
 class TaskSpec: id: str; skill: str | None; cmd: list[str] | None; run: RunSpec | None; scope: list[str]; deny: list[str]
                 needs: list[str]; helpers: HelperPolicy; out: str | None; timeout_minutes: int
@@ -732,7 +732,7 @@ Acceptance criteria:
 - Hook point keys `add_task`, `add_gate` and `replace_skill`, with the shapes shown above. An added task or gate goes after the stage's own, and `replace_skill` acts on a task because a stage has no skill.
 - A plugin manifest's `when` is checked when the run reaches the inserted stage. If it fails, the stage is marked skipped.
 - **An inserted stage joins the chain** (owner decision D4, 2026-11-22). The stage waits for the stage `after` names, and the stage that followed it waits for the inserted stage, so the loader rewrites that next stage's `needs` in the merged workflow. A plugin author lists no order. A `before` insert does the same in the other direction: the named stage waits for the inserted one. A skipped inserted stage (its `when` fails) is passed through, so the next stage waits for what the skipped stage waited for.
-- **A stage that reports without blocking** (owner decision D4, 2026-11-22, phase 1b, like GitLab's `allow_failure`). A manifest may mark its inserted stage `blocking: false`. The stage runs, its gate results and findings go into the run summary and the pull request, and a failure does not stop the next stage or add a rework loop. The default is `blocking: true`, which is the chain above. `plugin.schema.json` has no `blocking` key yet, so the schema must gain it before a manifest may use it.
+- **A stage that reports without blocking** (owner decision D4, 2026-11-22, phase 1b, like GitLab's `allow_failure`). A manifest may mark its inserted stage `blocking: false`. The stage runs, its gate results and findings go into the run summary and the pull request, and a failure does not stop the next stage or add a rework loop. The default is `blocking: true`, which is the chain above. Built (#475): `plugin.schema.json` takes `insert.stage.blocking` as a boolean, so `blocking: "no"` fails the load with the key named, and the merged `Stage` carries it as `blocking`. A failed stage gate in such a stage is a `gate_failed` event with its stage, the join is kept, and the stage ends `done`, so the next stage starts; a task's failed check (D2) there is a `task_gate_failed` event and the task ends `done`. The stage never follows `on_fail`, so a manifest that sets `on_fail` beside `blocking: false` is refused at load with `config.invalid`. A failed artifact gate (a worker error) is still retried as in any stage. The summary's Evidence line names each failed gate with its stage (`extra: cmd: [make, lint]`), so the pull request body does too, and the failure fails `auto.require.gates`, so such a run is never auto-merged (module 13). Tests: `test_plugins.py::test_blocking_that_is_not_a_boolean_fails_the_plugin_load_with_the_key_named`, `::test_blocking_false_with_on_fail_is_refused_at_load`, `test_plugin_tasks.py::test_a_failed_gate_in_a_non_blocking_stage_lets_the_next_stage_start_and_is_named_in_the_summary_and_pr`, `::test_a_run_with_a_failed_non_blocking_gate_is_never_auto_merged`, `::test_a_failed_check_in_a_non_blocking_stage_is_reported_and_the_next_stage_starts`.
 - A `changed_paths` glob matches the files the run branch changes from its base, the diff the scope check reads.
 - A hook is killed after 10 minutes, the same default as the repo hook timeout in module 17A.
 - Hooks and plugin checks run under `srt` with the same rules as a plugin task, because no spec text gives them their own boundary.

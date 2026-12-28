@@ -21,7 +21,7 @@ from .errors import FactoryError
 from .gitops import create_delivery_branch, git, push
 from .prs import PullRequests
 from .state import append_event, factory_home, read_events, read_run
-from .summary import answered_decisions, diff_stats, findings_at_or_above
+from .summary import answered_decisions, diff_stats, findings_at_or_above, gate_label, gate_results
 from .types import PrRef, PrState, Run
 from .validate import validate
 from .yamlio import load_yaml
@@ -221,13 +221,12 @@ def _gate_rule(run: Run, run_dir: Path) -> RuleResult:
     skipped = [s.id for s in run.stages if s.status == "skipped"]
     if skipped:
         return RuleResult(name, False, f"gates skipped in {', '.join(skipped)}")
-    last: dict[str, bool] = {}
-    for e in read_events(run_dir):
-        if e.type in ("gate_passed", "gate_failed"):
-            last[str(e.data.get("gate"))] = e.type == "gate_passed"  # the latest result of a gate wins
+    # The latest result of each gate in each stage wins. A failed gate of a stage that does not block (#475) and a
+    # task's failed check still fail this rule, so such a run is never auto-merged.
+    last = gate_results(run_dir)
     if not last:
         return RuleResult(name, False, "no gate results recorded")
-    failed = [g for g, ok in last.items() if not ok]
+    failed = [gate_label(k) for k, ok in last.items() if not ok]
     if failed:
         return RuleResult(name, False, f"gates failed: {', '.join(failed)}")
     return RuleResult(name, True, f"all {len(last)} gates passed")

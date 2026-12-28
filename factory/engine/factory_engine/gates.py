@@ -121,15 +121,16 @@ def run_gates(gates: list[GateSpec], ctx: GateContext) -> list[GateResult]:
     return results
 
 
-def record_gates(run_dir: Path, results: list[GateResult]) -> None:
-    """Append gate_passed or gate_failed for each result, in the order the gates ran.
+def record_gates(run_dir: Path, results: list[GateResult], *, stage: str) -> None:
+    """Append gate_passed or gate_failed for each result, in the order the gates ran, with the stage they gated.
 
-    The output tail stays out of events.jsonl: it can hold a secret the worker printed (module 9 masks it only in
-    the feedback record and the worker log). The feedback record carries the tail for the worker."""
+    The stage lets a reader tell two stages' gates of the same name apart (#475): the merge rule and the summary key
+    each result by stage and gate. The output tail stays out of events.jsonl: it can hold a secret the worker printed
+    (module 9 masks it only in the feedback record and the worker log). The feedback record carries the tail."""
     for r in results:
         event = "gate_passed" if r.passed else "gate_failed"
         exit_code = r.details.get("exit_code")
-        append_event(run_dir, event, gate=r.gate, code=r.code, exit_code=exit_code)
+        append_event(run_dir, event, gate=r.gate, code=r.code, exit_code=exit_code, stage=stage)
 
 
 def _run_one(spec: GateSpec, ctx: GateContext) -> GateResult:

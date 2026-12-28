@@ -126,6 +126,7 @@ class McpServer:      name: str; url: str | None; command: list[str] | None
 class StageState:     id: str; visit: int
                       status: Literal["pending", "running", "awaiting_approval", "done", "failed", "skipped"]
                       tasks: list[str]; started: str | None; ended: str | None
+                      source: str   # "workflow" or "plugin:<name>" (module 5, #475); optional in run.schema.json, so a run.json written before it reads as "workflow"
 
 @dataclass
 class InfraWait:      since: str; tries: int; last_error: str
@@ -180,7 +181,7 @@ class UsageRecord:    run_id: str; task_id: str; stage: str; attempt: int; harne
 | `OnFail` | 5, 8 | `on_fail: {goto, max}` in the workflow YAML |
 | `HelperPolicy` | 5, 9 | `helpers: {mode, max, split_hints}` and the Declare control in 9 |
 | `McpServer` | 3, 9 | `mcp_servers:` in the machine file (9) |
-| `StageState`, `InfraWait` | 6, 15 | The `Run` fields above, D4 visits and D13 outages |
+| `StageState`, `InfraWait` | 5, 6, 15 | The `Run` fields above, D4 visits, D13 outages, and module 5's stage `source` |
 | `PrRef`, `PrState` | 6, 7, 13 | The comments on `PullRequests.state` and `watch_pr` |
 | `Signals` | 6, 7, 15 | The `behind_base, overlaps` comment in 7 |
 | `TaskBranch`, `JoinResult`, `SyncResult` | 6, 7, 8 | The comments on `join` and `sync_base` |
@@ -195,6 +196,8 @@ class UsageRecord:    run_id: str; task_id: str; stage: str; attempt: int; harne
 **`Config`.** `Config` is the one configuration type. It has a `.machine` part, read from the machine file, and a `.repo` part, read from `.factory/config/`. `load_config(repo)` ([module 3](../kit-and-configuration/spec.md)) builds it, and `.repo` is `None` when `repo` is `None`. A function that runs without a repo, such as `tick` ([module 16](../drivers/spec.md)), takes a `Config` loaded that way. The keys of each part are defined by the schemas in module 3, not here.
 
 The JSON Schemas in `factory/schemas/` are the source of truth for every file; the dataclasses mirror them, and a test checks that both stay in step. `TaskState` is written as `task`, `UsageRecord` as `usage` and `Event` as `event`.
+
+**Which engine reads a `run.json`** (#475). Each command about a run, and its tick, runs the run's own kit snapshot engine (`api.run_engine_env`), and that engine reads its own run and the other runs of the same repo (`engine.py` `_other_runs`, `intake.py` `_active_runs_for_ref`); the dashboard reads every repo's runs with the one installed engine (`factory_launcher/server/runs.py`). A field added as optional, such as `StageState.source`, is read by the newer engine from a file an older kit wrote, with the dataclass default (tests: `factory/engine/tests/state/test_state.py::test_a_run_json_written_before_stage_source_still_reads_and_its_stages_read_as_workflow`, `factory/launcher/tests/server/test_api_state.py::test_the_dashboard_shows_a_run_written_before_stage_source_and_one_with_a_plugin_stage`). The other way round, an older snapshot's engine that meets a newer run.json of the same repo, its schema refuses the new key (`additionalProperties: false`) with `config.invalid` naming the file and the key, as it already did for the E3 `change` and `runbooks` keys (checked 2026-12-28 with kit snapshots `7e380af85400` and `2f10111a7473`). The dashboard shows such a file as an unreadable row; old kits are not changed.
 
 **Conventions**
 

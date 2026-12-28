@@ -196,10 +196,11 @@ def test_record_gates_logs_the_outcome_but_not_the_output(tmp_path):
     results = [GateResult(passed=True, gate="cmd: [a]", code="ok", output_tail="", details={"exit_code": 0}),
                GateResult(passed=False, gate="cmd: [b]", code="gate.exit_code", output_tail=secret_output,
                           details={"exit_code": 3})]
-    record_gates(run_dir, results)
+    record_gates(run_dir, results, stage="verify")
     events = read_jsonl(run_dir / "events.jsonl")
     assert [(e["type"], e["data"]["gate"]) for e in events] == [("gate_passed", "cmd: [a]"), ("gate_failed", "cmd: [b]")]
     assert events[1]["data"]["exit_code"] == 3
+    assert {e["data"]["stage"] for e in events} == {"verify"}
     assert secret_output not in (run_dir / "events.jsonl").read_text()
 
 
