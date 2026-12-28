@@ -30,11 +30,71 @@ Run from the repo root: python3 -I scripts/docs-check/records.py .
    is always logged in, a skip is a problem, since a check that skips on every run looks green.
 10. A Decisions-table row in openspec/specs/ has a real Why and Not chosen, not a placeholder such
    as "Not recorded in the ADR" (decision_rows.py).
+12. Each docs/insights/<date>-<slug>.md (issue #458) has complete front matter (date, agent_run, evidence, status,
+   and encoded_in exactly when the status is encoded or promoted), a body, and evidence paths that resolve. It holds no
+   machine path, e-mail address or token shape (INSIGHT_LEAKS). Only files in docs/insights/ are held to this rule.
+   `records.py --insights <file>...` checks only the files given, from the current folder; the daily run
+   (scripts/insights-daily.sh) runs it on every file before it commits.
 """
 import json, os, re, subprocess, sys
 from pathlib import Path
 
 LOG_CAP = 12
+INSIGHT_STATUS = ("observed", "encoded", "promoted")
+# A token shape matches only as a token: a word boundary before the prefix and at least 16 token characters after it,
+# so `task-record.py` and `disk-full` pass.
+TOKEN_PREFIXES = ("github_pat_", "ghp_", "gho_", "sk-", "xox", "AKIA")
+INSIGHT_LEAKS = [("machine path", re.compile(r"/(?:Users|home)/")),
+                 ("e-mail address", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")),
+                 *((f"token shape {p}", re.compile(rf"\b{re.escape(p)}[A-Za-z0-9_-]{{16,}}")) for p in TOKEN_PREFIXES)]
+PATHLIKE = re.compile(r"^[\w.-]+(?:/[\w.-]+)*\.(?:py|md|sh|json|ya?ml|mjs|js|toml|txt|html)$|^[\w.-]+(?:/[\w.-]+)+/?$")
+
+
+def insight_problems(base, path):
+    """Check 12 on one insight file; `base` is the repo root its evidence paths resolve against."""
+    name, shown = path.name, path.as_posix()
+    text = (base / path).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+    found = [f"{shown}: holds a {what}; an insight is public, so leave it out" for what, rx in INSIGHT_LEAKS
+             if rx.search(text)]
+    named = re.match(r"(\d{4}-\d\d-\d\d)-[a-z0-9][a-z0-9-]*\.md$", name)
+    if not named:
+        found.append(f"{shown}: name an insight <date>-<slug>.md (lower-case slug)")
+    m = re.match(r"---\n(.*?)\n---\n(.*)", text, re.S)
+    if m is None or not m.group(2).strip():
+        return found + [f"{shown}: needs front matter and a body"]
+    fields = dict(re.findall(r"^([a-z_]+):[ \t]*(.*?)[ \t]*$", m.group(1), re.M))
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d", fields.get("date", "")):
+        found.append(f"{shown}: front matter needs date: YYYY-MM-DD")
+    elif named and named.group(1) != fields["date"]:
+        found.append(f"{shown}: the name's date is not the front matter's date {fields['date']}")
+    if not fields.get("agent_run"):
+        found.append(f"{shown}: front matter needs agent_run: <session id>")
+    ev = re.fullmatch(r"\[(.*)\]", fields.get("evidence", ""))
+    items = [i.strip().strip("'\"") for i in ev.group(1).split(",") if i.strip()] if ev else []
+    if not items:
+        found.append(f"{shown}: front matter needs evidence: [<link>, ...] with at least one link")
+    status = fields.get("status")
+    if status not in INSIGHT_STATUS:
+        found.append(f"{shown}: status is {status!r}; use one of {', '.join(INSIGHT_STATUS)}")
+    encoded = fields.get("encoded_in", "")
+    if status in ("encoded", "promoted") and not encoded:
+        found.append(f"{shown}: status {status} needs encoded_in: <the test or rule that enforces it>")
+    if status == "observed" and "encoded_in" in fields:
+        found.append(f"{shown}: an observed insight has no encoded_in; set status: encoded, or remove the line")
+    for item in items + ([encoded] if encoded else []):
+        target = item.split("::")[0]
+        if PATHLIKE.match(target) and not (base / target).exists():
+            found.append(f"{shown}: evidence {target} does not exist in the repo")
+    return found
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "--insights":
+    problems = [p for f in sys.argv[2:] for p in insight_problems(Path.cwd(), Path(f))]
+    for p in problems:
+        print("records:", p)
+    print(f"records: {len(problems)} problem(s)")
+    sys.exit(1 if problems else 0)
+
 root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 problems = []
 
@@ -153,6 +213,11 @@ import plan_files  # noqa: E402
 # Check 11 (#367): a plan file's ticked box has its evidence, and a finished plan does not stay (AGENTS.md step 2).
 for plan in sorted((root / "docs/plans").glob("*.md")):
     problems += plan_files.plan_problems(plan.relative_to(root).as_posix(), plan.read_text(encoding="utf-8"))
+
+# Check 12 (#458): the insight files, and no other file, under the insight rule.
+for insight in sorted((root / "docs/insights").glob("*.md")):
+    if insight.name != "README.md":
+        problems += insight_problems(root, insight.relative_to(root))
 
 RETIRED = "docs/reviews"
 if (root / RETIRED).exists():
