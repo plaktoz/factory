@@ -270,6 +270,9 @@
                 "goto",
                 "max"
               ]
+            },
+            "blocking": {
+              "type": "boolean"
             }
           },
           "additionalProperties": false,

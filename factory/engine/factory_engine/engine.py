@@ -752,24 +752,28 @@ class Engine:
         done = {s.id for s in run.stages if s.status in ("done", "skipped")}
         return all(n in done for n in stage.needs)
 
-    def _stage_running(self, run: Run, run_dir: Path, lock: Lock, stage_id: str) -> None:
-        st = self._set_stage(run, stage_id, "running")
+    def _stage_running(self, run: Run, run_dir: Path, lock: Lock, stage_id: str, *, source: str = "workflow") -> None:
+        st = self._set_stage(run, stage_id, "running", source=source)
         if st.started is None:
             st.started = self.clock.now().isoformat()
             state.append_event(run_dir, "stage_started", stage=stage_id)
         run.stage, run.status = stage_id, "running"
         state.write_run(run_dir, run, lock=lock)
 
-    def _set_stage(self, run: Run, stage_id: str, status: str) -> StageState:
+    def _set_stage(self, run: Run, stage_id: str, status: str, *, source: str | None = None) -> StageState:
+        """The stage's state with its new status. `source` (workflow or plugin:<name>, #475) is recorded when given;
+        a stage first met here without one is a workflow stage."""
         st = next((s for s in run.stages if s.id == stage_id), None)
         if st is None:
             st = StageState(id=stage_id, visit=1, status="pending", tasks=[], started=None, ended=None)
             run.stages.append(st)
         st.status = status
+        if source is not None:
+            st.source = source
         return st
 
     def _run_stage(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, result: TickResult) -> TickResult:
-        self._stage_running(run, run_dir, lock, stage.id)
+        self._stage_running(run, run_dir, lock, stage.id, source=stage.source)
         self._execute_tasks(run, run_dir, lock, wf, stage, result)
         if not self._stage_finished(run, run_dir, stage):
             return self._after_tasks(run, run_dir, lock, wf, stage, result)

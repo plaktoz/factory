@@ -288,3 +288,40 @@ def test_a_run_refuses_to_start_when_a_recorded_plugin_requires_a_skill_the_lock
     with pytest.raises(FactoryError) as e:
         load_workflow(repo, CFG, "bug-fix")
     assert e.value.code == "config.invalid" and "impeccable" in e.value.message
+
+
+# --- blocking: false (#475) ---
+
+NON_BLOCKING = LINT_EXTRA.replace("    join: all\n", "    join: all\n    blocking: false\n")
+
+
+def test_a_non_blocking_plugin_stage_is_merged_with_blocking_false_and_a_workflow_stage_blocks(repo):
+    add_plugin(repo, NON_BLOCKING)
+    enable_plugin(repo, CFG, "lint-extra")
+    wf = load_workflow(repo, CFG, "bug-fix")
+    by_id = {s.id: s for s in wf.stages}
+    assert by_id["lint-extra"].blocking is False
+    assert all(s.blocking for s in wf.stages if s.id != "lint-extra")
+
+
+def test_a_plugin_stage_without_blocking_blocks(repo):
+    add_plugin(repo)
+    enable_plugin(repo, CFG, "lint-extra")
+    assert next(s for s in load_workflow(repo, CFG, "bug-fix").stages if s.id == "lint-extra").blocking is True
+
+
+def test_blocking_that_is_not_a_boolean_fails_the_plugin_load_with_the_key_named(repo):
+    """AC-4 of #475: `blocking: "no"` is refused by plugin.schema.json, and the message names insert.stage.blocking."""
+    add_plugin(repo, LINT_EXTRA.replace("    join: all\n", '    join: all\n    blocking: "no"\n'))
+    with pytest.raises(FactoryError) as e:
+        enable_plugin(repo, CFG, "lint-extra")
+    assert e.value.code == "config.invalid"
+    assert "insert.stage.blocking" in e.value.message
+
+
+def test_blocking_false_with_on_fail_is_refused_at_load(repo):
+    add_plugin(repo, NON_BLOCKING.replace("    blocking: false\n", "    blocking: false\n    on_fail: {goto: fix, max: 2}\n"))
+    with pytest.raises(FactoryError) as e:
+        enable_plugin(repo, CFG, "lint-extra")
+    assert e.value.code == "config.invalid"
+    assert "blocking: false" in e.value.message and "on_fail" in e.value.message

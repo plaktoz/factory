@@ -246,11 +246,12 @@ def _write_records(run_dir: Path, doc: dict, task_ids: list[str], *, max_loops: 
 def _reset_from(run: Run, wf: Workflow, goto: str) -> list[str]:
     """Reset goto and every later stage to pending. A stage that had started gets a new visit. Earlier stages stay done."""
     order = [s.id for s in wf.stages]
+    sources = {s.id: s.source for s in wf.stages}
     later = order[order.index(goto):]
     known = {st.id: st for st in run.stages}
     for sid in later:
         if sid not in known:
-            st = StageState(id=sid, visit=1, status="pending", tasks=[], started=None, ended=None)
+            st = StageState(id=sid, visit=1, status="pending", tasks=[], started=None, ended=None, source=sources[sid])
             run.stages.append(st)
             known[sid] = st
         st = known[sid]
