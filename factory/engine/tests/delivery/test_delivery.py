@@ -532,6 +532,21 @@ def test_a_task_gate_failed_event_fails_the_gates_rule_until_the_same_stage_pass
     assert rule(evaluate(run_dir, cfg, wt), "auto.require.gates").passed is True
 
 
+def test_one_tasks_pass_does_not_hide_another_tasks_failure_of_the_same_gate(home, tmp_path, cfg):
+    """A non-blocking stage runs its gate for each task. `lint` fails `cmd: [make, lint]` and `fmt` then passes it: the
+    gate failed in that stage, so the rule fails. A later pass for the same task clears it (#475 review)."""
+    run_dir, wt, _ = chore(home, tmp_path, cfg)
+    state.append_event(run_dir, "gate_failed", gate="cmd: [make, lint]", code="gate.exit_code", exit_code=2,
+                       stage="extra", task_id="lint")
+    state.append_event(run_dir, "gate_passed", gate="cmd: [make, lint]", code="ok", exit_code=0, stage="extra",
+                       task_id="fmt")
+    named = rule(evaluate(run_dir, cfg, wt), "auto.require.gates")
+    assert named.passed is False and named.detail == "gates failed: extra: cmd: [make, lint]"
+    state.append_event(run_dir, "gate_passed", gate="cmd: [make, lint]", code="ok", exit_code=0, stage="extra",
+                       task_id="lint")
+    assert rule(evaluate(run_dir, cfg, wt), "auto.require.gates").passed is True
+
+
 def test_a_check_that_a_reworked_stage_no_longer_runs_does_not_fail_the_gates_rule(home, tmp_path, cfg):
     """A `tasks_from: languages` verify fails `test-python`'s check; the rework changes only JS, so verify's new visit
     has no `test-python` task. A stage's results come from its latest visit (its last `stage_started`), so the check

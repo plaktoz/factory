@@ -122,16 +122,16 @@ def run_gates(gates: list[GateSpec], ctx: GateContext) -> list[GateResult]:
     return results
 
 
-def record_gates(run_dir: Path, results: list[GateResult], *, stage: str) -> None:
-    """Append gate_passed or gate_failed for each result, in the order the gates ran, with the stage they gated.
+def record_gates(run_dir: Path, results: list[GateResult], *, stage: str, task_id: str | None) -> None:
+    """Append gate_passed or gate_failed for each result, in the order the gates ran, with the stage and task they gated.
 
-    The stage lets a reader tell two stages' gates of the same name apart (#475): the merge rule and the summary key
-    each result by stage and gate. The output tail stays out of events.jsonl: it can hold a secret the worker printed
+    The stage lets a reader tell two stages' gates of the same name apart, and the task two tasks' runs of one stage
+    gate (#475): the merge rule and the summary fail a stage's gate when any task's latest run of it failed. The output tail stays out of events.jsonl: it can hold a secret the worker printed
     (module 9 masks it only in the feedback record and the worker log). The feedback record carries the tail."""
     for r in results:
         event = "gate_passed" if r.passed else "gate_failed"
         exit_code = r.details.get("exit_code")
-        append_event(run_dir, event, gate=r.gate, code=r.code, exit_code=exit_code, stage=stage)
+        append_event(run_dir, event, gate=r.gate, code=r.code, exit_code=exit_code, stage=stage, task_id=task_id)
 
 
 def _run_one(spec: GateSpec, ctx: GateContext) -> GateResult:
@@ -306,13 +306,13 @@ def write_test_report(junit: list[Path], out: Path) -> Path:
 # The sections a report leaves uncited, as the synthesize skill names them: the source list itself, and what the sources
 # do not answer. Matched on the heading's words, not as a substring, so a title or a "Resource costs" section is checked.
 _LIST_HEADINGS = {"sources", "references"}
-_UNKNOWN_WORD = "unknown"
+_UNKNOWN_WORDS = {"unknown", "unknowns"}
 _WORD = re.compile(r"[a-z]+")
 
 
 def _unchecked_heading(heading: str) -> bool:
     words = _WORD.findall(heading.lstrip("#").lower())
-    return " ".join(words) in _LIST_HEADINGS or _UNKNOWN_WORD in words
+    return " ".join(words) in _LIST_HEADINGS or not _UNKNOWN_WORDS.isdisjoint(words)
 _NUMBER = re.compile(r"\[(\d+)\]")
 _URL = re.compile(r"https?://[^\s<>()\[\]|`\"']+")
 _DEFINITION = re.compile(r"^\s*(?:[-*+]\s+)?\[(\d+)\]:?\s+(\S+)")

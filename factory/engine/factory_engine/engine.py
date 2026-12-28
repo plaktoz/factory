@@ -671,7 +671,7 @@ class Engine:
         ctx = GateContext(run=run, stage=stage.id, task_id=None, worktree=run.worktree, task_dir=artifact.parent,
                           artifact=artifact, task_base=None, scope=[], deny=[], cfg=self.cfg)
         results = gates.run_gates(stage.gate, ctx)
-        gates.record_gates(run_dir, results, stage=stage.id)
+        gates.record_gates(run_dir, results, stage=stage.id, task_id=None)
         result.gates.extend(results)
         if any(not g.passed for g in results):
             return self._triage_stop(run, run_dir, lock, result)
@@ -1276,7 +1276,6 @@ class Engine:
         elif ok:
             self._checkpoint(ts, spec)
             ts.status = "done"
-            self._record_check_passed(run_dir, ts, spec)
         else:
             self._after_failed_attempt(run_dir, ts, spec, outcome)
         state.write_task(run_dir, ts, lock=lock)
@@ -1300,7 +1299,7 @@ class Engine:
                           scope=list(spec.scope), deny=[*spec.deny, *policy_deny, *notes.delivered_deny(run_dir, spec.id)],
                           cfg=self.cfg)
         results = gates.run_gates(_gates_for(spec.gate, spec), ctx)
-        gates.record_gates(run_dir, results, stage=ts.stage)
+        gates.record_gates(run_dir, results, stage=ts.stage, task_id=spec.id)
         failed = next((g for g in results if not g.passed), None)
         if failed is None:
             return outcome
@@ -1356,17 +1355,6 @@ class Engine:
             ts.status = "pending"
         else:
             ts.status = "failed"
-
-    def _record_check_passed(self, run_dir: Path, ts: TaskState, spec: TaskSpec) -> None:
-        """A deterministic task whose check failed (D2) on an earlier attempt or visit has now passed it: log a
-        `gate_passed` for that check, so the earlier `task_gate_failed` no longer fails `auto.require.gates` (#475)."""
-        if not self._is_deterministic(spec):
-            return
-        gate = self._check_name(spec)
-        if any(e.type == "task_gate_failed" and e.data.get("task_id") == spec.id and e.data.get("gate") == gate
-               for e in state.read_events(run_dir)):
-            state.append_event(run_dir, "gate_passed", gate=gate, code="ok", exit_code=0, stage=ts.stage,
-                               task_id=spec.id)
 
     def _check_name(self, spec: TaskSpec) -> str:
         return gates.gate_name(GateSpec("cmd", self._command_of(spec), None, None, {}))
@@ -1608,7 +1596,7 @@ class Engine:
             specs_to_run = _gates_for(stage.gate, spec)
             for batch in ([specs_to_run] if stage.blocking else [[g] for g in specs_to_run]):
                 results = gates.run_gates(batch, ctx)
-                gates.record_gates(run_dir, results, stage=stage.id)
+                gates.record_gates(run_dir, results, stage=stage.id, task_id=spec.id)
                 result.gates.extend(results)
                 failed = next((g for g in results if not g.passed), None)
                 if failed is None:
