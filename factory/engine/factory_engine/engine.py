@@ -66,6 +66,12 @@ ROUTINE_EVENTS = {"retry": "run_retried", "goto": "run_routed", "skip": "gate_sk
 ANSWER_ENDS = frozenset({ANSWER_APPLIED, ANSWER_REFUSED})
 
 
+def _last_blocking_stage(wf: Workflow) -> Stage:
+    """The stage whose on_fail edge takes red CI and a failed pre-push hook (module 8). A `blocking: false` plugin stage
+    has no on_fail, so one inserted after the last stage does not take that routing from it (#475)."""
+    return next((s for s in reversed(wf.stages) if s.blocking), wf.stages[-1])
+
+
 def _gates_for(gate_specs: list[GateSpec], task: TaskSpec) -> list[GateSpec]:
     """The gates as they run for one task: a `helpers-ledger` gate carries that task's helper policy in its args, which
     the workflow file leaves empty because one stage gate covers several tasks with different policies (#455)."""
@@ -1996,10 +2002,10 @@ class Engine:
         return run.infra_wait.last_error.split(": ", 1)[0] if run.infra_wait is not None else None
 
     def _push_hook_failed(self, run: Run, run_dir: Path, lock: Lock, error: FactoryError, result: TickResult) -> TickResult:
-        """A repo pre-push hook stopped the push at delivery. It routes like a failed gate on the last stage: the stage's
-        on_fail edge, with the hook output in the feedback record (module 8). Nothing reached the remote."""
+        """A repo pre-push hook stopped the push at delivery. It routes like a failed gate on the last blocking stage:
+        that stage's on_fail edge, with the hook output in the feedback record (module 8). Nothing reached the remote."""
         wf = self._load(run.workflow, run)
-        stage = wf.stages[-1]
+        stage = _last_blocking_stage(wf)
         failed = rework.hook_failure_result(error)
         routing = rework.route(run, wf, stage, rework.classify(failed))
         return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
@@ -2007,7 +2013,7 @@ class Engine:
 
     def _merge_review(self, run: Run, run_dir: Path, lock: Lock, result: TickResult) -> TickResult:
         """Read the run's pull request (module 13, watch_pr). Merged ends the run and removes its worktree, closed aborts
-        it, red CI goes back through the last stage's on_fail edge, and anything else leaves the run waiting."""
+        it, red CI goes back through the last blocking stage's on_fail edge, and anything else leaves the run waiting."""
         try:
             pr = delivery.watch_pr(run_dir, self.prs)
         except FactoryError as e:
@@ -2025,7 +2031,7 @@ class Engine:
             state.append_event(run_dir, "run_aborted", reason=f"pull request #{run.pr.number} was closed without a merge")
         elif pr.ci == "red":
             wf = self._load(run.workflow, run)
-            stage = wf.stages[-1]
+            stage = _last_blocking_stage(wf)
             failed = GateResult(passed=False, gate="ci", code="gate.ci_red", output_tail=pr.checks_output, details={})
             routing = rework.route_red_ci(run, wf, stage)
             return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(

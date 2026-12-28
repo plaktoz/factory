@@ -468,7 +468,7 @@ def resolve_harness(cfg: Config, harness: str, *, env: Mapping[str, str] = os.en
     For claude, args pass claude_args first."""
 def claude_args(args: object) -> list[str]
     """harnesses.claude.args against its allow list (#488): --verbose with no value, and --fallback-model, --effort,
-    --betas, --max-budget-usd, --debug-file and --output-format with exactly one value that does not start with -.
+    --betas, --max-budget-usd and --debug-file with exactly one value that does not start with -.
     Anything else raises FactoryError("config.invalid") naming the arg, the key and the allowed set."""
 def mcp_servers(cfg: Config, stage: str) -> list[McpServer]
     """The names in the repo file's mcp.stages.<stage>, else mcp.default, each defined by mcp_servers.<name> in the

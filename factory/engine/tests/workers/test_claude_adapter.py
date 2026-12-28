@@ -379,19 +379,12 @@ def test_the_isolation_flags_are_passed(stub, machine, make_ctx, tmp_path):
     assert argv[argv.index("--permission-mode") + 1] == "dontAsk"
 
 
-def test_the_output_format_from_config_args_is_not_duplicated(stub, machine, make_ctx, tmp_path):
-    conf = harness("claude", GW_CONF.env, args=["--output-format", "json"])
-    attempt(gateway_adapter(machine), make_ctx(), conf, tmp_path)
-    assert stub.argv().count("--output-format") == 1
-
-
-def test_an_output_format_in_its_equals_form_is_dropped_too(stub, machine, make_ctx, tmp_path):
-    """Row 2026-11-21-a-running-claude-task-streams-its-log: config args cannot override the stream format (#488)."""
-    conf = harness("claude", GW_CONF.env, args=["--output-format=json", "--effort=high"])
+def test_allowed_config_args_follow_the_adapters_own_flags(stub, machine, make_ctx, tmp_path):
+    conf = harness("claude", GW_CONF.env, args=["--effort=high"])
     attempt(gateway_adapter(machine), make_ctx(), conf, tmp_path)
     argv = stub.argv()
-    assert not any(a.startswith("--output-format=") for a in argv)
-    assert argv[argv.index("--output-format") + 1] == "stream-json" and "--effort=high" in argv
+    assert argv.count("--output-format") == 1 and argv[argv.index("--output-format") + 1] == "stream-json"
+    assert argv.index("--effort=high") > argv.index("--setting-sources")
 
 
 # ---- failure kinds, timeout and stop ------------------------------------------------------------------------------

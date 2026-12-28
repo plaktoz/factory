@@ -552,6 +552,23 @@ def test_a_non_blocking_stage_runs_and_names_every_failed_gate_of_every_task(new
     assert "2 failed (extra: cmd: [make, lint]; extra: cmd: [make, fmt])" in summary
 
 
+def test_red_ci_routes_through_the_last_blocking_stage_when_a_non_blocking_stage_is_last(new_run, repo, cfg, tracker,
+                                                                                          prs, clock):
+    """A `blocking: false` stage has no on_fail, so it cannot route red CI. Inserted `after: verify`, it is the last
+    stage, and red CI still goes back through verify's edge as it did without the plugin (#475 review)."""
+    add_plugin(repo, plugin_yaml("      - {id: lint, cmd: [echo, ok], out: lint.txt}\n",
+                                 on_fail="    blocking: false\n").replace("after: implement", "after: verify"), cfg=cfg)
+    run_dir = new_run()
+    script, writes = chore_script(run_dir, lint=[ok(run_dir / "tasks" / "lint" / "work" / "lint.txt")])
+    writes["lint"] = {"lint.txt": "ok"}
+    eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    prs.set_ci(state.read_run(run_dir).pr, "red", "lint: FAILURE")
+    eng.tick(RUN_ID)
+    run = state.read_run(run_dir)
+    assert (run.status, run.stage, run.loops) == ("running", "implement", {"verify->implement:ci": 1})
+
+
 def test_a_failed_check_in_a_non_blocking_stage_is_reported_and_the_next_stage_starts(new_run, repo, cfg, tracker,
                                                                                        prs, clock):
     """A plugin script that exits 1 failed its check (module 5's script contract). In a `blocking: false` stage it is

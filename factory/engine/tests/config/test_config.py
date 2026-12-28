@@ -167,7 +167,7 @@ def test_load_config_refuses_a_bad_repo_file(tmp_path):
 
 
 def test_repo_without_cleanup_check_or_model_loads_and_resolves_no_model(tmp_path):
-    home = write_home(tmp_path, "harnesses:\n  claude:\n    command: claude\n    args: [--output-format, json]\n")
+    home = write_home(tmp_path, "harnesses:\n  claude:\n    command: claude\n    args: [--effort, high]\n")
     repo = repo_with(tmp_path, BASE_REPO)
     cfg = load_config(repo, env={"FACTORY_HOME": str(home)})
     assert cfg.repo.get("cleanup_check") is None
@@ -398,12 +398,12 @@ ALLOWED_CLAUDE_ARGS = [
     ["--betas", "b1"], ["--betas=b1"],
     ["--max-budget-usd", "2"], ["--max-budget-usd=2"],
     ["--debug-file", "/tmp/d.log"], ["--debug-file=/tmp/d.log"],
-    ["--output-format", "json"], ["--output-format=json"],
 ]
 
 # Each would widen a worker past module 9's isolation flags, or could: a deny list cannot name them all.
 REFUSED_CLAUDE_ARGS = [
     ["--verbose", "--settings=x"],
+    ["--output-format", "json"], ["--output-format=json"],  # row 2026-11-21-a-running-claude-task-streams-its-log
     ["--betas", "--setting-sources=project,user"],
     ["--settings", "x"],
     ["--setting-sources=project,user"],

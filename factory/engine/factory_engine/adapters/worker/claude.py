@@ -309,19 +309,9 @@ class ClaudeAdapter:
             argv += [FLAG_TOOLS, tools]
         if helpers.mode == "off" or helpers.max <= 0:
             argv += [FLAG_DISALLOWED, *HELPER_TOOLS]
-        # Config args come from the machine file, checked against loadcfg's allow list (#488). The adapter's output
-        # format wins over any the config gives, in either form (row 2026-11-21-a-running-claude-task-streams-its-log).
-        extra = list(conf.args)
-        i = 0
-        while i < len(extra):
-            if extra[i] == "--output-format":
-                i += 2
-                continue
-            if extra[i].startswith("--output-format="):
-                i += 1
-                continue
-            argv.append(extra[i])
-            i += 1
+        # Config args come from the machine file, checked against loadcfg's allow list (#488), which has no flag the
+        # adapter sets itself, so none overrides an isolation flag or the stream format.
+        argv += conf.args
         # The allow list is variadic, so it comes last. A flag after it would be read as a tool name.
         argv += [FLAG_ALLOWED, *allowed]
         return argv

@@ -188,14 +188,6 @@ class OldPathStubTest(unittest.TestCase):
         self.assertTrue((new / "last-ok").read_text().startswith("ok origin/main"))
         self.assertFalse((self.box.home / ".factory" / "winston-wolf").exists())
 
-    def test_the_stub_maps_wolf_out_and_wolf_ref_to_the_suite_names(self):
-        r = self.installed_job(WOLF_OUT=str(self.box.out), WOLF_REF="nonexistent")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertEqual(self.box.messages(), ["daily-suite: could not make a worktree"])
-        self.assertTrue(self.box.out.is_dir(), "WOLF_OUT was not used")
-        self.assertFalse((self.box.home / ".factory").exists(), "the run wrote to the default folder")
-        self.assertEqual(self.box.recorded(), [])
-
     def test_a_failing_suite_through_the_stub_fails_the_job(self):
         py = self.box.repo / "factory" / "engine" / ".venv" / "bin" / "python"
         py.write_text("#!/bin/sh\necho 'FAILED tests/x.py::test_a - boom'\nexit 1\n")

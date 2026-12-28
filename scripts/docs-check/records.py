@@ -34,7 +34,8 @@ Run from the repo root: python3 -I scripts/docs-check/records.py .
    and encoded_in exactly when the status is encoded or promoted), a body, and evidence paths that resolve. It holds no
    machine path, e-mail address or token shape (INSIGHT_LEAKS). Only files in docs/insights/ are held to this rule.
    `records.py --insights <file>...` checks only the files given, from the current folder; the daily run
-   (scripts/insights-daily.sh) runs it on every file before it commits.
+   (scripts/insights-daily.sh) runs it on every file before it commits, and filters its pull request body through
+   `records.py --strip-leaks` (stdin to stdout, each matching line dropped).
 """
 import json, os, re, subprocess, sys
 from pathlib import Path
@@ -87,6 +88,12 @@ def insight_problems(base, path):
             found.append(f"{shown}: evidence {target} does not exist in the repo")
     return found
 
+
+if len(sys.argv) > 1 and sys.argv[1] == "--strip-leaks":
+    # stdin to stdout without each line that INSIGHT_LEAKS matches: the daily insights run filters the public pull
+    # request body with it, so the body and the insight files are held to one set of patterns.
+    sys.stdout.writelines(l for l in sys.stdin if not any(rx.search(l) for _, rx in INSIGHT_LEAKS))
+    sys.exit(0)
 
 if len(sys.argv) > 1 and sys.argv[1] == "--insights":
     problems = [p for f in sys.argv[2:] for p in insight_problems(Path.cwd(), Path(f))]

@@ -92,8 +92,7 @@ def _warn_literal_env_readable_by_others(path: Path, machine: dict) -> None:
 # for Claude Code 2.1.x and none can widen a worker. A deny list cannot be complete (aliases such as --allowed-tools,
 # file variants such as --append-system-prompt-file, session flags such as --resume and -c), so anything else is refused.
 CLAUDE_ARG_FLAGS = ("--verbose",)                    # takes no value
-CLAUDE_ARG_OPTIONS = ("--fallback-model", "--effort", "--betas", "--max-budget-usd", "--debug-file",
-                      "--output-format")             # exactly one value each; the adapter drops --output-format
+CLAUDE_ARG_OPTIONS = ("--fallback-model", "--effort", "--betas", "--max-budget-usd", "--debug-file")  # one value each
 
 
 def claude_args(args: object) -> list[str]:

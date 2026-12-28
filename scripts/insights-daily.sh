@@ -81,7 +81,7 @@ run() {
   if [ "$n" = 0 ]; then handback; return 0; fi  # nothing spooled: no model call, no message
 
   local judged="$OUT/$DATE-judge.json"
-  ( cd "$wt" && INSIGHTS_JUDGE=1 INSIGHTS_BATCH="$BATCH" claude -p --output-format json --tools Read,Grep,Glob \
+  ( cd "$wt" && INSIGHTS_JUDGE=1 claude -p --output-format json --tools Read,Grep,Glob \
       --permission-mode dontAsk "$(judge_prompt)" ) >"$judged" 2>"$OUT/$DATE-judge.err" || {
     handback; say "the judging run failed (exit $?); the $n spooled insights wait for tomorrow"; return 1; }
   local written; written="$(python3 -I "$HOOK" write "$wt" "$judged" "$DATE")" || {
@@ -129,7 +129,7 @@ run() {
   for f in "${passed[@]}"; do printf '%s\tok\n' "$f" >>"$outcome"; done
   handback "$outcome"
 
-  local body; body="$(pr_body "$rv" "$OUT/$DATE-review")"
+  local body; body="$(pr_body "$rv" "$OUT/$DATE-review" "$wt")"
   local url; url="$(cd "$wt" && gh pr create --base main --head "$BRANCH" --title "Insights of $DATE" --body "$body")" || {
     say "pushed $BRANCH, but could not open its pull request; open it by hand$note"; return 1; }
   say "${#passed[@]} insight(s) in $url, which waits for your merge (auto-merge is off)$note"
@@ -137,7 +137,7 @@ run() {
 }
 
 # The pull request body. A review line that holds a machine path, an e-mail address or a token shape is left out,
-# since the body is public.
+# since the body is public: records.py's INSIGHT_LEAKS decides, as it does for the insight files. $3 is the worktree.
 pr_body() {
   local lens
   printf 'One file per insight that the daily run kept from the sessions of %s (issue #458).\n\n' "$DATE"
@@ -146,7 +146,7 @@ pr_body() {
   for lens in "$2"/*.md; do
     [ -f "$lens" ] || continue
     printf '\n### %s\n\n' "$(basename "$lens" .md)"
-    grep -vE '/(Users|home)/|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}|(ghp_|gho_|github_pat_|sk-|xox|AKIA)[A-Za-z0-9_-]{16,}' "$lens"
+    python3 -I "$3/scripts/docs-check/records.py" --strip-leaks < "$lens"
   done
   printf '\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'
 }

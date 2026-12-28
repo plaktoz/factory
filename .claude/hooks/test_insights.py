@@ -226,7 +226,7 @@ mode = os.environ.get("STUB_MODE", "ok")
 if mode == "fail":
     sys.exit(3)
 verdicts = []
-for line in Path(os.environ["INSIGHTS_BATCH"]).read_text().splitlines():
+for line in (Path.cwd() / ".scratch" / "insights-batch.jsonl").read_text().splitlines():  # the path the prompt names
     e = json.loads(line)
     text = e["text"].lstrip("- ")
     if "drop" in text:
@@ -247,7 +247,7 @@ STUB_CODEX = r'''#!/usr/bin/env python3
 import os, sys
 from pathlib import Path
 Path(os.environ["STUB_CODEX_LOG"]).open("a").write(" ".join(sys.argv[1:3]) + "\n")
-Path(sys.argv[sys.argv.index("-o") + 1]).write_text("No findings.\n")
+Path(sys.argv[sys.argv.index("-o") + 1]).write_text(os.environ.get("STUB_REVIEW", "No findings.\n"))
 '''
 
 STUB_GH = r'''#!/bin/sh
@@ -308,8 +308,8 @@ class DailyTest(unittest.TestCase):
                 f.write(json.dumps({"hash": f"h{abs(hash(t))}", "session_id": "s1", "branch": "main", "text": t}) + "\n")
         return spool / "spool.jsonl"
 
-    def daily(self, mode="ok", *args):
-        env = {**CLEAN_ENV, "HOME": str(self.home), "PATH": f"{self.bin}:{os.environ['PATH']}",
+    def daily(self, mode="ok", *args, **extra):
+        env = {**extra, **CLEAN_ENV, "HOME": str(self.home), "PATH": f"{self.bin}:{os.environ['PATH']}",
                "INSIGHTS_REPO": str(self.repo), "INSIGHTS_OUT": str(self.out), "INSIGHTS_DATE": "2026-12-24",
                "STUB_MODE": mode, "STUB_LOG": str(self.tmp / "claude.log"), "STUB_GH_LOG": str(self.tmp / "gh.log"),
                "STUB_CODEX_LOG": str(self.tmp / "codex.log"),
@@ -373,6 +373,16 @@ class DailyTest(unittest.TestCase):
         self.assertEqual(self.daily().returncode, 0)
         self.assertEqual(self.gh().count("pr create"), 1)
         self.assertEqual(len(spool.read_text().splitlines()), 1)
+
+    def test_a_review_line_with_a_leak_stays_out_of_the_pr_body(self):
+        """The body is public, so it is filtered by records.py's own leak patterns, the ones the insight files pass."""
+        self.spool("- clean insight")
+        review = "keep this line\nmail ops@mail.9x.com\nsee /Users/someone/x\ntoken ghp_" + "a" * 20 + "\n"
+        self.assertEqual(self.daily(STUB_REVIEW=review).returncode, 0)
+        gh = self.gh()
+        self.assertIn("keep this line", gh)
+        for leak in ("ops@mail.9x.com", "/Users/someone", "ghp_aaaa"):
+            self.assertNotIn(leak, gh)
 
     def test_a_refused_file_stays_in_the_spool_and_the_others_still_go_out(self):  # AC-4
         spool = self.spool("- clean insight", "- leaky path /Users/someone/x")
