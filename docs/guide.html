@@ -165,6 +165,38 @@ textarea{resize:vertical;min-height:58px}
 
 footer{padding-block:30px 50px;color:var(--muted);font-size:.85rem;border-top:1px solid var(--line)}
 @media (prefers-reduced-motion: reduce){*,*::before{animation:none!important;transition:none!important}}
+.arch-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.arch-tools .muted{font:12.5px var(--mono)}
+.arch-grid{display:grid;gap:14px}
+.arch-scroll{overflow-x:auto;padding:8px}
+#archSvg{display:block;width:100%;min-width:760px;height:auto}
+#archSvg .lane{fill:var(--sunk);opacity:.55}
+#archSvg .lane-t{font:600 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;fill:var(--muted)}
+#archSvg .edge{fill:none;stroke:var(--muted);stroke-width:1.2;opacity:.55;transition:opacity .2s,stroke .2s}
+#archSvg .edge.on{stroke:var(--accent);stroke-width:2.2;opacity:1}
+#archSvg .edge.dim{opacity:.08}
+#archSvg .node{cursor:pointer;transition:opacity .2s}
+#archSvg .node.dim{opacity:.3}
+#archSvg .box{fill:var(--surface);stroke:var(--line);stroke-width:1.2}
+#archSvg .node:hover .box{stroke:var(--accent)}
+#archSvg .node.on .box{fill:var(--accent-bg);stroke:var(--accent)}
+#archSvg .node.sel .box{stroke:var(--accent);stroke-width:2.4}
+#archSvg .node:focus{outline:none}
+#archSvg .node:focus-visible .box{stroke:var(--accent);stroke-width:3}
+#archSvg .stripe{fill:var(--muted)}
+#archSvg .k-launcher .stripe{fill:var(--wait)}
+#archSvg .k-engine .stripe{fill:var(--accent)}
+#archSvg .k-worker .stripe{fill:var(--ok)}
+#archSvg .nt{font:600 13px var(--display);fill:var(--fg)}
+#archSvg .ns{font:10.5px var(--mono);fill:var(--muted)}
+#archSvg .sdot{fill:var(--wait)}
+.sdot-key{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--wait)}
+#archPanel{min-height:150px;align-content:start}
+#archPanel .lnk{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+#archPanel .lnk:focus-visible{outline:2px solid var(--accent)}
+#archPanel .stack>code{display:block;font-size:.8em}
+.nojs-note{display:none}
+.js-off .nojs-note{display:block}
 </style>
 </head>
 <body class="js-off">
@@ -176,6 +208,7 @@ footer{padding-block:30px 50px;color:var(--muted);font-size:.85rem;border-top:1p
     <a href="#ask">Ask for work</a>
     <a href="#answer">Answer it</a>
     <a href="#sim">Simulator</a>
+    <a href="#architecture">Architecture</a>
     <a href="#code">Code</a>
     <a href="#gotchas">Gotchas</a>
   </div>
@@ -520,6 +553,25 @@ rm -rf scratch factory-try</pre></div>
   <p class="muted">The kit contains two Python packages. <code>factory/launcher</code> is installed once on each machine. <code>factory/engine</code> is copied into every repo. Paths below are relative to <code>factory/</code>.</p>
 </div>
 
+<section id="architecture">
+  <h3>Architecture map</h3>
+  <p>The factory has three kinds of part: a <b>launcher</b> installed once on the machine, an <b>engine</b> copied into each repo, and <b>workers</b> that do one bounded task each. Click a box to see its job, its files and what it hands work to. <b>Trace a request</b> walks one request from arrival to merge.</p>
+  <p class="warn nojs-note">The map needs JavaScript. Without it, use the module map below.</p>
+  <div class="arch-tools" id="archTools" hidden>
+    <button class="btn" type="button" id="archTrace">Trace a request</button>
+    <button class="btn ghost" type="button" id="archPrev">Back</button>
+    <button class="btn ghost" type="button" id="archPlay">Play</button>
+    <button class="btn ghost" type="button" id="archNext">Next</button>
+    <button class="btn ghost" type="button" id="archClear">Clear</button>
+    <span class="muted" id="archStep" aria-live="polite"></span>
+  </div>
+  <div class="arch-grid">
+    <div class="panel arch-scroll"><svg id="archSvg" viewBox="0 0 970 690" role="group" aria-label="Architecture of the factory"></svg></div>
+    <div class="panel stack" id="archPanel" aria-live="polite"></div>
+  </div>
+  <p class="muted">Arrows point from the caller to the part it hands work to. The orange dot marks a part that reads or writes state on disk; click <b>State on disk</b> to light them all. The map shows the main paths, not every import: modules never import <code>engine.py</code> or <code>api.py</code>, and only the drivers combine modules.</p>
+</section>
+
 <section id="router">
   <h3>Which program runs a command</h3>
   <p>Every command starts in the launcher's <code>cli.py</code>. The launcher handles machine commands itself and hands everything else to <code>python -m factory_engine</code>. It sets <code>PYTHONPATH</code> to choose which copy of the engine runs: the run's snapshot when an argument is an existing run id, otherwise the repo's kit. Click a command to see its usual route.</p>
@@ -861,6 +913,144 @@ function mods(){const q=$("#modFilter").value.trim().toLowerCase();
     .map(m=>`<tr><td><code>${esc(m[0])}</code></td><td>${esc(m[1])}</td><td><code>${m[2].map(esc).join("</code> <code>")}</code></td></tr>`).join("")
     ||`<tr><td colspan="3" class="muted">No file matches “${esc(q)}”.</td></tr>`}
 $("#modFilter").addEventListener("input",mods);mods();
+
+/* ---------------- architecture map ---------------- */
+/* [id, column, row, layer, title, subtitle, job, files, touches state] */
+const AN=[
+ ["you",0,0,"ext","You","CLI · chat · browser","You file requests, answer human stops and review pull requests. You reach the factory through the factory command, the chat skill or the dashboard. The dashboard is read-only; answers go through factory decide.",[],0],
+ ["inbox",2,0,"ext","Inbox file",".factory/inbox/*.md","A Markdown request with front matter: title, type, labels, priority, acceptance, change, runbooks. A sync picks it up and moves it to processed/.",[".factory/inbox/"],0],
+ ["gh",4,0,"ext","GitHub","issues · PRs · CI","Issues labelled factory become requests. The factory comments, sets labels (factory:needs-human, factory:done, factory:invalid) and opens the pull request. GitHub CI and auto-merge decide when a green pull request merges.",[],0],
+ ["lcli",0,1,"launcher","Launcher CLI","launcher cli.py","Every command starts here. Machine commands (tick, watch, schedule, dashboard, inbox, doctor, config, triage, change) run inside the launcher. All other commands go to python -m factory_engine, with PYTHONPATH set to the run's kit snapshot or to the repo's kit.",["factory/launcher/factory_launcher/cli.py"],0],
+ ["dash",1,1,"launcher","Dashboard","server/app.py","A read-only web view of every repo, behind a session token. It reads run state and calls the launcher as a separate process, so it never imports the engine.",["factory/launcher/factory_launcher/server/app.py","factory/dashboard/index.html"],1],
+ ["tick",3,1,"launcher","Tick","tick.py · schedule.py","One scheduled pass: sync each repo, then start or resume every run that can move (see the decision table below). schedule.py writes the launchd or systemd entry that runs it. A second tick that overlaps the first exits at once.",["factory/launcher/factory_launcher/tick.py","factory/launcher/factory_launcher/schedule.py"],1],
+ ["ecli",0,2,"engine","Engine CLI + api","cli.py · api.py","The engine's commands (init, add, sync, status, run, decide, retry, abort and more), and api.py, the front door both CLIs call: add, sync, decide, spawn_engine, doctor.",["factory/engine/factory_engine/cli.py","factory/engine/factory_engine/api.py"],0],
+ ["triage",1,2,"engine","Triage","triage.py","The rules task of the _triage workflow. It picks the type from --type, then one type label, then front matter, then keywords. Below 0.8 confidence the classify LLM task decides. The type then maps to a workflow.",["factory/engine/factory_engine/triage.py","factory/engine/factory_engine/triage_cli.py","factory/workflows/_triage.yaml"],0],
+ ["intake",2,2,"engine","Intake","intake.py","Turns a source (issue, inbox file, factory add) into a normalized request, then into a run: names it, writes run.json and takes the kit snapshot. A sync starts no engine.",["factory/engine/factory_engine/intake.py"],1],
+ ["kit",3,2,"engine","Kit install","kit.py","init and upgrade copy factory/ from the installed engine into your repo and write .factory/config/.",["factory/engine/factory_engine/kit.py"],0],
+ ["tracker",4,2,"engine","GitHub tracker","gh.py","GitHubTracker lists new issues, makes labels, comments and moves labels. A fake tracker stands in for it in tests.",["factory/engine/factory_engine/gh.py","factory/engine/factory_engine/adapters/tracker/base.py"],0],
+ ["workflow",1,3,"engine","Workflow loader","workflow.py","Loads and checks workflow YAML: stages in file order, tasks as a DAG, gates, approval, on_fail and on_conflict edges. It looks in .factory/config/workflows/ before the kit's workflows/.",["factory/engine/factory_engine/workflow.py","factory/workflows/"],0],
+ ["engine",2,3,"engine","Engine loop","engine.py","The run loop, and the only writer of run state. _drive takes the lock and calls _pass_once until the run ends or parks: recover, triage, tasks, join and gate, human stop, finish, merge review. It never calls an LLM itself.",["factory/engine/factory_engine/engine.py"],1],
+ ["gates",3,3,"engine","Gates","gates.py · checks.py","After a stage's tasks join, runs its gates in order. A gate is a cmd, a schema or a named check such as scope-diff, lint-clean or no-blocking-findings. The first failure resets the branch.",["factory/engine/factory_engine/gates.py","factory/engine/factory_engine/checks.py"],0],
+ ["decisions",0,4,"engine","Human stops","decisions.py · page.py","Writes decisions/<stage>.<visit>.yaml and a self-contained HTML page, then the engine exits. Your answer is approved, rework, reject or question.",["factory/engine/factory_engine/decisions.py","factory/engine/factory_engine/page.py"],1],
+ ["delivery",1,4,"engine","Delivery","delivery.py","Writes merge.json and summary.md (with Closes #N), pushes the branch and opens the pull request. It then evaluates the merge policy: human by default, or squash-merge on green CI for the workflows the policy lists.",["factory/engine/factory_engine/delivery.py","factory/engine/factory_engine/summary.py","factory/engine/factory_engine/prs.py"],1],
+ ["prompt",2,4,"engine","Prompt + skills","prompt.py · skills.py","Builds the worker prompt (skill, request, scope, feedback, notes, output schema). Finds the skill for a task, and writes the .claude/skills shims into each worktree.",["factory/engine/factory_engine/prompt.py","factory/engine/factory_engine/skills.py","factory/engine/factory_engine/shims.py"],0],
+ ["gitops",3,4,"engine","Git operations","gitops.py","The kit snapshot (a git archive of origin/main), the run worktree and one worktree for each task (<run>--<task>), checkpoints, and the join that applies each task's diff with git apply --3way.",["factory/engine/factory_engine/gitops.py"],0],
+ ["rework",4,4,"engine","Rework","rework.py","Classifies a failure and follows the on_fail.goto edge. It counts each loop in run.loops, and past max the run blocks. It resets the target stage and every later stage (visit + 1) and writes feedback the next prompt reads.",["factory/engine/factory_engine/rework.py"],1],
+ ["housekeeping",0,5,"engine","Housekeeping","housekeeping · leftover","Cleans up after a join and after a merge: it removes only paths the run recorded, never an active run's. leftover.py ends a worker group that a crashed engine left running.",["factory/engine/factory_engine/housekeeping.py","factory/engine/factory_engine/leftover.py"],1],
+ ["claude",1,5,"worker","LLM worker","worker/claude.py","Starts claude -p --permission-mode dontAsk for a skill task, in the task's own worktree and inside the sandbox. codex.py is the Codex variant. A worker never touches git or GitHub.",["factory/engine/factory_engine/adapters/worker/claude.py","factory/engine/factory_engine/adapters/worker/codex.py"],0],
+ ["command",2,5,"worker","Command runner","worker/command.py","Runs cmd tasks such as make test or scripts/check, and the cmd gates, with no LLM. They run under srt, in the sandbox.",["factory/engine/factory_engine/adapters/worker/command.py"],0],
+ ["sandbox",3,5,"worker","Sandbox","worker/sandbox.py","One rule set for workers and commands: the factory home and credential folders are unreadable, and writes reach only the task's worktree and work/ folder. If the sandbox is unavailable, the task fails closed.",["factory/engine/factory_engine/adapters/worker/sandbox.py"],0],
+ ["state",0,6,"state","State on disk","state.py · lock.py · slots.py   →   written under ~/.factory/","Every state file is checked against a JSON Schema and written atomically: run.json, task.json, events.jsonl, decisions/. Only the process that holds the run's lock writes run.json. slots.py shares worker slots (4 per repo, 6 per machine). Highlighted nodes read or write it.",["factory/engine/factory_engine/state.py","factory/engine/factory_engine/lock.py","factory/engine/factory_engine/slots.py","factory/schemas/"],0]
+];
+/* [from, to, what is handed over] */
+const AE=[
+ ["you","lcli","runs factory commands"],["you","dash","looks at runs"],["you","inbox","writes a request"],
+ ["lcli","ecli","hands every other command on"],["dash","lcli","calls it with --json"],
+ ["inbox","intake","read by sync"],["gh","tracker","issues, labels"],["tracker","intake","new issues"],["tracker","gh","comments and labels"],
+ ["ecli","intake","add, sync"],["ecli","kit","init, upgrade"],["ecli","decisions","decide records an answer"],
+ ["tick","intake","syncs each repo"],["tick","engine","spawns python -m factory_engine run"],["tick","delivery","watches the pull request"],
+ ["intake","gitops","snapshot_kit"],
+ ["engine","triage","runs the _triage workflow"],["engine","workflow","loads the workflow"],["engine","prompt","builds each prompt"],
+ ["engine","gitops","worktrees, checkpoints, join"],["engine","gates","runs gates after a join"],["engine","rework","routes a failure"],
+ ["engine","decisions","stops for a person"],["engine","delivery","opens the pull request"],["engine","housekeeping","cleans up"],
+ ["engine","claude","starts skill tasks"],["engine","command","starts cmd tasks"],
+ ["gates","command","runs cmd gates"],["gates","rework","reports a failure"],
+ ["claude","sandbox","runs inside it"],["command","sandbox","runs inside it"],["delivery","gh","pull request"]
+];
+const ALANES=[["ext","People and GitHub",0,1],["launcher","Launcher · installed once per machine",1,1],["engine","Engine · copied into each repo as the kit",2,4],["worker","Workers",5,1],["state","State",6,1]];
+const ASTEPS=[
+ ["A request arrives","You write an inbox file, run factory add, or label a GitHub issue. Intake turns it into a request and a run, and the run gets a snapshot of the kit. No engine starts yet.",["you","inbox","gh","tracker","ecli","intake","gitops"]],
+ ["A tick starts the engine","On each schedule the tick syncs every repo, then spawns python -m factory_engine run for each run that can move. Two ticks never start one run twice.",["tick","intake","engine"]],
+ ["Triage picks a workflow","The engine runs the _triage workflow first. Rules and keywords pick the type, and the type picks bug-fix, chore, feature or feature-oneshot.",["engine","triage","workflow"]],
+ ["Tasks run in workers","A stage's tasks form a DAG. Each task gets its own worktree and a prompt. A skill task runs claude -p, a cmd task runs a command, and both run in the sandbox.",["engine","prompt","gitops","claude","command","sandbox"]],
+ ["Gates check the result","The engine joins the task diffs onto the run branch, then runs the stage's gates. Passing gates move the run to the next stage.",["engine","gitops","gates","command"]],
+ ["A failure goes back","The first failing gate resets the branch. Rework follows on_fail.goto, writes feedback for the next prompt and counts the loop. Past max, the run blocks.",["gates","rework","engine"]],
+ ["A person decides","At a human stop the engine writes a decision page and exits. You answer with factory decide, and the answer starts the engine again.",["engine","decisions","you","ecli"]],
+ ["Delivery opens a pull request","After the last stage, delivery writes the summary, pushes the branch and opens the pull request. The run now waits on it.",["engine","delivery","gh"]],
+ ["The tick watches the pull request","A later tick reads the pull request. Merged: done. Closed: aborted. Red CI: back to the last stage's on_fail. Green and allowed by the merge policy: squash-merge.",["tick","delivery","gh","engine"]],
+ ["Housekeeping cleans up","After the merge the engine removes the run's worktrees and writes the run_done event. Kit snapshots no run uses are deleted later.",["engine","housekeeping"]]
+];
+(()=>{
+const NW=170,NH=50,PITCH=96,svgNS="http://www.w3.org/2000/svg";
+const nodes=Object.fromEntries(AN.map(([id,c,r,k,t,s,job,files,st])=>[id,{id,c,r,k,t,s,job,files,st,x:20+c*190,y:36+PITCH*r}]));
+const edges=AE.map(([a,b,l])=>({a,b,l,id:a+">"+b}));
+const el=(n,at,txt)=>{const e=document.createElementNS(svgNS,n);for(const k in at)e.setAttribute(k,at[k]);if(txt!=null)e.textContent=txt;return e};
+const svg=$("#archSvg");
+const defs=el("defs",{});
+[["arr","var(--muted)"],["arrOn","var(--accent)"]].forEach(([id,fill])=>{const m=el("marker",{id,viewBox:"0 0 10 10",refX:9,refY:5,markerWidth:7,markerHeight:7,orient:"auto-start-reverse"});
+  m.appendChild(el("path",{d:"M0 0L10 5L0 10z",style:"fill:"+fill}));defs.appendChild(m)});
+svg.appendChild(defs);
+ALANES.forEach(([k,name,r0,n])=>{const y=10+PITCH*r0,h=n===1?86:PITCH*(n-1)+86;
+  svg.appendChild(el("rect",{x:6,y,width:958,height:h,rx:10,class:"lane"}));
+  svg.appendChild(el("text",{x:18,y:y+17,class:"lane-t"},name))});
+const gE=el("g",{}),gN=el("g",{});svg.appendChild(gE);svg.appendChild(gN);
+function geom(e){const A=nodes[e.a],B=nodes[e.b];
+  if(A.r===B.r){const dc=B.c-A.c;
+    if(Math.abs(dc)===1){const f=dc>0;return `M${A.x+(f?NW:0)} ${A.y+NH/2}L${B.x+(f?0:NW)} ${B.y+NH/2}`}
+    const sx=A.x+NW/2,tx=B.x+NW/2,y=A.y+NH;return `M${sx} ${y}C${sx} ${y+46} ${tx} ${y+46} ${tx} ${y+2}`}
+  const down=B.r>A.r,sx=A.x+NW/2+(A.c===B.c?0:(B.c>A.c?18:-18)),sy=A.y+(down?NH:0),tx=B.x+NW/2,ty=B.y+(down?0:NH),dy=(ty-sy)/2;
+  return `M${sx} ${sy}C${sx} ${sy+dy} ${tx} ${ty-dy} ${tx} ${ty}`}
+edges.forEach(e=>{e.el=el("path",{d:geom(e),class:"edge","marker-end":"url(#arr)"});gE.appendChild(e.el)});
+Object.values(nodes).forEach(n=>{
+  const g=el("g",{class:"node k-"+n.k,tabindex:0,role:"button","aria-label":n.t+": "+n.s,transform:`translate(${n.x} ${n.y})`,"data-id":n.id});
+  g.appendChild(el("rect",{width:n.id==="state"?930:NW,height:NH,rx:8,class:"box"}));
+  g.appendChild(el("rect",{width:5,height:NH,rx:2,class:"stripe"}));
+  g.appendChild(el("text",{x:14,y:21,class:"nt"},n.t));
+  g.appendChild(el("text",{x:14,y:38,class:"ns"},n.s));
+  if(n.st)g.appendChild(el("circle",{cx:NW-12,cy:12,r:4,class:"sdot"}));
+  n.el=g;gN.appendChild(g)});
+const out=id=>edges.filter(e=>e.a===id),inn=id=>edges.filter(e=>e.b===id);
+let sel=null,step=-1,timer=null;
+function paint(){
+  const stepNodes=step>=0?new Set(ASTEPS[step][2]):null;
+  let on=null;
+  if(stepNodes)on=stepNodes;
+  else if(sel){on=new Set([sel]);edges.forEach(e=>{if(e.a===sel||e.b===sel){on.add(e.a);on.add(e.b)}});
+    if(sel==="state")AN.forEach(a=>{if(a[8])on.add(a[0])})}
+  Object.values(nodes).forEach(n=>{const lit=!!on&&on.has(n.id);
+    n.el.classList.toggle("dim",!!on&&!lit);n.el.classList.toggle("on",lit);n.el.classList.toggle("sel",n.id===sel&&step<0);
+    n.el.setAttribute("aria-pressed",String(n.id===sel))});
+  edges.forEach(e=>{let lit=false;
+    if(stepNodes)lit=stepNodes.has(e.a)&&stepNodes.has(e.b);else if(sel&&sel!=="state")lit=e.a===sel||e.b===sel;
+    e.el.classList.toggle("on",lit);e.el.classList.toggle("dim",!!on&&!lit);
+    e.el.setAttribute("marker-end",lit?"url(#arrOn)":"url(#arr)")})}
+function link(id,label){return `<button type="button" class="lnk" data-go="${id}">${esc(nodes[id].t)}</button> <span class="muted">${esc(label)}</span>`}
+function panel(){
+  const P=$("#archPanel");
+  if(step>=0){const [t,txt,ids]=ASTEPS[step];
+    P.innerHTML=`<span class="eyebrow">Step ${step+1} of ${ASTEPS.length}</span><h4>${esc(t)}</h4><p>${esc(txt)}</p>
+      <div class="cmds">${ids.map(i=>`<button type="button" data-go="${i}">${esc(nodes[i].t)}</button>`).join("")}</div>`;return}
+  if(!sel){P.innerHTML=`<span class="eyebrow">Nothing selected</span><p class="muted">Click a box to see what it does, which files hold it and what it hands work to. Or follow a request from arrival to merge with <b>Trace a request</b>.</p>`;return}
+  const n=nodes[sel],o=out(sel),i=inn(sel),L={ext:"outside",launcher:"launcher",engine:"engine",worker:"worker",state:"state"}[n.k];
+  const touch=sel==="state"?AN.filter(a=>a[8]).map(a=>a[0]):[];
+  P.innerHTML=`<span class="eyebrow">${L}</span><h4>${esc(n.t)}</h4><p>${esc(n.job)}</p>
+    ${n.files.length?`<div class="stack"><span class="eyebrow">Files</span>${n.files.map(f=>`<code>${esc(f)}</code>`).join("")}</div>`:""}
+    ${o.length?`<div class="stack"><span class="eyebrow">Hands work to</span>${o.map(e=>link(e.b,e.l)).join("")}</div>`:""}
+    ${i.length?`<div class="stack"><span class="eyebrow">Called by</span>${i.map(e=>link(e.a,e.l)).join("")}</div>`:""}
+    ${touch.length?`<div class="stack"><span class="eyebrow">Read or written by</span>${touch.map(t=>link(t,"")).join("")}</div>`:""}
+    ${n.st&&sel!=="state"?`<p class="muted"><span class="sdot-key"></span> Reads or writes state on disk.</p>`:""}`}
+function show(){paint();panel();
+  $("#archStep").textContent=step>=0?`Step ${step+1} of ${ASTEPS.length}`:"";
+  $("#archPrev").disabled=step<=0;$("#archNext").disabled=step>=ASTEPS.length-1;
+  $("#archTrace").hidden=step>=0;$("#archClear").hidden=step<0&&!sel;
+  $("#archPlay").textContent=timer?"Pause":"Play"}
+function stopT(){if(timer){clearInterval(timer);timer=null}}
+function go(i){step=Math.max(0,Math.min(ASTEPS.length-1,i));sel=null;show()}
+function pickNode(id){stopT();step=-1;sel=sel===id?null:id;show()}
+svg.addEventListener("click",e=>{const g=e.target.closest(".node");if(g)pickNode(g.dataset.id)});
+svg.addEventListener("keydown",e=>{const g=e.target.closest(".node");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();pickNode(g.dataset.id)}});
+$("#archPanel").addEventListener("click",e=>{const b=e.target.closest("[data-go]");if(b){stopT();step=-1;sel=b.dataset.go;show()}});
+$("#archTrace").addEventListener("click",()=>go(0));
+$("#archNext").addEventListener("click",()=>{stopT();go(step+1)});
+$("#archPrev").addEventListener("click",()=>{stopT();go(step-1)});
+$("#archPlay").addEventListener("click",()=>{if(timer){stopT();show();return}
+  if(step<0||step>=ASTEPS.length-1)go(0);
+  timer=setInterval(()=>{if(step>=ASTEPS.length-1){stopT();show();return}go(step+1)},reduce?2500:3200);show()});
+$("#archClear").addEventListener("click",()=>{stopT();step=-1;sel=null;show()});
+$("#archTools").hidden=false;
+show();
+})();
+
 })();
 </script>
 </body>

@@ -1,6 +1,7 @@
 """The `slow` and `flaky_under_load` markers come from two lists beside conftest.py. These tests run pytest on a copy of the
 lists to show a stale line is refused, and that a listed test gets its marker."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -55,8 +56,10 @@ def _scratch_suite(tmp_path: Path, test_file: str, **lists: str) -> Path:
 
 
 def _run(suite: Path, *args: str) -> subprocess.CompletedProcess:
+    # The scratch suite must fail an unlisted spawn, not record it into the caller's tier-record file.
+    env = {k: v for k, v in os.environ.items() if k != "FACTORY_TIER_RECORD"}
     return subprocess.run([sys.executable, "-m", "pytest", "tests", "-q", "-n", "0", "-p", "no:cacheprovider", *args],
-                          cwd=suite, capture_output=True, text=True)
+                          cwd=suite, capture_output=True, text=True, env=env)
 
 
 def test_a_list_line_that_names_no_test_fails_the_whole_suite_collection(tmp_path):
