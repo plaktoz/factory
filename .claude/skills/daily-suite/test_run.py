@@ -1,4 +1,4 @@
-"""Tests for run.sh. Run: python3 -I .claude/skills/winston-wolf/test_run.py
+"""Tests for run.sh. Run: python3 -I .claude/skills/daily-suite/test_run.py
 
 Each test runs the script against a temporary git repo with stub suites and a recording notifier, with HOME in a
 temporary folder, so no real suite runs, nothing is sent and nothing outside the temporary folder changes.
@@ -10,6 +10,11 @@ import unittest
 from pathlib import Path
 
 RUN_SH = Path(__file__).with_name("run.sh")
+# The stub left at the old path (#452), and the command of the job installed before the rename, as it is in the
+# owner's plist: it sets only PATH and WOLF_REPO.
+OLD_STUB = Path(__file__).parents[1] / "winston-wolf" / "run.sh"
+INSTALLED_JOB = ('git -C "$WOLF_REPO" fetch -q origin main && '
+                 'git -C "$WOLF_REPO" show origin/main:.claude/skills/winston-wolf/run.sh | bash -s run')
 IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 # The stub stands in for a suite's virtual environment. It records where it runs and which code it can see.
 STUB = """#!/bin/sh
@@ -42,9 +47,12 @@ class Box:
             py.chmod(0o755)
             (self.repo / "factory" / part / "tests").mkdir()
             (self.repo / "factory" / part / "tests" / "marker").write_text("committed")
-        skill = self.repo / ".claude" / "skills" / "winston-wolf"
+        skill = self.repo / ".claude" / "skills" / "daily-suite"
         skill.mkdir(parents=True)
         (skill / "run.sh").write_text(RUN_SH.read_text())
+        old = self.repo / ".claude" / "skills" / "winston-wolf"
+        old.mkdir(parents=True)
+        (old / "run.sh").write_text(OLD_STUB.read_text())
         (self.repo / ".gitignore").write_text(".venv/\n")
         git(self.repo, "checkout", "-q", "-b", "main")
         git(self.repo, "add", "-A")
@@ -60,9 +68,9 @@ class Box:
         self.record = self.tmp / "record.txt"
 
     def run(self, **extra):
-        env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "WOLF_REPO": str(self.repo),
-               "WOLF_OUT": str(self.out), "STUB_RECORD": str(self.record), **IDENT, **extra}
-        return subprocess.run(["bash", str(self.repo / ".claude/skills/winston-wolf/run.sh"), "run"],
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "SUITE_REPO": str(self.repo),
+               "SUITE_OUT": str(self.out), "STUB_RECORD": str(self.record), **IDENT, **extra}
+        return subprocess.run(["bash", str(self.repo / ".claude/skills/daily-suite/run.sh"), "run"],
                               env=env, capture_output=True, text=True)
 
     def messages(self):
@@ -79,14 +87,14 @@ class RunTest(unittest.TestCase):
         self.box = Box(self._dir.name)
 
     def test_a_ref_that_does_not_exist_exits_non_zero_and_says_it_could_not_make_a_worktree(self):
-        r = self.box.run(WOLF_REF="nonexistent")
+        r = self.box.run(SUITE_REF="nonexistent")
         self.assertNotEqual(r.returncode, 0, r.stderr)
-        self.assertIn("winston-wolf: could not make a worktree", r.stderr)
-        self.assertEqual(self.box.messages(), ["winston-wolf: could not make a worktree"])
+        self.assertIn("daily-suite: could not make a worktree", r.stderr)
+        self.assertEqual(self.box.messages(), ["daily-suite: could not make a worktree"])
         self.assertEqual(self.box.recorded(), [], "no suite should run on a bad ref")
 
     def test_a_bad_ref_leaves_no_worktree_behind(self):
-        self.box.run(WOLF_REF="nonexistent")
+        self.box.run(SUITE_REF="nonexistent")
         listing = subprocess.run(["git", "-C", str(self.box.repo), "worktree", "list"], capture_output=True,
                                  text=True, check=True).stdout
         self.assertEqual(len(listing.splitlines()), 1, listing)
@@ -111,7 +119,7 @@ class RunTest(unittest.TestCase):
         log = next(self.box.out.glob("*.log")).read_text().splitlines()[0]
         self.assertRegex(log, r"^origin/main [0-9a-f]+, ")
         self.assertEqual(len(self.box.messages()), 1)
-        self.assertRegex(self.box.messages()[0], r"^winston-wolf: ok origin/main [0-9a-f]+ in \d+m$")
+        self.assertRegex(self.box.messages()[0], r"^daily-suite: ok origin/main [0-9a-f]+ in \d+m$")
 
     def test_a_fetch_that_fails_is_named_in_the_message_with_git_s_reason_and_in_the_log(self):
         git(self.box.repo, "remote", "set-url", "origin", str(self.box.tmp / "no-such-origin.git"))
@@ -119,32 +127,32 @@ class RunTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         msgs = self.box.messages()
         self.assertEqual(len(msgs), 1, msgs)
-        self.assertTrue(msgs[0].startswith("winston-wolf: fetch of origin/main failed: "), msgs[0])
+        self.assertTrue(msgs[0].startswith("daily-suite: fetch of origin/main failed: "), msgs[0])
         self.assertIn("no-such-origin", msgs[0])
         self.assertIn("fetch of origin/main failed", r.stderr)
         self.assertIn("fetch failed: ", next(self.box.out.glob("*.log")).read_text())
         self.assertEqual(self.box.recorded(), [], "no suite should run on a stale ref")
 
     def test_the_scheduled_job_still_sends_a_message_when_its_own_fetch_fails(self):
-        env = {"PATH": os.environ["PATH"], "HOME": str(self.box.home), "WOLF_REPO": str(self.box.repo),
-               "WOLF_OUT": str(self.box.out), "STUB_RECORD": str(self.box.record), **IDENT}
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.box.home), "SUITE_REPO": str(self.box.repo),
+               "SUITE_OUT": str(self.box.out), "STUB_RECORD": str(self.box.record), **IDENT}
         subprocess.run(["bash", str(RUN_SH), "install"], env=env, check=True, capture_output=True)
-        plist = (self.box.home / "Library/LaunchAgents/com.factory.winston-wolf.plist").read_text()
+        plist = (self.box.home / "Library/LaunchAgents/com.factory.daily-suite.plist").read_text()
         command = plist.split("<string>-c</string><string>", 1)[1].split("</string>", 1)[0].replace("&amp;", "&")
         git(self.box.repo, "fetch", "-q", "origin", "main")
         git(self.box.repo, "remote", "set-url", "origin", str(self.box.tmp / "no-such-origin.git"))
         subprocess.run(["/bin/bash", "-c", command], env=env, capture_output=True, text=True)
         msgs = self.box.messages()
         self.assertEqual(len(msgs), 1, msgs)
-        self.assertTrue(msgs[0].startswith("winston-wolf: fetch of origin/main failed: "), msgs[0])
+        self.assertTrue(msgs[0].startswith("daily-suite: fetch of origin/main failed: "), msgs[0])
 
     def test_the_scheduled_job_sends_a_message_when_no_origin_main_copy_of_the_script_exists(self):
         """A first install whose fetch fails has no local origin/main, so there is no script to run: the job itself
         says so, and does not fall back to the checkout's copy (D3)."""
-        env = {"PATH": os.environ["PATH"], "HOME": str(self.box.home), "WOLF_REPO": str(self.box.repo),
-               "WOLF_OUT": str(self.box.out), "STUB_RECORD": str(self.box.record), **IDENT}
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.box.home), "SUITE_REPO": str(self.box.repo),
+               "SUITE_OUT": str(self.box.out), "STUB_RECORD": str(self.box.record), **IDENT}
         subprocess.run(["bash", str(RUN_SH), "install"], env=env, check=True, capture_output=True)
-        plist = (self.box.home / "Library/LaunchAgents/com.factory.winston-wolf.plist").read_text()
+        plist = (self.box.home / "Library/LaunchAgents/com.factory.daily-suite.plist").read_text()
         command = plist.split("<string>-c</string><string>", 1)[1].split("</string>", 1)[0].replace("&amp;", "&")
         git(self.box.repo, "update-ref", "-d", "refs/remotes/origin/main")
         git(self.box.repo, "remote", "set-url", "origin", str(self.box.tmp / "no-such-origin.git"))
@@ -152,8 +160,77 @@ class RunTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         msgs = self.box.messages()
         self.assertEqual(len(msgs), 1, msgs)
-        self.assertTrue(msgs[0].startswith("winston-wolf: no origin/main copy of run.sh"), msgs[0])
+        self.assertTrue(msgs[0].startswith("daily-suite: no origin/main copy of run.sh"), msgs[0])
         self.assertEqual(self.box.recorded(), [], "no suite runs from the checkout's copy")
+
+
+class OldPathStubTest(unittest.TestCase):
+    """The job installed before the rename keeps passing until the owner reinstalls (#452)."""
+
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.box = Box(self._dir.name)
+
+    def installed_job(self, **extra):
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.box.home), "WOLF_REPO": str(self.box.repo),
+               "STUB_RECORD": str(self.box.record), **IDENT, **extra}
+        return subprocess.run(["/bin/bash", "-c", INSTALLED_JOB], env=env, capture_output=True, text=True)
+
+    def test_the_installed_job_runs_the_renamed_check_and_writes_to_the_new_folder(self):
+        r = self.installed_job()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(self.box.recorded(), "the suites did not run")
+        msgs = self.box.messages()
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertRegex(msgs[0], r"^daily-suite: ok origin/main [0-9a-f]+ in \d+m$")
+        new = self.box.home / ".factory" / "daily-suite"
+        self.assertTrue((new / "last-ok").read_text().startswith("ok origin/main"))
+        self.assertFalse((self.box.home / ".factory" / "winston-wolf").exists())
+
+    def test_the_stub_maps_wolf_out_and_wolf_ref_to_the_suite_names(self):
+        r = self.installed_job(WOLF_OUT=str(self.box.out), WOLF_REF="nonexistent")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(self.box.messages(), ["daily-suite: could not make a worktree"])
+        self.assertTrue(self.box.out.is_dir(), "WOLF_OUT was not used")
+        self.assertFalse((self.box.home / ".factory").exists(), "the run wrote to the default folder")
+        self.assertEqual(self.box.recorded(), [])
+
+    def test_a_failing_suite_through_the_stub_fails_the_job(self):
+        py = self.box.repo / "factory" / "engine" / ".venv" / "bin" / "python"
+        py.write_text("#!/bin/sh\necho 'FAILED tests/x.py::test_a - boom'\nexit 1\n")
+        r = self.installed_job()
+        self.assertEqual(r.returncode, 1, r.stderr)
+        msgs = self.box.messages()
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertRegex(msgs[0], r"^daily-suite: origin/main [0-9a-f]+: the engine.* suite failed")
+
+    def test_the_stub_says_so_when_origin_main_has_no_daily_suite_script(self):
+        git(self.box.repo, "rm", "-q", "-r", ".claude/skills/daily-suite")
+        git(self.box.repo, "commit", "-q", "-m", "drop")
+        git(self.box.repo, "push", "-q", "origin", "main")
+        r = self.installed_job()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(len(self.box.messages()), 1, self.box.messages())
+        self.assertTrue(self.box.messages()[0].startswith("daily-suite: no origin/main copy of run.sh"))
+        self.assertEqual(self.box.recorded(), [])
+
+    def test_remove_at_the_old_path_unloads_and_deletes_the_old_job(self):
+        """Cut-over step 1: `.claude/skills/winston-wolf/run.sh remove` takes out com.factory.winston-wolf."""
+        stubs = self.box.tmp / "stubs"
+        stubs.mkdir()
+        (stubs / "launchctl").write_text(f'#!/bin/sh\necho "$@" >> "{self.box.tmp}/launchctl.txt"\n')
+        (stubs / "launchctl").chmod(0o755)
+        plist = self.box.home / "Library/LaunchAgents/com.factory.winston-wolf.plist"
+        plist.parent.mkdir(parents=True)
+        plist.write_text("old")
+        env = {"PATH": f"{stubs}:{os.environ['PATH']}", "HOME": str(self.box.home), **IDENT}
+        r = subprocess.run(["bash", str(self.box.repo / ".claude/skills/winston-wolf/run.sh"), "remove"], env=env,
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(plist.exists())
+        self.assertRegex((self.box.tmp / "launchctl.txt").read_text(), r"^bootout gui/\d+/com.factory.winston-wolf$")
+        self.assertEqual(self.box.messages(), [])
 
 
 if __name__ == "__main__":

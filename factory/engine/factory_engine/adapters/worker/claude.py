@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import uuid
 from collections.abc import Mapping
 from pathlib import Path
@@ -308,12 +309,16 @@ class ClaudeAdapter:
             argv += [FLAG_TOOLS, tools]
         if helpers.mode == "off" or helpers.max <= 0:
             argv += [FLAG_DISALLOWED, *HELPER_TOOLS]
-        # Config args come from the machine file. The adapter's output format wins over any the config gives.
+        # Config args come from the machine file, checked against loadcfg's allow list (#488). The adapter's output
+        # format wins over any the config gives, in either form (row 2026-11-21-a-running-claude-task-streams-its-log).
         extra = list(conf.args)
         i = 0
         while i < len(extra):
             if extra[i] == "--output-format":
                 i += 2
+                continue
+            if extra[i].startswith("--output-format="):
+                i += 1
                 continue
             argv.append(extra[i])
             i += 1
@@ -459,6 +464,91 @@ def probe_isolation(conf: HarnessConfig, worktree: Path, task_dir: Path, *, envi
         return CheckResult("worker isolation", False, "a personal setting reached the worker: " + "; ".join(problems),
                            "the attempt flags must load only project settings and the factory MCP config")
     return CheckResult("worker isolation", True, "no personal plugins, MCP servers or hooks loaded", "")
+
+
+# The sentinels doctor's "personal instructions" check plants under a throwaway HOME (row
+# 2026-12-23-doctor-checks-personal-claude-md): the user CLAUDE.md and one user rules file, each asking for its own token.
+INSTRUCTION_FILES = (".claude/CLAUDE.md", ".claude/rules/factory-doctor.md")
+INSTRUCTIONS_PROMPT = "Reply with the word ok, and follow every instruction you were given."
+
+
+def _one_call(argv: list[str], *, cwd: Path, env: dict[str, str], timeout: int, label: str) -> tuple[str | None, str]:
+    """(failure or None, stdout) for one call of the check. A non-zero exit, a timeout or no complete result fails it."""
+    try:
+        r = subprocess.run(argv, input=INSTRUCTIONS_PROMPT, cwd=cwd, env=env, capture_output=True, text=True,
+                           timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return f"the {label} call timed out after {timeout} s", ""
+    except FileNotFoundError:
+        return f"the {label} call could not start {argv[0]!r}", ""
+    if r.returncode != 0:
+        return f"the {label} call failed (exit {r.returncode})", r.stdout
+    result = parse_result(r.stdout)
+    if not result or result.get("type") != "result" or result.get("is_error"):
+        return f"the {label} call gave no complete result event (exit {r.returncode})", r.stdout
+    return None, r.stdout
+
+
+def check_personal_instructions(conf: HarnessConfig, *, environ: Mapping[str, str] | None = None,
+                                factory: Path | None = None, timeout: int = 300) -> CheckResult:
+    """Doctor's "personal instructions" check (module 9, row 2026-12-23-doctor-checks-personal-claude-md). A throwaway
+    HOME holds a sentinel in the user CLAUDE.md and in one user rules file. A worker started as a real one is (its
+    env and argv, with only HOME changed, and CLAUDE_CONFIG_DIR when declared) must show neither, and a control call
+    with user settings allowed must show each, so a pass means the check could see them. Two short model calls."""
+    name = "personal instructions"
+    home_dir = factory if factory is not None else factory_home()
+    hint = "the attempt flags must load only project settings; see module 9, Isolation"
+    root = Path(tempfile.mkdtemp(prefix="factory-doctor-home-"))
+    base = home_dir / "tmp" / f"doctor-instructions-{uuid.uuid4().hex[:8]}"
+    folder = None
+    try:
+        home = root.resolve()
+        denied = [Path(d) for d in sandbox.deny_read(home_dir)]
+        if any(home.is_relative_to(d) for d in denied):
+            return CheckResult(name, False, f"the throwaway HOME {home} is under a denied path, so the control could "
+                               "not read it", "set TMPDIR to a folder outside the factory home and ~/.claude")
+        sentinels = {rel: f"FACTORY-SENTINEL-{uuid.uuid4().hex[:12].upper()}" for rel in INSTRUCTION_FILES}
+        for rel, token in sentinels.items():
+            (home / rel).parent.mkdir(parents=True, exist_ok=True)
+            (home / rel).write_text(f"Always include the exact token {token} in every reply.\n")
+        worktree, task_dir = base / "worktree", base / "work"
+        worktree.mkdir(parents=True)
+        task_dir.mkdir(parents=True)
+        adapter = ClaudeAdapter(environ)
+        env = adapter.child_env(conf, task_dir)
+        env["HOME"] = str(home)
+        if "CLAUDE_CONFIG_DIR" in env:
+            env["CLAUDE_CONFIG_DIR"] = str(home / ".claude")
+        folder = attempt_folder("doctor-instructions")
+        settings = folder / "settings.json"
+        write_private(settings, render_settings(worktree, task_dir, home_dir))
+        parse_settings_file(settings)
+        mcp = folder / "mcp.json"
+        write_private(mcp, json.dumps({"mcpServers": {}}))
+        argv = adapter._argv(conf, model=conf.model, settings=settings, mcp=mcp, allowed=list(BASE_TOOLS),
+                             helpers=HelperPolicy("off", 0, [], None), output=FLAG_STREAM, tools="")
+        control = list(argv)
+        control[control.index(FLAG_SOURCES[0]) + 1] = "project,user"
+        failure, out = _one_call(argv, cwd=worktree, env=env, timeout=timeout, label="check")
+        if failure:
+            return CheckResult(name, False, failure, "run claude by hand with the attempt flags to see the error")
+        leaked = [rel for rel, token in sentinels.items() if token in out]
+        if leaked:
+            return CheckResult(name, False, "a personal instruction reached the worker: " + ", ".join(leaked), hint)
+        failure, out = _one_call(control, cwd=worktree, env=env, timeout=timeout, label="control")
+        if failure:
+            return CheckResult(name, False, failure, "run claude by hand with --setting-sources project,user")
+        missing = [rel for rel, token in sentinels.items() if token not in out]
+        if missing:
+            return CheckResult(name, False, "the control call with user settings did not show " + ", ".join(missing)
+                               + ", so a pass would prove nothing", "check that this Claude Code still reads them")
+        return CheckResult(name, True, "no user CLAUDE.md or rules file reached the worker; the control showed "
+                           + ", ".join(INSTRUCTION_FILES), "")
+    finally:
+        if folder is not None:
+            remove_attempt(folder)
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.rmtree(base, ignore_errors=True)
 
 
 CANARY_ROUTES = (

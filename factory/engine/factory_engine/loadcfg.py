@@ -88,6 +88,51 @@ def _warn_literal_env_readable_by_others(path: Path, machine: dict) -> None:
                       UserWarning, stacklevel=3)
 
 
+# The only `harnesses.claude.args` a machine file may set (#488, module 9 Isolation). Each is named in `claude --help`
+# for Claude Code 2.1.x and none can widen a worker. A deny list cannot be complete (aliases such as --allowed-tools,
+# file variants such as --append-system-prompt-file, session flags such as --resume and -c), so anything else is refused.
+CLAUDE_ARG_FLAGS = ("--verbose",)                    # takes no value
+CLAUDE_ARG_OPTIONS = ("--fallback-model", "--effort", "--betas", "--max-budget-usd", "--debug-file",
+                      "--output-format")             # exactly one value each; the adapter drops --output-format
+
+
+def claude_args(args: object) -> list[str]:
+    """`harnesses.claude.args`, checked against the allow list. A flag takes no value. An option takes exactly one, as
+    `--option value` or `--option=value`, that is not empty and does not start with `-`. Anything else, short flags
+    included, raises config.invalid naming the arg, the key and the allowed set."""
+    allowed = ", ".join(CLAUDE_ARG_FLAGS) + ", and with one value " + ", ".join(CLAUDE_ARG_OPTIONS)
+    hint = "remove it from harnesses.claude.args in ~/.factory/config.yaml; the adapter sets every isolation flag itself"
+    if args is None:
+        return []
+    if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        raise FactoryError("config.invalid", f"harnesses.claude.args must be a list of strings; the allowed args are "
+                           f"{allowed}", hint=hint)
+
+    def refuse(arg: str, why: str) -> FactoryError:
+        return FactoryError("config.invalid", f"harnesses.claude.args: {arg!r} {why}; the allowed args are {allowed}",
+                            hint=hint)
+
+    def good(value: str | None) -> bool:
+        return bool(value) and not value.startswith("-")
+
+    i = 0
+    while i < len(args):
+        name, eq, value = args[i].partition("=")
+        if name in CLAUDE_ARG_FLAGS and not eq:
+            i += 1
+        elif name in CLAUDE_ARG_OPTIONS and eq:
+            if not good(value):
+                raise refuse(args[i], "needs one value that does not start with -")
+            i += 1
+        elif name in CLAUDE_ARG_OPTIONS:
+            if not good(args[i + 1] if i + 1 < len(args) else None):
+                raise refuse(args[i], "needs one value that does not start with -")
+            i += 2
+        else:
+            raise refuse(args[i], "is not allowed")
+    return list(args)
+
+
 def resolve_harness(cfg: Config, harness: str, *, env: Mapping[str, str] = os.environ, stage_model: str | None = None,
                     task_model: str | None = None) -> HarnessConfig:
     """command, model (None when no model is set), args and the minimal env with ${...} resolved now.
@@ -108,7 +153,8 @@ def resolve_harness(cfg: Config, harness: str, *, env: Mapping[str, str] = os.en
     model = resolve(model, env, where="model") if model else None
     if model == "":
         model = None
-    return HarnessConfig(command=h.get("command", harness), model=model, args=list(h.get("args") or []), env=resolved_env)
+    args = claude_args(h.get("args")) if harness == "claude" else list(h.get("args") or [])
+    return HarnessConfig(command=h.get("command", harness), model=model, args=args, env=resolved_env)
 
 
 def mcp_servers(cfg: Config, stage: str) -> list[McpServer]:

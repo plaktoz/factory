@@ -353,7 +353,7 @@ flowchart LR
   mo --> t["tick: reads each repo's<br/>settings with load_config(repo)"]
 ```
 
-Harness, model and API key settings are described in [module 9](../worker-adapters/spec.md). The `harnesses` entry that a repo's `harness` names is read at startup: `default_workers` builds the Codex adapter only after `resolve_harness` accepts that entry, and for `codex` that is its only use in this build. The engine starts each worker with an empty `HarnessConfig` (`engine.py`, `_start_task`), so the command, model and env in the entry do not reach a worker for either harness yet. A Codex worker runs `codex` from `PATH` and takes its key from the scheduler's environment. Passing the resolved entry to workers is open. Run state, worktrees, archives and logs live in the factory home, described next.
+Harness, model and API key settings are described in [module 9](../worker-adapters/spec.md). The `harnesses` entry that a repo's `harness` names is read at startup: `default_workers` builds the Codex adapter only after `resolve_harness` accepts that entry, and for `codex` that is its only use in this build. A `harnesses.claude` entry is optional; when it is present, `default_workers`, `resolve_harness` and so `doctor` refuse its `args` unless each passes the allow list in `claude_args` (#488, module 9 Isolation), so a bad entry fails at engine start, before any task. The key keeps its shape (`args: list[str]`); `harnesses.codex.args` is not checked by that list. The engine starts each worker with an empty `HarnessConfig` (`engine.py`, `_start_task`), so the command, model and env in the entry do not reach a worker for either harness yet. A Codex worker runs `codex` from `PATH` and takes its key from the scheduler's environment. Passing the resolved entry to workers is open. Run state, worktrees, archives and logs live in the factory home, described next.
 
 **Factory home**
 
@@ -464,7 +464,12 @@ def load_config(repo: Path | None, *, env: Mapping[str, str] = os.environ) -> Co
 def resolve_harness(cfg: Config, harness: str, *, env: Mapping[str, str] = os.environ, stage_model: str | None = None,
                     task_model: str | None = None) -> HarnessConfig   # HarnessConfig is defined in module 9
     """command, model (None when unset), args and the minimal env with ${...} resolved at call time.
-    The model is task_model, then stage_model (the stage routing), then the harness default, then None."""
+    The model is task_model, then stage_model (the stage routing), then the harness default, then None.
+    For claude, args pass claude_args first."""
+def claude_args(args: object) -> list[str]
+    """harnesses.claude.args against its allow list (#488): --verbose with no value, and --fallback-model, --effort,
+    --betas, --max-budget-usd, --debug-file and --output-format with exactly one value that does not start with -.
+    Anything else raises FactoryError("config.invalid") naming the arg, the key and the allowed set."""
 def mcp_servers(cfg: Config, stage: str) -> list[McpServer]
     """The names in the repo file's mcp.stages.<stage>, else mcp.default, each defined by mcp_servers.<name> in the
     machine file; ${...} is left unresolved. FactoryError("config.invalid") naming a server that is not defined."""

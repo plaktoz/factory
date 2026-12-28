@@ -168,3 +168,79 @@ def test_the_lanes_command_reads_the_collect_json(tmp_path, capsys):
     f.write_text(json.dumps([ow.item("#1", "issue", "t", "", "ready", "", ["a.py"])]))
     assert ow.main(["lanes", str(f)]) == 0
     assert capsys.readouterr().out.strip() == "Lane A: #1  files: a.py"
+
+
+def test_an_unmerged_round_plan_claims_the_issues_before_each_boxs_first_colon_but_not_a_parked_box():
+    plan = ("Goal: x.\n\n- [x] Lane A, #450: split it. (commit abc1234)\n- [ ] A1 (#475): source. Files: `a.py`.\n"
+            "- [~] #446: add events after #426 lands.\n- [-] D (#477): parked on #487.\n"
+            "- [ ] B: rename; #371's count carries over.\n  - [ ] #9: an indented line is not a box.\n"
+            "- [ ] Merge the lanes and deliver.\n")
+    want = {450: ("me/round-1", False), 475: ("me/round-1", False), 446: ("me/round-1", False)}
+    assert ow.round_claims({"me/round-1": (plan, False)}) == want
+
+
+def test_an_issue_an_open_round_plans_is_skipped_and_a_held_or_asked_one_keeps_its_bucket():
+    def make(n, labels=()):
+        return ow.classify_issue(issue(n, labels=labels), owner=OWNER, open_issues=set(), in_flight={},
+                                 exists=lambda p: True)
+    items = [make(1), make(2, ("kiv",)), make(3), make(4), make(5, ("question",))]
+    ow.skip_open_rounds(items, {1: ("me/round-1", False), 2: ("me/round-1", False), 4: ("me/round-0", True),
+                                5: ("me/round-1", False)})
+    assert [(it["bucket"], it["reason"]) for it in items] == [
+        ("skip", "in flight: round branch me/round-1 plans it; resume that round"),
+        ("skip", "kiv: the owner holds it"), ("ready", "no hold, question or blocker"),
+        ("skip", "in flight: round branch me/round-0 delivered it; it waits on that round's merge"),
+        ("decision", "labelled question")]
+
+
+def _git(tmp_path):
+    import subprocess
+
+    def git(*a):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True,
+                              capture_output=True, text=True).stdout
+    return git
+
+
+def _round_repo(tmp_path):
+    """main, plus four pushed branches: an open round, a round main merged, a round that delivered (deleted its plan)
+    and is not merged, and a branch that is not a round."""
+    git = _git(tmp_path)
+    git("init", "-q", "-b", "main")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "tasks.md").write_text("**Not done:**\n\n## Log\n")
+    git("add", "."); git("commit", "-q", "-m", "base")
+    for branch, issue_n, end in (("me/round-open", 1, "open"), ("me/round-done", 2, "merged"),
+                                  ("me/round-sent", 3, "delivered"), ("me/fix-it", 4, "open"),
+                                  ("me/round-noplan", 5, "noplan")):
+        git("checkout", "-q", "-b", branch, "main")
+        plans = tmp_path / "docs" / "plans"
+        plans.mkdir(exist_ok=True)
+        plan = plans / f"{branch.replace('/', '-')}.md"
+        plan.write_text(f"- [ ] #{issue_n}: {branch}.\n") if end != "noplan" else (plans / "other.md").write_text("x\n")
+        git("add", "."); git("commit", "-q", "-m", branch)
+        if end == "delivered":
+            git("rm", "-q", str(plan)); git("commit", "-q", "-m", "delete the plan")
+        git("update-ref", f"refs/remotes/origin/{branch}", "HEAD")
+        git("checkout", "-q", "main")
+        if end == "merged":
+            git("merge", "-q", "--no-ff", "-m", "merge", branch)
+    git("update-ref", "refs/remotes/origin/main", "main")
+    return git
+
+
+def test_open_round_plans_reads_unmerged_round_branches_and_a_delivered_plan_from_history(tmp_path, capsys):
+    _round_repo(tmp_path)
+    got = ow.open_round_plans(tmp_path)
+    assert got == {"me/round-open": ("- [ ] #1: me/round-open.\n", False),
+                   "me/round-sent": ("- [ ] #3: me/round-sent.\n", True)}
+    assert "me/round-noplan has no docs/plans/me-round-noplan.md" in capsys.readouterr().err
+
+
+def test_collect_skips_the_issues_an_open_round_claims(tmp_path, monkeypatch):
+    _round_repo(tmp_path)
+    issues = [issue(n) for n in (1, 2, 3, 4)]
+    answers = {"api": {"login": OWNER}, "issue": issues, "pr": []}
+    monkeypatch.setattr(ow, "gh", lambda *a: answers[a[0]])
+    got = {it["ref"]: it["bucket"] for it in ow.collect(tmp_path) if it["kind"] == "issue"}
+    assert got == {"#1": "skip", "#2": "ready", "#3": "skip", "#4": "ready"}
