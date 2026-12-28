@@ -303,7 +303,16 @@ def write_test_report(junit: list[Path], out: Path) -> Path:
 # every-claim-has-source (#474, owner decision D2 2026-12-23). A claim is a paragraph, a list item or a table body row of
 # report.md, outside the unknowns and sources sections. It cites a source with `[n]`, defined in the Sources list as
 # `[n] <address>`, or with the address itself, and every address it cites must be one a gather task recorded.
-_UNCHECKED_SECTIONS = ("unknown", "source", "reference")
+# The sections a report leaves uncited, as the synthesize skill names them: the source list itself, and what the sources
+# do not answer. Matched on the heading's words, not as a substring, so a title or a "Resource costs" section is checked.
+_LIST_HEADINGS = {"sources", "references"}
+_UNKNOWN_WORD = "unknown"
+_WORD = re.compile(r"[a-z]+")
+
+
+def _unchecked_heading(heading: str) -> bool:
+    words = _WORD.findall(heading.lstrip("#").lower())
+    return " ".join(words) in _LIST_HEADINGS or _UNKNOWN_WORD in words
 _NUMBER = re.compile(r"\[(\d+)\]")
 _URL = re.compile(r"https?://[^\s<>()\[\]|`\"']+")
 _DEFINITION = re.compile(r"^\s*(?:[-*+]\s+)?\[(\d+)\]:?\s+(\S+)")
@@ -315,10 +324,13 @@ def _address(text: str) -> str:
     return text.rstrip(".,;:").rstrip("/")
 
 
-def _gathered_addresses(run_dir: Path) -> set[str]:
-    """Every source address in a task artifact of the run that is a valid source-notes file."""
+def _gathered_addresses(run_dir: Path, writers: set[str]) -> set[str]:
+    """Every source address in a task artifact of the run that is a valid source-notes file, except those of `writers`:
+    a task that wrote a report, or the gate's own task, cannot vouch for its own citations."""
     found: set[str] = set()
     for path in sorted(run_dir.glob("tasks/*/work/*.json")):
+        if path.parent.parent.name in writers:
+            continue
         try:
             doc = json.loads(path.read_text())
             validate(doc, "source-notes", file=str(path))
@@ -342,7 +354,7 @@ def _report_claims(text: str) -> tuple[list[tuple[int, str]], dict[str, str]]:
         if fenced:
             continue
         if stripped.startswith("#"):
-            checked, open_claim = not any(w in stripped.lower() for w in _UNCHECKED_SECTIONS), False
+            checked, open_claim = not _unchecked_heading(stripped), False
             continue
         definition = _DEFINITION.match(line)
         if definition:
@@ -373,13 +385,16 @@ def check_sources(spec: GateSpec, ctx: GateContext) -> GateResult:
     if not reports:
         return GateResult(passed=False, gate=gate, code="gate.no_artifact",
                           output_tail="the run wrote no report.md", details={})
-    gathered = _gathered_addresses(run_dir)
+    writers = {p.parent.parent.name for p in reports} | ({ctx.task_id} if ctx.task_id else set())
+    gathered = _gathered_addresses(run_dir, writers)
     problems: list[str] = []
     count = 0
     for path in reports:
         name = path.name if len(reports) == 1 else f"{path.parent.parent.name}/{path.name}"
         claims, numbers = _report_claims(path.read_text(errors="replace"))
         count += len(claims)
+        if not claims:
+            problems.append(f"{name}: has no claim to check")
         for line_no, claim in claims:
             cited = [_address(u) for u in _URL.findall(claim)] + [a for a in gathered if a in claim]
             for n in _NUMBER.findall(claim):

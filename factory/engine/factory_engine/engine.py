@@ -1559,7 +1559,12 @@ class Engine:
     def _run_stage_gates(self, run: Run, run_dir: Path, wf: Workflow, stage: Stage, specs: list[TaskSpec],
                          result: TickResult, *, report: Path | None = None) -> tuple[str, GateResult] | None:
         """The stage's gates run once for each task, each with that task's own scope, deny paths, base and artifact
-        (the checks read them). Returns the first failure with the task it gated, or None when every gate passed."""
+        (the checks read them). Returns the first failure with the task it gated, or None when every gate passed.
+
+        A blocking stage stops at the first failure: the rework that follows reruns every gate. A `blocking: false` stage
+        stops on nothing, so it runs every gate of every task and records each failure (#475). It still stops at a worker
+        error, such as a missing artifact, which the caller retries and which the later gates would only repeat."""
+        first: tuple[str, GateResult] | None = None
         for spec in specs:
             if self._has_no_branch(run_dir, spec.id):
                 continue  # a skipped task wrote no artifact on purpose, so no gate applies to it
@@ -1571,13 +1576,18 @@ class Engine:
             ctx = GateContext(run=run, stage=stage.id, task_id=spec.id, worktree=ts.worktree or run.worktree,
                               task_dir=run_dir / "tasks" / spec.id / "work", artifact=artifact if artifact.is_file() else None,
                               task_base=ts.task_base, scope=list(spec.scope), deny=denied, cfg=self.cfg)
-            results = gates.run_gates(_gates_for(stage.gate, spec), ctx)
-            gates.record_gates(run_dir, results, stage=stage.id)
-            result.gates.extend(results)
-            failed = next((g for g in results if not g.passed), None)
-            if failed is not None:
-                return spec.id, failed
-        return None
+            specs_to_run = _gates_for(stage.gate, spec)
+            for batch in ([specs_to_run] if stage.blocking else [[g] for g in specs_to_run]):
+                results = gates.run_gates(batch, ctx)
+                gates.record_gates(run_dir, results, stage=stage.id)
+                result.gates.extend(results)
+                failed = next((g for g in results if not g.passed), None)
+                if failed is None:
+                    continue
+                if stage.blocking or rework.classify(failed) != "rework":
+                    return spec.id, failed
+                first = first or (spec.id, failed)
+        return first
 
     def _retry_after_gate(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, task_id: str,
                           failed: GateResult, result: TickResult) -> TickResult:

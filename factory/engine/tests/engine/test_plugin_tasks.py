@@ -483,7 +483,7 @@ def test_a_plugin_stage_after_verify_records_its_plugin_as_its_source_in_run_jso
     eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
     assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
     doc = json.loads((run_dir / "run.json").read_text())
-    assert [(s["id"], s["source"]) for s in doc["stages"]] == [
+    assert [(s["id"], s.get("source", "workflow")) for s in doc["stages"]] == [
         ("triage", "workflow"), ("implement", "workflow"), ("verify", "workflow"), ("extra", "plugin:extra")]
 
 
@@ -528,6 +528,28 @@ def test_a_run_with_a_failed_non_blocking_gate_is_never_auto_merged(new_run, rep
     rule = _merge_rule(run_dir)
     assert rule["passed"] is False and "extra: cmd: [make, lint]" in rule["detail"], rule
     assert json.loads((run_dir / "merge.json").read_text())["auto"] is False
+
+
+def test_a_non_blocking_stage_runs_and_names_every_failed_gate_of_every_task(new_run, repo, cfg, tracker, prs, clock):
+    """Nothing stops on a `blocking: false` stage's gates, so none of them is skipped: two tasks each fail two gates,
+    and all four failures are events with their stage and are named in the summary (#475 review)."""
+    from factory_engine import gates
+    add_plugin(repo, plugin_yaml("      - {id: lint, cmd: [echo, ok], out: lint.txt}\n"
+                                 "      - {id: fmt, cmd: [echo, ok], out: fmt.txt}\n",
+                                 on_fail="    gate: [{cmd: [make, lint]}, {cmd: [make, fmt]}]\n    blocking: false\n"),
+               cfg=cfg)
+    run_dir = new_run()
+    work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
+    script, writes = chore_script(run_dir, lint=[ok(work("lint", "lint.txt"))], fmt=[ok(work("fmt", "fmt.txt"))])
+    writes.update(lint={"lint.txt": "ok"}, fmt={"fmt.txt": "ok"})
+    eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    with gates.use_command_runner(lambda cmd, ctx: (2, f"{cmd[-1]}: 1 problem")):
+        assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    failed = [e for e in events(run_dir, "gate_failed") if e["stage"] == "extra"]
+    assert sorted(e["gate"] for e in failed) == ["cmd: [make, fmt]", "cmd: [make, fmt]", "cmd: [make, lint]",
+                                                 "cmd: [make, lint]"]
+    summary = (run_dir / "summary.md").read_text()
+    assert "2 failed (extra: cmd: [make, lint]; extra: cmd: [make, fmt])" in summary
 
 
 def test_a_failed_check_in_a_non_blocking_stage_is_reported_and_the_next_stage_starts(new_run, repo, cfg, tracker,

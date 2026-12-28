@@ -532,6 +532,21 @@ def test_a_task_gate_failed_event_fails_the_gates_rule_until_the_same_stage_pass
     assert rule(evaluate(run_dir, cfg, wt), "auto.require.gates").passed is True
 
 
+def test_a_check_that_a_reworked_stage_no_longer_runs_does_not_fail_the_gates_rule(home, tmp_path, cfg):
+    """A `tasks_from: languages` verify fails `test-python`'s check; the rework changes only JS, so verify's new visit
+    has no `test-python` task. A stage's results come from its latest visit (its last `stage_started`), so the check
+    that no longer runs does not hold the run back from auto-merge (#475 review)."""
+    run_dir, wt, _ = chore(home, tmp_path, cfg)
+    state.append_event(run_dir, "stage_started", stage="verify")
+    state.append_event(run_dir, "task_gate_failed", task_id="test-python", gate="cmd: [pytest]", attempt=1,
+                       code="gate.exit_code", exit_code=1, stage="verify")
+    assert rule(evaluate(run_dir, cfg, wt), "auto.require.gates").passed is False
+    state.append_event(run_dir, "stage_started", stage="verify")
+    state.append_event(run_dir, "gate_passed", gate="cmd: [npm, test]", code="ok", exit_code=0, stage="verify",
+                       task_id="test-js")
+    assert rule(evaluate(run_dir, cfg, wt), "auto.require.gates").passed is True
+
+
 def test_an_old_gate_event_with_no_stage_is_superseded_by_a_later_result_of_that_gate_in_any_stage(home, tmp_path, cfg):
     """A mixed events.jsonl: a failure written before events carried a stage, then a pass that names its stage. The old
     event is matched by gate name alone, so the pass replaces it and the rule passes."""

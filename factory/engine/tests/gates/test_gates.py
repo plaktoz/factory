@@ -307,6 +307,46 @@ def test_a_claim_may_cite_a_gathered_address_that_is_not_a_url(tmp_path):
     assert result.passed, result.output_tail
 
 
+@pytest.mark.parametrize("heading", ["# Open-source CI runners compared", "## Resource costs", "## Data sources compared",
+                                     "## Reference architecture"])
+def test_a_heading_that_only_contains_a_skipped_word_is_still_checked(tmp_path, heading):
+    """Only a `## Sources` or `## References` heading, or one that names what is unknown, turns checking off, so
+    a title or a section that merely contains "source" cannot hide an uncited claim (#474 review)."""
+    report = f"{heading}\n\nRunner A is the fastest.\n"
+    result = _research_run(tmp_path, report, {"q1": ["https://a.example/pricing"]})
+    assert (result.passed, result.code) == (False, "gate.sources")
+    assert result.output_tail == "report.md:3: cites no source: Runner A is the fastest."
+
+
+def test_a_report_with_no_claim_fails(tmp_path):
+    report = "# Answer\n\n## What is unknown\n\nEverything.\n\n## Sources\n"
+    result = _research_run(tmp_path, report, {"q1": ["https://a.example/pricing"]})
+    assert (result.passed, result.code) == (False, "gate.sources")
+    assert result.output_tail == "report.md: has no claim to check"
+
+
+def test_a_source_the_report_writer_recorded_itself_does_not_count(tmp_path):
+    """The task that wrote report.md cannot vouch for its own citations: a source-notes file in its own work folder,
+    or in the gate's task folder, is not a gathered source (#474 review)."""
+    report = "# Answer\n\nThe limit is 50 requests a minute (https://made.up/limits).\n"
+    worktree, _ = make_repo(tmp_path)
+    run_dir, run = make_run(tmp_path, worktree)
+    for task, name in (("draft", "report.md"), ("red-team", "critique.json")):
+        (run_dir / "tasks" / task / "work").mkdir(parents=True)
+    (run_dir / "tasks" / "draft" / "work" / "report.md").write_text(report)
+    (run_dir / "tasks" / "red-team" / "work" / "critique.json").write_text('{"schema_version": 1, "findings": []}')
+    notes = {"schema_version": 1, "question": "q",
+             "sources": [{"address": "https://made.up/limits", "says": "50", "trust": "x"}]}
+    for task in ("draft", "red-team"):
+        (run_dir / "tasks" / task / "work" / "x.json").write_text(__import__("json").dumps(notes))
+    ctx = GateContext(run=run, stage="critique", task_id="red-team", worktree=worktree, task_dir=None,
+                      artifact=run_dir / "tasks" / "red-team" / "work" / "critique.json", task_base=None, scope=[],
+                      deny=[], cfg=Config(machine={}, repo={}))
+    result = run_gates([check("every-claim-has-source")], ctx)[0]
+    assert (result.passed, result.code) == (False, "gate.sources")
+    assert "which no gather task's source-notes holds" in result.output_tail
+
+
 def test_the_source_check_with_no_report_fails_as_a_missing_artifact(tmp_path):
     worktree, _ = make_repo(tmp_path)
     _, run = make_run(tmp_path, worktree)

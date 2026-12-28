@@ -139,9 +139,16 @@ def gate_results(run_dir: Path) -> dict[tuple[str | None, str], bool]:
     Two stages may run gates of the same name, so a stage's result never hides another's. A task's failed check
     (`task_gate_failed`) counts as a failed gate, and a later `gate_passed` of that stage and gate clears it. An event
     written before events carried a stage has none: it is matched by gate name alone, so it replaces every earlier
-    result of that gate, and any later result of that gate, in any stage, replaces it."""
+    result of that gate, and any later result of that gate, in any stage, replaces it.
+
+    A stage's `stage_started` drops that stage's earlier results: a rework reruns the stage, so only its latest visit
+    counts. A `tasks_from: languages` stage may freeze other tasks on its new visit, and a check it no longer runs must
+    not fail the run forever."""
     last: dict[tuple[str | None, str], bool] = {}
     for e in read_events(run_dir):
+        if e.type == "stage_started":
+            last = {k: v for k, v in last.items() if k[0] != e.data.get("stage")}
+            continue
         if e.type not in GATE_EVENTS:
             continue
         gate, stage = str(e.data.get("gate")), e.data.get("stage")
