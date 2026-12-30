@@ -126,6 +126,22 @@ def take(repo, copy_to):
     return 0
 
 
+def _entries(text):
+    """The whole JSON objects in a spool or batch text. A line a killed hook left torn is not an entry, so it is skipped
+    rather than failing every later run (fourteenth review)."""
+    out = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and "hash" in e:
+            out.append(e)
+    return out
+
+
 def _judged(result):
     """The verdict list in the judging run's final text: the first JSON array of objects in it, fenced or not. None when
     the text holds no such array, so a run that answered in prose settles nothing."""
@@ -163,7 +179,7 @@ def write(repo, judge_out, date):
         return 1
     folder = spool_dir(repo)
     batch = folder / "batch.jsonl"
-    hashes = {json.loads(l)["hash"] for l in batch.read_text().splitlines() if l.strip()} if batch.exists() else set()
+    hashes = {e["hash"] for e in _entries(batch.read_text())} if batch.exists() else set()
     run = out.get("session_id") or "unknown"
     verdicts, written = [], set()
     for v in judged:
@@ -191,7 +207,7 @@ def back(repo, outcome=None):
     folder = spool_dir(repo)
     with Locked(folder):
         batch, vfile = folder / "batch.jsonl", folder / "verdicts.json"
-        entries = [json.loads(l) for l in batch.read_text().splitlines() if l.strip()] if batch.exists() else []
+        entries = _entries(batch.read_text()) if batch.exists() else []
         judged = {v["hash"]: v for v in json.loads(vfile.read_text())} if vfile.exists() else {}
         results = {}
         if outcome and Path(outcome).exists():

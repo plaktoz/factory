@@ -150,6 +150,18 @@ class HookTest(unittest.TestCase):
                                  **extra}))
         return f
 
+    def test_a_torn_spool_line_does_not_stop_the_next_run(self):
+        """A hook killed mid-append leaves a truncated line; the batch then holds one unreadable line. The run must still
+        read the whole entries and settle them, not fail every day after (fourteenth review)."""
+        self.add(assistant(block("- kept")))
+        self.hook()
+        spool = self.spool_dir() / "spool.jsonl"
+        spool.write_text(spool.read_text() + '{"hash": "h-torn", "text": "- half a')  # torn, no newline
+        self.run_cli("take", str(self.repo), str(self.tmp / "copy.jsonl"))
+        r = self.run_cli("back", str(self.repo), check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(all("h-torn" not in l for l in (self.spool_dir() / "spool.jsonl").read_text().splitlines()))
+
     def test_take_write_and_back_keep_what_the_run_did_not_settle(self):
         self.add(assistant(block("- kept"), block("- refused"), block("- dropped"), block("- unjudged"),
                            block("- bad slug")))
@@ -364,6 +376,11 @@ class DailyTest(unittest.TestCase):
         self.assertEqual(calls[0]["judge"], "1")
         self.assertIn("-p", calls[0]["argv"])
         self.assertIn("Read,Grep,Glob", calls[0]["argv"])
+        # The judge reads text copied from sessions, so it gets no user settings, plugins or MCP servers (fourteenth
+        # review): the same isolation the worker adapter uses, with no MCP config.
+        argv = calls[0]["argv"]
+        self.assertEqual(argv[argv.index("--setting-sources") + 1], "project")
+        self.assertIn("--strict-mcp-config", argv)
         self.assertEqual(len(self.messages()), 1)
         self.assertIn("pull/77", self.messages()[0])
         self.assertIn("waits for your merge", self.messages()[0])
