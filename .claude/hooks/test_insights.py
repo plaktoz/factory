@@ -498,6 +498,19 @@ class DailyTest(unittest.TestCase):
         self.daily()
         self.assertEqual(len([m for m in self.messages() if "stalled" in m]), 1)
 
+    def test_a_stalled_lock_is_reported_once_not_every_day(self):
+        """A stall is one incident: the next day's run must not send the notice again (seventeenth review)."""
+        import os, time
+        lock = self.out / "lock"
+        lock.mkdir(parents=True)
+        (lock / "pid").write_text(str(os.getpid()))
+        old = time.time() - 2 * 86400
+        os.utime(lock / "pid", (old, old))
+        self.daily()
+        self.daily()
+        self.daily()
+        self.assertEqual(len([m for m in self.messages() if "stalled" in m]), 1)
+
     def test_an_empty_spool_calls_no_model_and_sends_nothing(self):
         r = self.daily()
         self.assertEqual(r.returncode, 0, r.stderr)

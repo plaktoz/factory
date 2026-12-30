@@ -237,7 +237,7 @@ def back(repo, outcome=None):
             if v is not None and results.get(v["file"]) == "ok":
                 continue  # its file went out: settled
             if v is not None and v["file"] in results:
-                e = {**e, "refused": f"{Path(v['file']).name}: {v.get('error') or results[v['file']]}"}
+                e = {**e, "refused": f"{Path(v['file']).name}: {results[v['file']]}"}
             keep.append(e)
         _append(folder / "spool.jsonl", [json.dumps(e) + "\n" for e in keep])
         batch.unlink(missing_ok=True)

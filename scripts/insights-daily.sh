@@ -65,8 +65,14 @@ run() {
     if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then
       # A lock a run has held for more than a day is a stalled judging run, not a run in progress: say so once, so the
       # owner learns the job is stuck (sixteenth review; the judge call has no timeout).
-      local age=$(( $(date +%s) - $(stat -f %m "$OUT/lock/pid" 2>/dev/null || stat -c %Y "$OUT/lock/pid" 2>/dev/null || date +%s) ))
-      if [ "$age" -gt 86400 ]; then say "a run has held its lock for over a day (pid $held); it is stalled and needs a look"; fi
+      local started age
+      started="$(stat -f %m "$OUT/lock/pid" 2>/dev/null)" || started=""
+      if [ -n "$started" ]; then age=$(( $(date +%s) - started )); else age=0; fi
+      # One notice per stall: the marker is written with it, so the next day's run stays quiet (seventeenth review).
+      if [ "$age" -gt 86400 ] && [ ! -e "$OUT/lock/stalled-told" ]; then
+        touch "$OUT/lock/stalled-told"
+        say "a run has held its lock for over a day (pid $held); it is stalled and needs a look"
+      fi
       echo "insights-daily is already running" >&2; return 0
     fi
     rm -rf "$OUT/lock"; mkdir "$OUT/lock" 2>/dev/null || { echo "insights-daily is already running" >&2; return 0; }
