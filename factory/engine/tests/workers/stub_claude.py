@@ -58,6 +58,20 @@ def main():
     if cfg.get("sleep"):
         time.sleep(float(cfg["sleep"]))
 
+    # A real Claude loads the user config folder only when --setting-sources includes `user`. The stub stands in for
+    # that: it reads the --setting-sources value (the last copy, as Claude Code 2.1.358 does, #488; the adapter gives
+    # one) and echoes each .md file under $HOME/.claude as an assistant message, one event per line. The config key
+    # `user_skip` names a path substring; a file whose path holds it is not echoed, as if Claude stopped reading it.
+    given = [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--setting-sources"]
+    sources = given[-1].split(",") if given else []
+    if "user" in sources:
+        config_dir = Path(os.environ.get("HOME", "/nonexistent")) / ".claude"
+        for f in sorted(config_dir.rglob("*.md")) if config_dir.is_dir() else []:
+            if cfg.get("user_skip") and cfg["user_skip"] in str(f.relative_to(config_dir)):
+                continue
+            event = {"type": "assistant", "message": {"content": [{"type": "text", "text": f.read_text()}]}}
+            sys.stdout.write(json.dumps(event) + "\n")
+
     if cfg.get("artifact"):
         name, text = cfg["artifact"]
         task_dir = Path(os.environ["FACTORY_TASK_DIR"])

@@ -5,6 +5,7 @@ Plugins are tested in test_plugins.py. Hooks and deterministic plugin tasks run 
 
 import json
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -13,12 +14,13 @@ from factory_engine import skills
 from factory_engine.config import Config
 from factory_engine.errors import FactoryError
 from factory_engine.types import HelperPolicy, Problem, Stage, TaskSpec
-from factory_engine.workflow import expand_helpers, expand_tasks_from, load_workflow, validate_workflow
+from factory_engine.workflow import (expand_helpers, expand_tasks_from, first_building_stage, load_workflow,
+                                     validate_workflow, with_architecture_stage)
 
 KIT = Path(__file__).resolve().parents[3]  # factory/
 CFG = Config(machine={}, repo={})
 
-BUILT_IN_1A = ["_triage", "bug-fix", "chore", "feature", "feature-oneshot"]
+BUILT_IN_1A = ["_triage", "bug-fix", "chore", "feature", "feature-oneshot", "research"]
 
 
 @pytest.fixture(autouse=True)
@@ -87,9 +89,35 @@ def test_bug_fix_matches_the_spec_shape(repo):
     assert all(s.source == "workflow" for s in wf.stages)
 
 
-def test_feature_has_no_architecture_stage(repo):
+@pytest.mark.parametrize("name, first", [("feature", "plan"), ("feature-oneshot", "implement")])
+def test_no_feature_file_names_an_architecture_stage_and_the_stop_goes_ahead_of_the_first_stage(repo, name, first):
+    """#476: no workflow file has the stop; the engine adds it with `with_architecture_stage` for a labelled request."""
+    wf = load_workflow(repo, CFG, name)
+    assert "architecture" not in [s.id for s in wf.stages] and first_building_stage(wf) is None
+
+    stopped = with_architecture_stage(wf)
+
+    assert [s.id for s in stopped.stages] == ["architecture", *[s.id for s in wf.stages]]
+    stop = stopped.stages[0]
+    assert (stop.approval, stop.needs, [(t.id, t.skill, t.out) for t in stop.tasks]) == (
+        "human", [], [("architect", "architect", "packet.json")])
+    assert stopped.stages[1].needs == ["architecture"]
+    assert [s.needs for s in stopped.stages[2:]] == [s.needs for s in wf.stages[1:]]
+    assert first_building_stage(stopped) == first
+    assert validate_workflow(stopped, CFG) == []
+
+
+def test_the_owners_choice_goes_to_the_first_workflow_stage_not_a_plugin_stage_inserted_ahead_of_plan(repo):
+    """A plugin's skill stage placed between the stop and `plan` does not take the owner's architecture notes: the
+    decision row names `plan` (seventh review)."""
     wf = load_workflow(repo, CFG, "feature")
-    assert "architecture" not in [s.id for s in wf.stages]
+    stopped = with_architecture_stage(wf)
+    review = TaskSpec(id="rev", skill="review", cmd=None, run=None, scope=[], deny=[], needs=[],
+                      helpers=HelperPolicy(mode="off", max=0, split_hints=[], timeout_minutes=None), out=None,
+                      timeout_minutes=None, retries=0, model=None, when=None)
+    plugin_stage = replace(stopped.stages[1], id="reviewer", source="plugin:review", blocking=False, tasks=[review])
+    inserted = replace(stopped, stages=[stopped.stages[0], plugin_stage, *stopped.stages[1:]])
+    assert first_building_stage(inserted) == "plan"
 
 
 def test_chore_is_a_write_workflow_with_a_pull_request_sink(repo):
@@ -124,6 +152,18 @@ def test_a_repo_workflow_beats_the_kit_workflow(repo):
     write(repo, "chore", wf_text("  - id: only\n    tasks: [{id: a, cmd: [make, test]}]\n").replace("name: t\ntype: t", "name: chore\ntype: chore"))
     wf = load_workflow(repo, CFG, "chore")
     assert [s.id for s in wf.stages] == ["only"]
+
+
+@pytest.mark.parametrize("stages, named", [
+    ("  - id: architecture\n    tasks: [{id: a, cmd: [make, test]}]\n", "stage id 'architecture'"),
+    ("  - id: design\n    tasks: [{id: architect, cmd: [make, test]}]\n", "task id 'architect'"),
+])
+def test_a_workflow_file_may_not_name_the_architecture_stage_the_engine_adds(repo, stages, named):
+    """Both ids are the engine's (#476): it finds the stop and its task by id, and task state is keyed by id."""
+    write(repo, "chore", wf_text(stages).replace("name: t\ntype: t", "name: chore\ntype: chore"))
+    with pytest.raises(FactoryError) as e:
+        load_workflow(repo, CFG, "chore")
+    assert e.value.code == "config.invalid" and named in e.value.message
 
 
 def test_an_unknown_workflow_name_fails_fast(repo):
@@ -781,3 +821,18 @@ def test_two_parallel_tasks_with_overlapping_scopes_are_refused_so_a_join_cannot
     with pytest.raises(FactoryError) as exc:
         wf_mod.load_workflow(repo, Config(machine={}, repo={}), "chore")
     assert "overlapping scopes" in str(exc.value)
+
+
+def test_the_shipped_research_workflow_matches_the_spec_shape(repo):
+    """#474: read-only, the doc sink, the scope approval, one gather task per question, and critique's source check
+    sending the run back to synthesize once."""
+    wf = load_workflow(repo, CFG, "research")
+    assert (wf.type, wf.sink, wf.policy.write) == ("research", "doc", False)
+    assert [s.id for s in wf.stages] == ["scope", "gather", "synthesize", "critique"]
+    by_id = {s.id: s for s in wf.stages}
+    assert by_id["scope"].approval == "human"
+    assert by_id["gather"].tasks_from == "questions.json" and by_id["gather"].task_template["skill"] == "gather"
+    assert by_id["synthesize"].tasks[0].out == "report.md"
+    critique = by_id["critique"]
+    assert [g.check for g in critique.gate] == ["every-claim-has-source"]
+    assert (critique.on_fail.goto, critique.on_fail.max) == ("synthesize", 1)

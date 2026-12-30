@@ -406,6 +406,38 @@ def test_a_type_label_wins_over_front_matter_and_keywords(cfg):
     assert r.workflow == "feature-oneshot"   # no runbook is named, so the request is one-shot
 
 
+# --- #476: the `architecture` label reaches the run's request from every source, and only that label asks ----------
+
+def _request_of(home):
+    return state.read_run(home / "runs" / KEY / runs_in(home)[0]).request
+
+
+@pytest.mark.parametrize("source", ["github", "markdown", "add"])
+def test_the_architecture_label_reaches_the_runs_request_from_each_source(repo, cfg, tracker, home, source):
+    from factory_engine.triage import asks_architecture
+    if source == "github":
+        tracker.add(issue(title="Add the CSV export", labels=("factory", "feature", "Architecture")))
+        intake.sync(repo, cfg, tracker)
+    elif source == "markdown":
+        inbox_file(repo, "export.md", "---\ntitle: Add the CSV export\nlabels: [feature, architecture]\n---\nBody.\n")
+        intake.sync(repo, cfg, tracker)
+    else:
+        spec = repo / "export.md"
+        spec.write_text("---\nlabels: architecture\n---\nExport it.\n")
+        intake.add(repo, cfg, "Add the CSV export", files=[spec])
+    request = _request_of(home)
+    assert "architecture" in [lab.strip().lower() for lab in request.source.labels]
+    assert asks_architecture(request)
+
+
+def test_only_the_architecture_label_asks_and_it_does_not_change_the_type(cfg):
+    from factory_engine.triage import asks_architecture
+    req = make_request(labels=("feature", "architecture"), title="Add export", runbooks=("backend",))
+    assert asks_architecture(req) and triage_rules(req, cfg).workflow == "feature"
+    assert not asks_architecture(make_request(labels=("feature", "architectural")))
+    assert not asks_architecture(make_request(body="We need an architecture decision."))
+
+
 def test_front_matter_type_wins_over_keywords(cfg):
     req = make_request(type="chore", type_source="front_matter", title="Fix crash")
     r = triage_rules(req, cfg)
@@ -470,17 +502,25 @@ def test_triage_candidates_offer_only_workflows_that_load(repo, cfg):
     offered = [wid for wid, _, _ in triage_candidates(make_request(title="Something vague"), loads)]
     assert offered == sorted(offered)  # equal keyword hits (none) fall back to workflow id order
     assert offered and all(loads(wid) for wid in offered)
-    # the shipped kit has bug-fix, chore and the one-shot feature workflow (a request names no runbook, so feature
-    # offers feature-oneshot); new-app and research are phase 1b and do not load yet
-    assert set(offered) == {"bug-fix", "chore", "feature-oneshot"}
-    assert set(TYPE_WORKFLOW.values()) - set(offered) == {"new-app", "research", "feature"}
+    # the shipped kit has bug-fix, chore, research and the one-shot feature workflow (a request names no runbook, so
+    # feature offers feature-oneshot); new-app is phase 1b and does not load yet
+    assert set(offered) == {"bug-fix", "chore", "feature-oneshot", "research"}
+    assert set(TYPE_WORKFLOW.values()) - set(offered) == {"new-app", "feature"}
 
 
 def test_a_workflow_that_does_not_load_is_never_offered_even_when_its_keywords_match(repo, cfg):
     from factory_engine.triage import triage_candidates
     req = make_request(title="Scaffold a new app from scratch and investigate the options")  # new-app, research words
     ids = [wid for wid, _, _ in triage_candidates(req, _kit_loads(repo, cfg))]
-    assert "new-app" not in ids and "research" not in ids
+    assert "new-app" not in ids and "research" in ids
+
+
+def test_triage_offers_research_first_for_a_request_that_says_compare(repo, cfg):
+    """AC-1 of #474: research.yaml loads, so a request that says "compare" is offered research first."""
+    from factory_engine.triage import triage_candidates
+    req = make_request(title="Compare the two vendors' seat prices")
+    ids = [wid for wid, _, _ in triage_candidates(req, _kit_loads(repo, cfg))]
+    assert ids[0] == "research"
 
 
 def test_the_shipped_feature_workflow_is_offered_first_for_a_feature_request(repo, cfg):

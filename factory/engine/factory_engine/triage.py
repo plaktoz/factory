@@ -10,8 +10,10 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from .config import Config
+from .errors import FactoryError
 from .types import GateContext, GateResult, GateSpec, Request
 
 # Built-in request types and the workflow each one selects (module 5 ships these workflows).
@@ -33,6 +35,46 @@ def workflow_for(rtype: str, request: Request) -> str:
     if rtype == "feature" and not request.runbooks:
         return ONE_SHOT_WORKFLOW
     return TYPE_WORKFLOW[rtype]
+
+
+# The label that asks a feature run for the owner's architecture choice before anything builds (module 5, row
+# 2026-12-23-feature-runs-may-stop-for-architecture, #476). It is read from the request the run was created with.
+ARCHITECTURE_LABEL = "architecture"
+
+
+def asks_architecture(request: Request) -> bool:
+    """Whether the request carries the `architecture` label, matched as the type labels are (strip, lower case)."""
+    return ARCHITECTURE_LABEL in {lab.strip().lower() for lab in request.source.labels}
+
+
+CLASSIFY_CONFIDENCE = 0.8  # the classify skill's threshold: below it the engine asks a person
+
+
+def trusted_classify_answer(path: Path, request: Request, loads: Callable[[str], bool]) -> dict | None:
+    """The classify task's answer as the engine records it, or None when the engine does not act on it (#509; fourth
+    and fifth round reviews).
+
+    The model's only judgement is the type: the engine derives the workflow with `workflow_for` and writes
+    `type_source: llm`, whatever the model put in either. It refuses a file that fails triage.schema.json (which also
+    bounds the confidence to 0..1 and refuses NaN), a type that is not a request type or whose workflow does not load,
+    and a confidence below CLASSIFY_CONFIDENCE."""
+    from .validate import validate
+    try:
+        answer = json.loads(path.read_text(), parse_constant=lambda name: None)  # NaN and Infinity read as null
+    except (OSError, ValueError):
+        return None
+    if not isinstance(answer, dict) or not isinstance(answer.get("type"), str) or answer["type"] not in TYPE_WORKFLOW:
+        return None  # checked before the lookup: an unhashable type would raise, and the run would never reach a person
+    # Only the two fields the model judges are kept. A key it adds is not an error to a person, so it is dropped.
+    doc = {"schema_version": 1, "type": answer["type"], "workflow": workflow_for(answer["type"], request),
+           "confidence": answer.get("confidence"), "type_source": "llm"}
+    try:
+        validate(doc, "triage", file=str(path))
+    except FactoryError:
+        return None
+    if doc["confidence"] < CLASSIFY_CONFIDENCE or not loads(doc["workflow"]):
+        return None
+    return doc
 
 
 def type_for_workflow(workflow: str) -> str | None:

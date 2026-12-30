@@ -66,6 +66,17 @@ ROUTINE_EVENTS = {"retry": "run_retried", "goto": "run_routed", "skip": "gate_sk
 ANSWER_ENDS = frozenset({ANSWER_APPLIED, ANSWER_REFUSED})
 
 
+def _routes_checks(stage: Stage | None) -> bool:
+    """A stage whose command task's exit is a check (D2): one with `on_fail`, or one that does not block (#475)."""
+    return stage is not None and (stage.on_fail is not None or not stage.blocking)
+
+
+def _last_blocking_stage(wf: Workflow) -> Stage:
+    """The stage whose on_fail edge takes red CI and a failed pre-push hook (module 8). A `blocking: false` plugin stage
+    has no on_fail, so one inserted after the last stage does not take that routing from it (#475)."""
+    return next((s for s in reversed(wf.stages) if s.blocking), wf.stages[-1])
+
+
 def _gates_for(gate_specs: list[GateSpec], task: TaskSpec) -> list[GateSpec]:
     """The gates as they run for one task: a `helpers-ledger` gate carries that task's helper policy in its args, which
     the workflow file leaves empty because one stage gate covers several tasks with different policies (#455)."""
@@ -660,12 +671,12 @@ class Engine:
         self._execute_tasks(run, run_dir, lock, wf, stage, result)
         if not self._stage_finished(run, run_dir, stage):
             return self._after_tasks(run, run_dir, lock, wf, stage, result)
-        artifact = self._triage_artifact(run_dir)
+        artifact = self._triage_artifact(run_dir, run.request)
         self._apply_triage_answer(run, run_dir, artifact)
         ctx = GateContext(run=run, stage=stage.id, task_id=None, worktree=run.worktree, task_dir=artifact.parent,
                           artifact=artifact, task_base=None, scope=[], deny=[], cfg=self.cfg)
         results = gates.run_gates(stage.gate, ctx)
-        gates.record_gates(run_dir, results)
+        gates.record_gates(run_dir, results, stage=stage.id, task_id=None)
         result.gates.extend(results)
         if any(not g.passed for g in results):
             return self._triage_stop(run, run_dir, lock, result)
@@ -697,7 +708,23 @@ class Engine:
         artifact.write_text(json.dumps(doc, indent=2))
         state.append_event(run_dir, "triage_answered", workflow=picked)
 
-    def _triage_artifact(self, run_dir: Path) -> Path:
+    def _triage_artifact(self, run_dir: Path, request: Request) -> Path:
+        """The triage.json the gate reads: the `classify` task's when it ran and gave an answer the engine can trust,
+        else the rules'. Classify runs only when the rules' confidence was low, so its file is the later answer (#509).
+
+        The model writes that file, so the engine takes only its type (`triage.trusted_classify_answer`), derives the
+        workflow and records `type_source: llm`, so a model cannot claim a rule's provenance and pass
+        `auto.type_source`. An answer it refuses leaves the rules' unresolved file, whose gate fails, so a person picks
+        the workflow at the triage stop. The stage has finished, so every triage task is done here."""
+        path = run_dir / "tasks" / "classify" / "work" / "triage.json"
+        doc = triage.trusted_classify_answer(path, request, self._loads)
+        if doc is None:
+            return self._rules_artifact(run_dir)
+        path.write_text(json.dumps(doc, indent=2))
+        return path
+
+    @staticmethod
+    def _rules_artifact(run_dir: Path) -> Path:
         return run_dir / "tasks" / "rules" / "work" / "triage.json"
 
     def _triage_stop(self, run: Run, run_dir: Path, lock: Lock, result: TickResult) -> TickResult:
@@ -752,24 +779,28 @@ class Engine:
         done = {s.id for s in run.stages if s.status in ("done", "skipped")}
         return all(n in done for n in stage.needs)
 
-    def _stage_running(self, run: Run, run_dir: Path, lock: Lock, stage_id: str) -> None:
-        st = self._set_stage(run, stage_id, "running")
+    def _stage_running(self, run: Run, run_dir: Path, lock: Lock, stage_id: str, *, source: str = "workflow") -> None:
+        st = self._set_stage(run, stage_id, "running", source=source)
         if st.started is None:
             st.started = self.clock.now().isoformat()
             state.append_event(run_dir, "stage_started", stage=stage_id)
         run.stage, run.status = stage_id, "running"
         state.write_run(run_dir, run, lock=lock)
 
-    def _set_stage(self, run: Run, stage_id: str, status: str) -> StageState:
+    def _set_stage(self, run: Run, stage_id: str, status: str, *, source: str | None = None) -> StageState:
+        """The stage's state with its new status. `source` (workflow or plugin:<name>, #475) is recorded when given;
+        a stage first met here without one is a workflow stage."""
         st = next((s for s in run.stages if s.id == stage_id), None)
         if st is None:
             st = StageState(id=stage_id, visit=1, status="pending", tasks=[], started=None, ended=None)
             run.stages.append(st)
         st.status = status
+        if source is not None:
+            st.source = source
         return st
 
     def _run_stage(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, result: TickResult) -> TickResult:
-        self._stage_running(run, run_dir, lock, stage.id)
+        self._stage_running(run, run_dir, lock, stage.id, source=stage.source)
         self._execute_tasks(run, run_dir, lock, wf, stage, result)
         if not self._stage_finished(run, run_dir, stage):
             return self._after_tasks(run, run_dir, lock, wf, stage, result)
@@ -989,7 +1020,7 @@ class Engine:
         when = spec.when
         if not when or "confidence_below" not in when:
             return True
-        artifact = self._triage_artifact(run_dir)
+        artifact = self._rules_artifact(run_dir)  # whether classify runs is the rules' confidence
         if not artifact.is_file():
             return True
         return float(json.loads(artifact.read_text()).get("confidence", 0.0)) < float(when["confidence_below"])
@@ -1068,10 +1099,11 @@ class Engine:
         self._deliver_notes(run_dir, spec, attempt)
         if self._request_copy_for(run_dir, spec):
             self._copy_request(run_dir, spec)
-        if self._is_deterministic(spec) and spec.out:
-            # A command writes its own `out`, so a file left from an earlier loop must not stand for this attempt's.
+        if (self._is_deterministic(spec) or spec.id == wf_mod.ARCHITECT_TASK) and spec.out:
+            # A command writes its own `out`, and so does the architect (#476): a file left from an earlier visit must
+            # not stand for this attempt's. A question sends the architect back, and its retry must write a new packet.
             (run_dir / "tasks" / spec.id / "work" / spec.out).unlink(missing_ok=True)
-        ctx = self._context(run, run_dir, stage, spec, attempt, worktree, mcp)
+        ctx = self._context(run, run_dir, wf, stage, spec, attempt, worktree, mcp)
         handle = self._worker_for(spec).start(ctx, conf, run_dir / "tasks" / spec.id / "worker.log")
         # The worker runs in its own session (start_new_session), so its process group id is its pid. A fake has no proc.
         proc = handle.data.get("proc")
@@ -1122,8 +1154,8 @@ class Engine:
         if pending:
             notes.mark_delivered(run_dir, spec.id, [n.id for n in pending], attempt=attempt)  # logs note_delivered
 
-    def _context(self, run: Run, run_dir: Path, stage: Stage, spec: TaskSpec, attempt: int, worktree: Path,
-                 mcp: list[McpServer]) -> TaskContext:
+    def _context(self, run: Run, run_dir: Path, wf: Workflow, stage: Stage, spec: TaskSpec, attempt: int,
+                 worktree: Path, mcp: list[McpServer]) -> TaskContext:
         task_dir = run_dir / "tasks" / spec.id / "work"
         task_dir.mkdir(parents=True, exist_ok=True)
         skill = skills.resolve_skill(spec.skill, self.repo, self.cfg) if spec.skill else None
@@ -1131,12 +1163,23 @@ class Engine:
             run_id=run.run_id, task_id=spec.id, stage=stage.id, attempt=attempt, skill=skill, request=run.request,
             worktree=worktree, task_dir=task_dir, scope=list(spec.scope), deny=list(spec.deny), helpers=spec.helpers,
             feedback=sorted((run_dir / "tasks" / spec.id / "feedback").glob("*.json")),
-            notes=notes.delivered_notes(run_dir, spec.id), progress=None,
+            notes=[*notes.delivered_notes(run_dir, spec.id), *self._architecture_notes(run, run_dir, wf, stage, spec)],
+            progress=None,
             output_schema=next((g.schema for g in stage.gate if g.kind == "schema" and spec.skill), None), model=spec.model,
             mcp=mcp, practices=self._practices(run, stage, spec), artifact_name=spec.out or "artifact.json", bash=[],
             cmd=list(spec.cmd) if spec.cmd else None, run=spec.run, plugin_dir=self._plugin_dir(stage),
             question=self._question_of(run_dir, stage, spec), network_domains=list(spec.network_domains),
             network_mach=list(spec.network_mach), network_local_binding=spec.network_local_binding)
+
+    @staticmethod
+    def _architecture_notes(run: Run, run_dir: Path, wf: Workflow, stage: Stage, spec: TaskSpec) -> list[str]:
+        """The owner's architecture choice, for each skill task of the first building stage after the stop (#476). It is
+        read from the stop's open visit at each attempt, so an answer changed through `factory reopen` reaches the next
+        attempt, and a reopened decision with no new answer gives none."""
+        if not spec.skill or stage.id != wf_mod.first_building_stage(wf):
+            return []
+        visit = decisions.latest_visit(run, wf_mod.ARCHITECTURE_STAGE)
+        return decisions.chosen_lines(decisions.try_read(decisions.decision_path(run_dir, wf_mod.ARCHITECTURE_STAGE, visit)))
 
     def _plugin_dir(self, stage: Stage) -> Path | None:
         """The folder of the plugin whose `insert` made this stage, or None for a workflow's own stage (module 5). It is
@@ -1243,6 +1286,12 @@ class Engine:
         elif ok:
             self._checkpoint(ts, spec)
             ts.status = "done"
+            if self._is_deterministic(spec) and _routes_checks(self._stage_def(run_dir, ts.stage)):
+                # On a stage where a check's failure is a gate result, so is its pass: it clears this task's earlier
+                # failure in the same stage visit, such as after `factory retry` (#475). Elsewhere a command task is
+                # not a gate and logs none.
+                state.append_event(run_dir, "gate_passed", gate=self._check_name(spec), code="ok", exit_code=0,
+                                   stage=ts.stage, task_id=spec.id)
         else:
             self._after_failed_attempt(run_dir, ts, spec, outcome)
         state.write_task(run_dir, ts, lock=lock)
@@ -1266,12 +1315,12 @@ class Engine:
                           scope=list(spec.scope), deny=[*spec.deny, *policy_deny, *notes.delivered_deny(run_dir, spec.id)],
                           cfg=self.cfg)
         results = gates.run_gates(_gates_for(spec.gate, spec), ctx)
-        gates.record_gates(run_dir, results)
+        gates.record_gates(run_dir, results, stage=ts.stage, task_id=spec.id)
         failed = next((g for g in results if not g.passed), None)
         if failed is None:
             return outcome
         state.append_event(run_dir, "task_gate_failed", task_id=spec.id, gate=failed.gate, attempt=ts.attempt,
-                           output_tail=failed.output_tail[-500:])
+                           output_tail=failed.output_tail[-500:], stage=ts.stage)
         return AttemptResult("failed", None, None, outcome.input_tokens, outcome.output_tokens,
                              outcome.models_observed, "crash")
 
@@ -1308,22 +1357,26 @@ class Engine:
 
     def _after_failed_attempt(self, run_dir: Path, ts: TaskState, spec: TaskSpec, outcome: AttemptResult) -> None:
         """A worker error starts a new attempt from the last checkpoint, up to `retries` (module 8). A `cmd` task that
-        exited non-zero on a stage with `on_fail` failed its check (D2): it is not retried, and `_after_tasks` routes it."""
+        exited non-zero on a stage with `on_fail` failed its check (D2): it is not retried, and `_after_tasks` routes it.
+        On a stage that does not block (a plugin's `blocking: false`, #475) the failed check is reported, and the task
+        ends done, so the stage joins and the next stage starts."""
         self._reset_to_checkpoint(run_dir, ts, spec.id)
-        if self._is_check_failure(run_dir, spec, outcome) and self._has_on_fail(run_dir, ts.stage):
-            ts.status = "failed"
+        stage = self._stage_def(run_dir, ts.stage)
+        if self._is_check_failure(run_dir, spec, outcome) and _routes_checks(stage):
+            ts.status = "failed" if stage.blocking else "done"
             state.append_event(run_dir, "task_gate_failed", task_id=spec.id, attempt=ts.attempt, code=CHECK_FAILED,
-                               exit_code=outcome.exit_code,
-                               gate=gates.gate_name(GateSpec("cmd", self._command_of(spec), None, None, {})))
+                               exit_code=outcome.exit_code, gate=self._check_name(spec), stage=ts.stage)
         elif rework.classify(outcome) == "task_retry" and rework.may_retry(ts.attempt, spec.retries):
             ts.status = "pending"
         else:
             ts.status = "failed"
 
-    def _has_on_fail(self, run_dir: Path, stage_id: str) -> bool:
+    def _check_name(self, spec: TaskSpec) -> str:
+        return gates.gate_name(GateSpec("cmd", self._command_of(spec), None, None, {}))
+
+    def _stage_def(self, run_dir: Path, stage_id: str) -> Stage | None:
         run = state.read_run(run_dir)
-        stage = next((s for s in self._load(run.workflow or TRIAGE, run).stages if s.id == stage_id), None)
-        return stage is not None and stage.on_fail is not None
+        return next((s for s in self._load(run.workflow or TRIAGE, run).stages if s.id == stage_id), None)
 
     @staticmethod
     def _command_of(spec: TaskSpec) -> list[str]:
@@ -1452,7 +1505,9 @@ class Engine:
             if json.loads(report.read_text()).get("total", 0) == 0:
                 return self._no_test_results(run, run_dir, lock, wf, stage, specs, result)
         gated = self._run_stage_gates(run, run_dir, wf, stage, specs, result, report=report)
-        if gated is not None:
+        # A stage that does not block (#475) keeps its join when a gate fails as a rework would: the gate_failed event
+        # reports it, and the stage ends as a passed one does. A failed artifact (a worker error) is retried as anywhere.
+        if gated is not None and (stage.blocking or rework.classify(gated[1]) != "rework"):
             task_id, failed = gated
             # A failed gate undoes the join: the run branch goes back to where it was, so the rework starts clean.
             # Unspecified in modules 6 to 8; recorded as a decision in the module 6 file.
@@ -1536,7 +1591,12 @@ class Engine:
     def _run_stage_gates(self, run: Run, run_dir: Path, wf: Workflow, stage: Stage, specs: list[TaskSpec],
                          result: TickResult, *, report: Path | None = None) -> tuple[str, GateResult] | None:
         """The stage's gates run once for each task, each with that task's own scope, deny paths, base and artifact
-        (the checks read them). Returns the first failure with the task it gated, or None when every gate passed."""
+        (the checks read them). Returns the first failure with the task it gated, or None when every gate passed.
+
+        A blocking stage stops at the first failure: the rework that follows reruns every gate. A `blocking: false` stage
+        stops on nothing, so it runs every gate of every task and records each failure (#475). It still stops at a worker
+        error, such as a missing artifact, which the caller retries and which the later gates would only repeat."""
+        first: tuple[str, GateResult] | None = None
         for spec in specs:
             if self._has_no_branch(run_dir, spec.id):
                 continue  # a skipped task wrote no artifact on purpose, so no gate applies to it
@@ -1548,13 +1608,18 @@ class Engine:
             ctx = GateContext(run=run, stage=stage.id, task_id=spec.id, worktree=ts.worktree or run.worktree,
                               task_dir=run_dir / "tasks" / spec.id / "work", artifact=artifact if artifact.is_file() else None,
                               task_base=ts.task_base, scope=list(spec.scope), deny=denied, cfg=self.cfg)
-            results = gates.run_gates(_gates_for(stage.gate, spec), ctx)
-            gates.record_gates(run_dir, results)
-            result.gates.extend(results)
-            failed = next((g for g in results if not g.passed), None)
-            if failed is not None:
-                return spec.id, failed
-        return None
+            specs_to_run = _gates_for(stage.gate, spec)
+            for batch in ([specs_to_run] if stage.blocking else [[g] for g in specs_to_run]):
+                results = gates.run_gates(batch, ctx)
+                gates.record_gates(run_dir, results, stage=stage.id, task_id=spec.id)
+                result.gates.extend(results)
+                failed = next((g for g in results if not g.passed), None)
+                if failed is None:
+                    continue
+                if stage.blocking or rework.classify(failed) != "rework":
+                    return spec.id, failed
+                first = first or (spec.id, failed)
+        return first
 
     def _retry_after_gate(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, task_id: str,
                           failed: GateResult, result: TickResult) -> TickResult:
@@ -1661,6 +1726,19 @@ class Engine:
         """The stage's work is done and it needs approval. With no answer the run waits as awaiting_approval, and the
         engine lets go of the run (module 11: an answer starts a new engine)."""
         visit = decisions.latest_visit(run, stage.id)
+        # A blocked file at this visit whose answer (retry, goto, skip) already ran is not this stop's answer: a stage
+        # blocked by a failed task and retried would otherwise read `retry` as an approval.
+        decisions.clear_answered_blocked(run_dir, stage.id, visit)
+        if stage.id == wf_mod.ARCHITECTURE_STAGE and not decisions.decision_path(run_dir, stage.id, visit).is_file():
+            # #476: the architect's packet is checked, then written as the stop. A bad one is the task's to write again,
+            # as an artifact that fails its schema is, and blocks the run once its retries are used.
+            packet, check = decisions.decision_packet(
+                run_dir / "tasks" / wf_mod.ARCHITECT_TASK / "work" / "packet.json", stage.id)
+            gates.record_gates(run_dir, [check], stage=stage.id, task_id=wf_mod.ARCHITECT_TASK)
+            result.gates.append(check)
+            if packet is None:
+                return self._retry_after_gate(run, run_dir, lock, wf, stage, wf_mod.ARCHITECT_TASK, check, result)
+            decisions.request(run_dir, stage.id, visit, kind="decision", packet=packet)
         if not decisions.decision_path(run_dir, stage.id, visit).is_file():
             # E2: a feature run's approval page lists the files of its change. A run with no change keeps the plain page.
             change_dir = run.worktree / "openspec" / "changes" / run.request.change if run.request.change else None
@@ -1682,9 +1760,12 @@ class Engine:
         routing = rework.route(run, wf, stage, outcome)
         # The operator's notes go to the stage the run is sent back to, as feedback its workers read (module 8).
         # A human rework saves no pending route: its notes are in the decision file, which the next pass reads again.
+        # A question goes back to the packet's stage with the questions as its feedback (module 11, "Not sure").
+        text = outcome.notes if outcome.status == "rework" else "Questions about the packet:\n" + "\n".join(
+            f"{d}: {q}" for d, q in outcome.questions.items()) + (f"\nNotes: {outcome.notes}" if outcome.notes.strip() else "")
         write = (lambda: rework.human_feedback_doc(
-            from_stage=stage.id, to_stage=routing.goto, notes=outcome.notes, loop=routing.loop,
-            max_loops=routing.max)) if outcome.status == "rework" else None
+            from_stage=stage.id, to_stage=routing.goto, notes=text, loop=routing.loop,
+            max_loops=routing.max)) if outcome.status in ("rework", "question") else None
         return self._route_back(run, run_dir, lock, wf, stage, routing, result, write, save_route=False)
 
     def _route_back(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, routing: rework.Routing,
@@ -1719,9 +1800,9 @@ class Engine:
         return self._apply(run, run_dir, lock, wf, stage, routing, result, owners=owners)
 
     def _write_feedback(self, run_dir: Path, doc: dict, tasks: list[str], max_loops: int) -> None:
-        """Three tries with backoff. The writer skips a task folder that already holds this route's record, so each
-        folder gets one record. An OSError is an infrastructure error and waits under `git.network`; a new code would
-        change section 18."""
+        """Three tries with backoff. The writer skips a task folder that already holds an equal record, so a retry of
+        the same write adds nothing. An OSError is an infrastructure error and waits under `git.network`; a new code
+        would change section 18."""
         def attempt() -> object:
             try:
                 return rework.write_feedback(run_dir, doc, tasks, max_loops=max_loops)
@@ -1963,10 +2044,10 @@ class Engine:
         return run.infra_wait.last_error.split(": ", 1)[0] if run.infra_wait is not None else None
 
     def _push_hook_failed(self, run: Run, run_dir: Path, lock: Lock, error: FactoryError, result: TickResult) -> TickResult:
-        """A repo pre-push hook stopped the push at delivery. It routes like a failed gate on the last stage: the stage's
-        on_fail edge, with the hook output in the feedback record (module 8). Nothing reached the remote."""
+        """A repo pre-push hook stopped the push at delivery. It routes like a failed gate on the last blocking stage:
+        that stage's on_fail edge, with the hook output in the feedback record (module 8). Nothing reached the remote."""
         wf = self._load(run.workflow, run)
-        stage = wf.stages[-1]
+        stage = _last_blocking_stage(wf)
         failed = rework.hook_failure_result(error)
         routing = rework.route(run, wf, stage, rework.classify(failed))
         return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
@@ -1974,7 +2055,7 @@ class Engine:
 
     def _merge_review(self, run: Run, run_dir: Path, lock: Lock, result: TickResult) -> TickResult:
         """Read the run's pull request (module 13, watch_pr). Merged ends the run and removes its worktree, closed aborts
-        it, red CI goes back through the last stage's on_fail edge, and anything else leaves the run waiting."""
+        it, red CI goes back through the last blocking stage's on_fail edge, and anything else leaves the run waiting."""
         try:
             pr = delivery.watch_pr(run_dir, self.prs)
         except FactoryError as e:
@@ -1992,7 +2073,7 @@ class Engine:
             state.append_event(run_dir, "run_aborted", reason=f"pull request #{run.pr.number} was closed without a merge")
         elif pr.ci == "red":
             wf = self._load(run.workflow, run)
-            stage = wf.stages[-1]
+            stage = _last_blocking_stage(wf)
             failed = GateResult(passed=False, gate="ci", code="gate.ci_red", output_tail=pr.checks_output, details={})
             routing = rework.route_red_ci(run, wf, stage)
             return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
@@ -2032,4 +2113,15 @@ class Engine:
         kit = self.home / "kits" / run.kit_hash if run and run.kit_hash else None
         # A snapshot with no committed .factory/config has no such folder: the run then has no overrides, not the checkout's.
         root = kit / ".factory" / "config" if kit and kit.is_dir() else None
-        return wf_mod.load_workflow(self.repo, self.cfg, name, config_root=root)
+        wf = wf_mod.load_workflow(self.repo, self.cfg, name, config_root=root)
+        return wf_mod.with_architecture_stage(wf) if run is not None and self._asks_architecture(run, wf) else wf
+
+    @staticmethod
+    def _asks_architecture(run: Run, wf: Workflow) -> bool:
+        """A feature run whose request was labelled `architecture` when it was created stops for the owner's choice
+        (#476). The request is the one the run started with, so a label added later changes nothing. A run that started
+        a workflow stage with no architecture stop (one an older engine began) keeps going without one."""
+        if wf.type != "feature" or not triage.asks_architecture(run.request):
+            return False
+        started = {s.id for s in run.stages}
+        return wf_mod.ARCHITECTURE_STAGE in started or started <= {"triage"}

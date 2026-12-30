@@ -210,9 +210,14 @@ def build_human_feedback(run_dir: Path, *, from_stage: str, to_stage: str, notes
 
 
 def write_feedback(run_dir: Path, doc: dict, task_ids: list[str], *, max_loops: int) -> Path:
-    """Write a feedback document into each task folder and log routed_back. A folder that already holds this route's
-    record is skipped, so a repeated write adds nothing. Returns the first record."""
+    """Write a feedback document into each task folder and log routed_back. A folder that already holds an equal record
+    (every field but its time) is skipped, so a repeated write adds nothing. Returns the first record."""
     return _write_records(run_dir, doc, task_ids, max_loops=max_loops)
+
+
+def _same_write(stored: dict, doc: dict) -> bool:
+    """Whether a stored record is this document written again: equal in every field but its time."""
+    return {k: v for k, v in stored.items() if k != "at"} == {k: v for k, v in doc.items() if k != "at"}
 
 
 def _write_records(run_dir: Path, doc: dict, task_ids: list[str], *, max_loops: int) -> Path:
@@ -226,12 +231,13 @@ def _write_records(run_dir: Path, doc: dict, task_ids: list[str], *, max_loops: 
     for task_id in task_ids:
         folder = task_dir(run_dir, task_id) / "feedback"
         folder.mkdir(exist_ok=True)
-        # A retry after a partial write skips a task that already holds this route's record, so no record is written
-        # twice (owner decision, 2026-11-24: a failed write is retried on the next tick).
-        same_route = [p for p in sorted(folder.glob(f"*-{from_stage}-to-{to_stage}.json"))
-                      if json.loads(p.read_text()).get("loop") == doc["loop"]]
-        if same_route:
-            first = first or same_route[0]
+        # A retry after a partial write skips a task that already holds this record, so no record is written twice
+        # (owner decision, 2026-11-24: a failed write is retried on the next tick). Any other record on the same route
+        # and loop is a new answer, and it is written.
+        same_write = [p for p in sorted(folder.glob(f"*-{from_stage}-to-{to_stage}.json"))
+                      if _same_write(json.loads(p.read_text()), doc)]
+        if same_write:
+            first = first or same_write[0]
             continue
         n = len(list(folder.glob("*.json"))) + 1
         path = folder / f"{n:03d}-{from_stage}-to-{to_stage}.json"
@@ -246,11 +252,12 @@ def _write_records(run_dir: Path, doc: dict, task_ids: list[str], *, max_loops: 
 def _reset_from(run: Run, wf: Workflow, goto: str) -> list[str]:
     """Reset goto and every later stage to pending. A stage that had started gets a new visit. Earlier stages stay done."""
     order = [s.id for s in wf.stages]
+    sources = {s.id: s.source for s in wf.stages}
     later = order[order.index(goto):]
     known = {st.id: st for st in run.stages}
     for sid in later:
         if sid not in known:
-            st = StageState(id=sid, visit=1, status="pending", tasks=[], started=None, ended=None)
+            st = StageState(id=sid, visit=1, status="pending", tasks=[], started=None, ended=None, source=sources[sid])
             run.stages.append(st)
             known[sid] = st
         st = known[sid]

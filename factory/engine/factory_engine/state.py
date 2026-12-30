@@ -121,6 +121,11 @@ def _run_to_doc(run: Run) -> dict:
         return v
 
     doc = conv(run)
+    # A `workflow` stage writes no `source`: a run on an older kit snapshot reads every run of its repo at each join with
+    # its own run.schema.json, which allows no such key, so only a plugin stage's run.json carries it (#475).
+    for s in doc["stages"]:
+        if s.get("source") == "workflow":
+            del s["source"]
     doc["schema_version"] = SCHEMA_VERSION
     return doc
 

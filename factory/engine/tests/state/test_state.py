@@ -546,3 +546,42 @@ def test_a_run_that_was_never_changed_after_creation_still_rebuilds(tmp_path):
     rebuilt = state.read_run(ref.run_dir)
     assert rebuilt.run_id == "run-x" and rebuilt.status == created.status == "pending"
     assert rebuilt.request == created.request
+
+
+# --- a stage's source (module 5, #475) ---
+
+def test_a_run_json_written_before_stage_source_still_reads_and_its_stages_read_as_workflow(tmp_path):
+    """AC-2 of #475: a run.json from a kit older than the `source` field has stages without it. It passes the schema
+    and reads, and each stage reads as `workflow`."""
+    home, ref = make_run(tmp_path)
+    _mid_run(ref)
+    path = ref.run_dir / "run.json"
+    doc = json.loads(path.read_text())
+    for s in doc["stages"]:
+        s.pop("source", None)
+    path.write_text(json.dumps(doc))
+    run = state.read_run(ref.run_dir)
+    assert [s.source for s in run.stages] == ["workflow", "workflow"]
+
+
+def test_a_plugin_stage_source_is_written_to_run_json_and_read_back(tmp_path):
+    home, ref = make_run(tmp_path)
+    run = state.read_run(ref.run_dir)
+    run.stages = [StageState("fix", 1, "done", [], "t0", "t1"),
+                  StageState("lint-extra", 1, "running", [], "t1", None, source="plugin:lint-extra")]
+    lock = acquire_lock(ref.run_dir, "engine")
+    state.write_run(ref.run_dir, run, lock=lock)
+    release(lock)
+    doc = json.loads((ref.run_dir / "run.json").read_text())
+    assert [s.get("source") for s in doc["stages"]] == [None, "plugin:lint-extra"]
+    assert state.read_run(ref.run_dir).stages == run.stages
+
+
+def test_a_run_with_no_plugin_stage_writes_no_source_so_an_older_kit_still_reads_it(tmp_path):
+    """A run on an older kit snapshot reads every other run of its repo at each join (`Engine._other_runs`), with its
+    own run.schema.json, whose stages allow no `source` key. So a `workflow` stage writes no `source`, and a run with no
+    plugin stage writes exactly the run.json an older kit wrote."""
+    home, ref = make_run(tmp_path)
+    _mid_run(ref)
+    doc = json.loads((ref.run_dir / "run.json").read_text())
+    assert doc["stages"] and all("source" not in s for s in doc["stages"])

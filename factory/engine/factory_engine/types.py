@@ -136,6 +136,9 @@ class StageState:
     tasks: list[str]
     started: str | None
     ended: str | None
+    # workflow, or plugin:<name> for a stage a plugin inserted (module 5, #475). A run.json written before the field
+    # existed has none, so it reads as workflow.
+    source: str = "workflow"
 
 
 @dataclass
@@ -352,6 +355,9 @@ class Stage:
     # With tasks_from: the fields each generated task starts from; each item is then {id, question} (owner decision
     # D2, 2026-11-21). Defaulted, so the fields above keep the spec's order.
     task_template: dict | None = None
+    # A plugin stage with blocking false reports a failed gate or check and the next stage starts (module 5, owner
+    # decision D4, #475). Only a plugin manifest sets it; every workflow stage blocks.
+    blocking: bool = True
 
 
 @dataclass

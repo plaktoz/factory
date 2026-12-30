@@ -66,3 +66,26 @@ def test_a_repo_that_chooses_claude_still_gets_the_claude_adapter(tmp_path, monk
     cfg = load_config(_repo(tmp_path, "claude"))
     workers = api.default_workers(cfg)
     assert list(workers) == ["claude"] and isinstance(workers["claude"], ClaudeAdapter)
+
+
+@pytest.mark.parametrize("args", [
+    ["--verbose", "--settings=x"], ["--betas", "--setting-sources=project,user"], ["--settings", "x"],
+    ["--setting-sources=project,user"], ["--allowed-tools", "Bash"], ["--append-system-prompt-file", "f"],
+    ["--resume"], ["-c"], ["--dangerously-skip-permissions"],
+], ids=lambda a: " ".join(a))
+def test_a_claude_arg_that_could_widen_a_worker_is_refused_at_engine_start(tmp_path, monkeypatch, args):
+    """#488: the check runs at `default_workers`, so a run fails before any task, as a bad codex entry does."""
+    import json
+    machine = f"harnesses:\n  claude:\n    command: claude\n    args: {json.dumps(args)}\n"
+    monkeypatch.setenv("FACTORY_HOME", str(_home(tmp_path, machine)))
+    cfg = load_config(_repo(tmp_path, "claude"))
+    with pytest.raises(FactoryError) as e:
+        api.default_workers(cfg)
+    assert e.value.code == "config.invalid" and "harnesses.claude.args" in e.value.message
+
+
+def test_a_claude_entry_with_allowed_args_gets_the_claude_adapter(tmp_path, monkeypatch):
+    machine = "harnesses:\n  claude:\n    command: claude\n    args: [--verbose, --effort=high]\n"
+    monkeypatch.setenv("FACTORY_HOME", str(_home(tmp_path, machine)))
+    workers = api.default_workers(load_config(_repo(tmp_path, "claude")))
+    assert isinstance(workers["claude"], ClaudeAdapter)
