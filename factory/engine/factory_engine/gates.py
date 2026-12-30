@@ -320,6 +320,18 @@ _ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 _TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}")
 
 
+_PATHLIKE = re.compile(r"[/.]")
+
+
+def _names_address(address: str, claim: str) -> bool:
+    """Whether a claim cites a gathered address written out in it, not as a link. A word is not an address: only one
+    that is a path or a file name (it has a `/` or a `.`) counts, and only as a whole token, so a model's note of `docs`
+    does not vouch for every claim that says "docs" (#474, fifteenth review)."""
+    if not _PATHLIKE.search(address):
+        return False
+    return re.search(rf"(?<![\w/.-]){re.escape(address)}(?![\w/-])", claim) is not None
+
+
 def _address(text: str) -> str:
     return text.rstrip(".,;:").rstrip("/")
 
@@ -396,7 +408,7 @@ def check_sources(spec: GateSpec, ctx: GateContext) -> GateResult:
         if not claims:
             problems.append(f"{name}: has no claim to check")
         for line_no, claim in claims:
-            cited = [_address(u) for u in _URL.findall(claim)] + [a for a in gathered if a in claim]
+            cited = [_address(u) for u in _URL.findall(claim)] + [a for a in gathered if _names_address(a, claim)]
             for n in _NUMBER.findall(claim):
                 if n in numbers:
                     cited.append(numbers[n])

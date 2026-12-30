@@ -101,8 +101,7 @@ def capture(event, folder):
                         new.append({"hash": h, "session_id": event.get("session_id") or e.get("sessionId"),
                                     "branch": e.get("gitBranch"), "timestamp": e.get("timestamp"), "text": text})
         if new:
-            with (folder / "spool.jsonl").open("a") as f:
-                f.writelines(json.dumps(n) + "\n" for n in new)
+            _append(folder / "spool.jsonl", [json.dumps(n) + "\n" for n in new])
             with seen_file.open("a") as f:
                 f.writelines(n["hash"] + "\n" for n in new)
         positions[key] = start + end
@@ -117,13 +116,22 @@ def take(repo, copy_to):
     with Locked(folder):
         spool, batch = folder / "spool.jsonl", folder / "batch.jsonl"
         lines = spool.read_text().splitlines(keepends=True) if spool.exists() else []
-        with batch.open("a") as f:
-            f.writelines(lines)
+        _append(batch, lines)
         spool.write_text("")
         text = batch.read_text()
     Path(copy_to).write_text(text)
     print(len(text.splitlines()))
     return 0
+
+
+def _append(path: Path, lines: list[str]) -> None:
+    """Append whole lines to a spool or batch file. A file that ends mid-line, because a hook was killed mid-append,
+    gets a newline first, so the first appended line is not glued onto the torn one (fifteenth review)."""
+    torn = path.exists() and path.stat().st_size > 0 and not path.read_bytes().endswith(b"\n")
+    with path.open("a") as f:
+        if torn:
+            f.write("\n")
+        f.writelines(lines)
 
 
 def _entries(text):
@@ -225,8 +233,7 @@ def back(repo, outcome=None):
             if v is not None and (v.get("error") or v["file"] in results):
                 e = {**e, "refused": f"{Path(v['file']).name}: {v.get('error') or results[v['file']]}"}
             keep.append(e)
-        with (folder / "spool.jsonl").open("a") as f:
-            f.writelines(json.dumps(e) + "\n" for e in keep)
+        _append(folder / "spool.jsonl", [json.dumps(e) + "\n" for e in keep])
         batch.unlink(missing_ok=True)
         vfile.unlink(missing_ok=True)
     return 0

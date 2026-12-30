@@ -326,6 +326,14 @@ def test_a_heading_that_names_what_is_unknown_is_left_unchecked_in_the_singular_
     assert result.passed, result.output_tail
 
 
+def test_a_short_gathered_word_in_a_claim_is_not_a_citation(tmp_path):
+    """A gathered address counts as cited only as a whole token, not as a substring: a model's note of `docs` must not
+    make the uncited claim "The API docs are incomplete" pass (fifteenth review)."""
+    report = "# Answer\n\nThe API docs are incomplete.\n\n## Sources\n"
+    result = _research_run(tmp_path, report, {"q1": ["docs"]})
+    assert not result.passed and "cites no source" in result.output_tail
+
+
 def test_a_report_with_no_claim_fails(tmp_path):
     report = "# Answer\n\n## What is unknown\n\nEverything.\n\n## Sources\n"
     result = _research_run(tmp_path, report, {"q1": ["https://a.example/pricing"]})

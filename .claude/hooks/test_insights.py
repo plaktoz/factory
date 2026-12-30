@@ -150,6 +150,23 @@ class HookTest(unittest.TestCase):
                                  **extra}))
         return f
 
+    def test_a_whole_entry_appended_after_a_torn_line_is_not_lost(self):
+        """A hook killed mid-append leaves a line with no newline; the next append must start on a fresh line, or the
+        whole entry after it is glued onto the torn line and skipped with it (fifteenth review)."""
+        self.add(assistant(block("- kept before the crash")))
+        self.hook()
+        spool = self.spool_dir() / "spool.jsonl"
+        spool.write_text(spool.read_text() + '{"hash": "h-torn", "text": "- half a')  # torn, no newline
+        self.add(assistant(block("- written after the crash")))
+        self.hook()
+        entries = []
+        for line in spool.read_text().splitlines():
+            try:
+                entries.append(json.loads(line))
+            except ValueError:  # the torn line, which a reader skips
+                continue
+        self.assertIn("- written after the crash", [e["text"] for e in entries])
+
     def test_a_torn_spool_line_does_not_stop_the_next_run(self):
         """A hook killed mid-append leaves a truncated line; the batch then holds one unreadable line. The run must still
         read the whole entries and settle them, not fail every day after (fourteenth review)."""
@@ -443,6 +460,7 @@ class DailyTest(unittest.TestCase):
         self.assertIsNone(self.remote_files())
         self.assertEqual(len(spool.read_text().splitlines()), 1)
         self.assertEqual(len(self.messages()), 1)
+        self.assertIn("exit 3", self.messages()[0])  # the judge's status, not handback's (fifteenth review)
 
     def test_an_empty_spool_calls_no_model_and_sends_nothing(self):
         r = self.daily()

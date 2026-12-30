@@ -83,10 +83,13 @@ run() {
   local judged="$OUT/$DATE-judge.json"
   # --setting-sources project and --strict-mcp-config keep the owner's user settings, plugins and MCP servers out of the
   # judge, which reads text copied from sessions (the same isolation the worker adapter uses; fourteenth review).
+  local jrc=0
   ( cd "$wt" && INSIGHTS_JUDGE=1 claude -p --output-format json --setting-sources project --strict-mcp-config \
       --tools Read,Grep,Glob \
-      --permission-mode dontAsk "$(judge_prompt)" ) >"$judged" 2>"$OUT/$DATE-judge.err" || {
-    handback; say "the judging run failed (exit $?); the $n spooled insights wait for tomorrow"; return 1; }
+      --permission-mode dontAsk "$(judge_prompt)" ) >"$judged" 2>"$OUT/$DATE-judge.err" || jrc=$?
+  if [ "$jrc" -ne 0 ]; then
+    handback; say "the judging run failed (exit $jrc); the $n spooled insights wait for tomorrow"; return 1
+  fi
   local written; written="$(python3 -I "$HOOK" write "$wt" "$judged" "$DATE")" || {
     handback; say "the judging run gave no verdicts; the $n spooled insights wait for tomorrow"; return 1; }
 
