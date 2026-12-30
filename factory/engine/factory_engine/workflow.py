@@ -653,6 +653,11 @@ def expand_tracks(repo: Path, cfg: Config, tasks_md: str) -> list[TaskSpec]:
     items: list[dict] = []
     tracks = parse_tracks(tasks_md)
     for track in tracks:
+        if track.id == ARCHITECT_TASK:
+            # A track's task takes its runbook's name as its id, so a runbook named as the engine's architect task would
+            # share its state (#476, fifth review).
+            raise FactoryError("config.invalid", f"tasks.md track {track.id!r} is the engine's architect task's id",
+                               hint=RESERVED_HINT)
         rb = runbooks.load_runbook(repo, cfg, track.runbook)
         item: dict = {"id": track.id}
         if rb.skill is not None:

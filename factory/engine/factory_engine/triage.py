@@ -60,13 +60,17 @@ def trusted_classify_answer(path: Path, request: Request, loads: Callable[[str],
     and a confidence below CLASSIFY_CONFIDENCE."""
     from .validate import validate
     try:
-        doc = json.loads(path.read_text(), parse_constant=lambda name: None)  # NaN and Infinity read as null
-        if not isinstance(doc, dict) or doc.get("type") not in TYPE_WORKFLOW:
-            return None
-        # The engine's own fields are set before the check, so a model that leaves them out is not refused for it.
-        doc = {**doc, "schema_version": 1, "workflow": workflow_for(doc["type"], request), "type_source": "llm"}
+        answer = json.loads(path.read_text(), parse_constant=lambda name: None)  # NaN and Infinity read as null
+    except (OSError, ValueError):
+        return None
+    if not isinstance(answer, dict) or not isinstance(answer.get("type"), str) or answer["type"] not in TYPE_WORKFLOW:
+        return None  # checked before the lookup: an unhashable type would raise, and the run would never reach a person
+    # Only the two fields the model judges are kept. A key it adds is not an error to a person, so it is dropped.
+    doc = {"schema_version": 1, "type": answer["type"], "workflow": workflow_for(answer["type"], request),
+           "confidence": answer.get("confidence"), "type_source": "llm"}
+    try:
         validate(doc, "triage", file=str(path))
-    except (OSError, ValueError, FactoryError):
+    except FactoryError:
         return None
     if doc["confidence"] < CLASSIFY_CONFIDENCE or not loads(doc["workflow"]):
         return None

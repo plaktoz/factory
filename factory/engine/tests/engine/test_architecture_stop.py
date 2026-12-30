@@ -240,13 +240,23 @@ def test_the_engine_derives_the_workflow_from_classifys_type(new_run, engine, wo
     assert state.read_run(run_dir).workflow == "feature-oneshot"
 
 
+def test_a_confident_answer_with_an_extra_key_is_taken_and_the_key_is_dropped(new_run, engine):
+    """A key the model adds is not the engine's to refuse: the run takes the type and drops the key (fifth review)."""
+    run_dir = new_run(_request(labels=(), runbooks=(), typed=False))
+    script, writes = _script(run_dir, UNRESOLVED)
+    writes["classify"] = {"triage.json": json.dumps({"type": "bug", "confidence": 0.95, "reason": "stack trace"})}
+    eng, _ = engine(script, writes)
+    eng.tick(RUN)
+    assert state.read_run(run_dir).workflow == "bug-fix"
+
+
 @pytest.mark.parametrize("answer", [
     {"type": "feature", "workflow": "feature-oneshot", "confidence": 0.3, "type_source": "llm"},   # below 0.8
     {"type": "spike", "workflow": "spike", "confidence": 1.0, "type_source": "llm"},               # not a type
     {"type": "new-app", "workflow": "new-app", "confidence": 0.9, "type_source": "llm"},           # does not load
     {"type": "feature", "workflow": "feature-oneshot"},                                            # no confidence
     {"type": "feature", "workflow": "feature-oneshot", "confidence": 5, "type_source": "llm"},     # above 1
-    {"type": "feature", "workflow": "x", "confidence": 0.9, "type_source": "llm", "extra": 1},     # not the schema
+    {"type": ["feature"], "confidence": 0.9},                                                      # type not a string
     '{"schema_version": 1, "type": "feature", "workflow": "x", "confidence": NaN, "type_source": "llm"}',
     "not json",
 ])
