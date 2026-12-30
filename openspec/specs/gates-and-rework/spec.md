@@ -65,7 +65,7 @@ The module SHALL meet the criterion named in the scenario below.
 
 
 #### Scenario: A human question and a gate retry of the same loop are both written
-- **CRITERION:** A feedback record is a duplicate of one already in the task's folder only when its loop and its gate both match, so a human question (gate `human`) and a gate retry (gate `decision-packet`) at the same loop are both written (test: factory/engine/tests/rework/test_feedback_retry.py::test_a_question_and_a_gate_retry_of_the_same_loop_are_both_written_to_the_architect, #476 eighth review).
+- **CRITERION:** A feedback record is a repeat of one already in the task's folder only when it equals it in every field but its time, so a retry after a partial write adds nothing, while two different answers on the same route and loop (a rework, then a question; a question, then a gate retry) are both written (tests: factory/engine/tests/rework/test_feedback_retry.py::test_two_different_human_answers_at_the_same_route_and_loop_are_both_written, ::test_the_same_human_answer_written_again_is_still_one_record, ::test_a_track_route_and_a_shared_route_at_the_same_loop_both_reach_the_track; #476 eighth and ninth reviews).
 
 ### Requirement: `route` resets the target stage and every later stage, and leaves earlier stages done
 The module SHALL meet the criterion named in the scenario below.
