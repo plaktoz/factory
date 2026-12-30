@@ -150,6 +150,26 @@ class HookTest(unittest.TestCase):
                                  **extra}))
         return f
 
+    def test_a_second_verdict_with_the_same_slug_is_refused_not_lost(self):
+        """Two kept verdicts name one file. The first is written and goes out; the second must go back to the spool with
+        its reason, not be settled because the first file went out (sixteenth review)."""
+        self.add(assistant(block("- first same-slug insight"), block("- second same-slug insight")))
+        self.hook()
+        h = {e["text"]: e["hash"] for e in self.spooled()}
+        copy = self.tmp / "copy.jsonl"
+        self.run_cli("take", str(self.repo), str(copy))
+        judge = self.judge_out([
+            {"hash": h["- first same-slug insight"], "keep": True, "slug": "same", "body": "First.", "evidence": ["PR #1"]},
+            {"hash": h["- second same-slug insight"], "keep": True, "slug": "same", "body": "Second.", "evidence": ["PR #2"]}])
+        out = self.run_cli("write", str(self.repo), str(judge), "2026-12-24").stdout.split()
+        self.assertEqual(out, ["docs/insights/2026-12-24-same.md"])
+        outcome = self.tmp / "outcome.tsv"
+        outcome.write_text("docs/insights/2026-12-24-same.md\tok\n")
+        self.run_cli("back", str(self.repo), str(outcome))
+        back = {e["text"]: e.get("refused") for e in self.spooled()}
+        self.assertIn("- second same-slug insight", back)
+        self.assertIsNone(back.get("- first same-slug insight"))
+
     def test_a_whole_entry_appended_after_a_torn_line_is_not_lost(self):
         """A hook killed mid-append leaves a line with no newline; the next append must start on a fresh line, or the
         whole entry after it is glued onto the torn line and skipped with it (fifteenth review)."""
@@ -461,6 +481,22 @@ class DailyTest(unittest.TestCase):
         self.assertEqual(len(spool.read_text().splitlines()), 1)
         self.assertEqual(len(self.messages()), 1)
         self.assertIn("exit 3", self.messages()[0])  # the judge's status, not handback's (fifteenth review)
+
+    def test_a_lock_held_by_a_live_run_for_over_a_day_sends_one_stalled_notice(self):
+        """A judging run that stalls holds the lock with a live pid; each later day must say the job is stalled, not
+        exit quietly (sixteenth review). A lock from a run that just started is not reported."""
+        import os, time
+        lock = self.out / "lock"
+        lock.mkdir(parents=True)
+        (lock / "pid").write_text(str(os.getpid()))  # a live pid
+        old = time.time() - 2 * 86400
+        os.utime(lock / "pid", (old, old))
+        r = self.daily()
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(len([m for m in self.messages() if "stalled" in m]), 1)
+        os.utime(lock / "pid", None)  # a fresh lock
+        self.daily()
+        self.assertEqual(len([m for m in self.messages() if "stalled" in m]), 1)
 
     def test_an_empty_spool_calls_no_model_and_sends_nothing(self):
         r = self.daily()

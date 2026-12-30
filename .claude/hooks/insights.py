@@ -228,9 +228,15 @@ def back(repo, outcome=None):
             v = judged.get(e["hash"])
             if v is not None and not v.get("file"):
                 continue  # dropped by the judge: settled
+            if v is not None and v.get("error"):
+                # A verdict the write refused, even when another verdict's file of the same name went out (sixteenth
+                # review): it goes back with its reason.
+                e = {**e, "refused": f"{Path(v['file']).name}: {v['error']}"}
+                keep.append(e)
+                continue
             if v is not None and results.get(v["file"]) == "ok":
                 continue  # its file went out: settled
-            if v is not None and (v.get("error") or v["file"] in results):
+            if v is not None and v["file"] in results:
                 e = {**e, "refused": f"{Path(v['file']).name}: {v.get('error') or results[v['file']]}"}
             keep.append(e)
         _append(folder / "spool.jsonl", [json.dumps(e) + "\n" for e in keep])

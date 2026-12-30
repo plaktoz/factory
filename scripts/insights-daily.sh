@@ -62,7 +62,13 @@ run() {
   mkdir -p "$OUT"
   if ! mkdir "$OUT/lock" 2>/dev/null; then
     local held; held="$(cat "$OUT/lock/pid" 2>/dev/null)"
-    if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then echo "insights-daily is already running" >&2; return 0; fi
+    if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then
+      # A lock a run has held for more than a day is a stalled judging run, not a run in progress: say so once, so the
+      # owner learns the job is stuck (sixteenth review; the judge call has no timeout).
+      local age=$(( $(date +%s) - $(stat -f %m "$OUT/lock/pid" 2>/dev/null || stat -c %Y "$OUT/lock/pid" 2>/dev/null || date +%s) ))
+      if [ "$age" -gt 86400 ]; then say "a run has held its lock for over a day (pid $held); it is stalled and needs a look"; fi
+      echo "insights-daily is already running" >&2; return 0
+    fi
     rm -rf "$OUT/lock"; mkdir "$OUT/lock" 2>/dev/null || { echo "insights-daily is already running" >&2; return 0; }
   fi
   echo $$ >"$OUT/lock/pid"
@@ -126,7 +132,7 @@ run() {
   review="$(cd "$wt" && python3 -I .claude/skills/adversarial-review/review.py run \
     "Add the insights a daily headless run judged from the sessions of $DATE, one docs/insights file each.")" || rv=failed
   local folder; folder="$(printf '%s\n' "$review" | head -1)"
-  [ -d "$folder" ] && { mkdir -p "$OUT/$DATE-review"; cp "$folder"/*.md "$folder/meta.json" "$OUT/$DATE-review/" 2>/dev/null; }
+  [ -d "$folder" ] && { mkdir -p "$OUT/$DATE-review"; cp "$folder"/*.md "$OUT/$DATE-review/" 2>/dev/null; }
 
   ( cd "$wt" && python3 -I scripts/task-record.py write >/dev/null ) && git -C "$wt" add docs/retro &&
     git -C "$wt" commit -q -m "Record the task cost for $BRANCH" -m "Agent-Run: $run_id" ||
