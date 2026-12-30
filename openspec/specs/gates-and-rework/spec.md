@@ -63,6 +63,10 @@ The module SHALL meet the criterion named in the scenario below.
 - **THEN** `factory/engine/tests/gates/test_gates.py::test_feedback_fields_come_from_the_command_output_and_git` passes
 - **Test:** factory/engine/tests/gates/test_gates.py::test_feedback_fields_come_from_the_command_output_and_git
 
+
+#### Scenario: A human question and a gate retry of the same loop are both written
+- **CRITERION:** A feedback record is a duplicate of one already in the task's folder only when its loop and its gate both match, so a human question (gate `human`) and a gate retry (gate `decision-packet`) at the same loop are both written (test: factory/engine/tests/rework/test_feedback_retry.py::test_a_question_and_a_gate_retry_of_the_same_loop_are_both_written_to_the_architect, #476 eighth review).
+
 ### Requirement: `route` resets the target stage and every later stage, and leaves earlier stages done
 The module SHALL meet the criterion named in the scenario below.
 

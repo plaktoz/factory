@@ -227,9 +227,10 @@ def _write_records(run_dir: Path, doc: dict, task_ids: list[str], *, max_loops: 
         folder = task_dir(run_dir, task_id) / "feedback"
         folder.mkdir(exist_ok=True)
         # A retry after a partial write skips a task that already holds this route's record, so no record is written
-        # twice (owner decision, 2026-11-24: a failed write is retried on the next tick).
+        # twice (owner decision, 2026-11-24: a failed write is retried on the next tick). The record's gate is part of
+        # its identity: a human question and a gate retry of the same route can share a loop number (eighth review).
         same_route = [p for p in sorted(folder.glob(f"*-{from_stage}-to-{to_stage}.json"))
-                      if json.loads(p.read_text()).get("loop") == doc["loop"]]
+                      if (r := json.loads(p.read_text())).get("loop") == doc["loop"] and r.get("gate") == doc["gate"]]
         if same_route:
             first = first or same_route[0]
             continue
