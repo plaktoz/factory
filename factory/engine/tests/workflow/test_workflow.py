@@ -5,6 +5,7 @@ Plugins are tested in test_plugins.py. Hooks and deterministic plugin tasks run 
 
 import json
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -104,6 +105,19 @@ def test_no_feature_file_names_an_architecture_stage_and_the_stop_goes_ahead_of_
     assert [s.needs for s in stopped.stages[2:]] == [s.needs for s in wf.stages[1:]]
     assert first_building_stage(stopped) == first
     assert validate_workflow(stopped, CFG) == []
+
+
+def test_the_owners_choice_goes_to_the_first_workflow_stage_not_a_plugin_stage_inserted_ahead_of_plan(repo):
+    """A plugin's skill stage placed between the stop and `plan` does not take the owner's architecture notes: the
+    decision row names `plan` (seventh review)."""
+    wf = load_workflow(repo, CFG, "feature")
+    stopped = with_architecture_stage(wf)
+    review = TaskSpec(id="rev", skill="review", cmd=None, run=None, scope=[], deny=[], needs=[],
+                      helpers=HelperPolicy(mode="off", max=0, split_hints=[], timeout_minutes=None), out=None,
+                      timeout_minutes=None, retries=0, model=None, when=None)
+    plugin_stage = replace(stopped.stages[1], id="reviewer", source="plugin:review", blocking=False, tasks=[review])
+    inserted = replace(stopped, stages=[stopped.stages[0], plugin_stage, *stopped.stages[1:]])
+    assert first_building_stage(inserted) == "plan"
 
 
 def test_chore_is_a_write_workflow_with_a_pull_request_sink(repo):

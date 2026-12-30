@@ -360,6 +360,22 @@ def test_a_question_sends_the_run_back_to_the_architect_with_the_questions_and_a
     assert _started(worker, "plan") == []
 
 
+def test_a_question_whose_retry_writes_no_packet_does_not_reopen_the_old_one(new_run, engine):
+    """The architect's second attempt writes nothing, so the first attempt's packet.json would stand for it. The run
+    must not ask the owner the same packet again: any second visit's packet has a new hash (seventh review)."""
+    run_dir, eng, worker = labelled_feature_run(new_run, engine)
+    first_sha = D.read_decision(run_dir, STAGE, 1)["packet"]["sha"]
+    worker.writes["architect"] = {}  # the retry writes no packet; visit 1's packet.json is still on disk
+    _answer(run_dir, questions={"D1": "Can option B add charts later?"})
+
+    eng.run([RUN])
+
+    if D.decision_path(run_dir, STAGE, 2).is_file():
+        assert D.read_decision(run_dir, STAGE, 2)["packet"]["sha"] != first_sha
+    else:
+        assert state.read_run(run_dir).status != "awaiting_approval"
+
+
 @pytest.mark.parametrize("pick", ["rework", "reject", "approve"])
 def test_a_decision_stop_has_no_rework_or_reject_answer_and_refuses_one(new_run, engine, pick):
     from factory_engine.errors import FactoryError

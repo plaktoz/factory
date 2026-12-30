@@ -226,6 +226,8 @@ def first_building_stage(wf: Workflow) -> str | None:
     if ARCHITECTURE_STAGE not in ids:
         return None
     for s in wf.stages[ids.index(ARCHITECTURE_STAGE) + 1:]:
+        if s.source != "workflow":
+            continue  # a plugin's stage is not the one the decision row names (seventh review)
         if any(t.skill for t in s.tasks) or s.tasks_from == "tracks" or (s.task_template or {}).get("skill"):
             return s.id
     return None
@@ -264,6 +266,12 @@ def expand_tasks_from(stage: Stage, artifact: Path) -> list[TaskSpec]:
             raise FactoryError("config.invalid", f"{where}: item {i}: {path}: {e.message}",
                                hint="fix the generated task so it matches the workflow task form")
     tasks = [_parse_task(item, Defaults(**DEFAULTS)) for item in items]
+    # A generated task's id is the engine's where a list names the architect task (#476): every generated list passes
+    # through here, so tracks, questions and a model's own list are checked alike (sixth and seventh reviews).
+    reserved = [t.id for t in tasks if t.id == ARCHITECT_TASK]
+    if reserved:
+        raise FactoryError("config.invalid", f"{where}: task id {ARCHITECT_TASK!r} is the engine's",
+                           hint=RESERVED_HINT)
     # The generated tasks form one stage of their own, so the same checks as a static stage apply to them.
     as_stage = Stage(id=stage.id, needs=[], tasks=tasks, tasks_from=None, join="all", gate=[], on_fail=None,
                      on_conflict=None, approval="none", on_reject=None, sync_base=False, source=stage.source)
@@ -653,11 +661,6 @@ def expand_tracks(repo: Path, cfg: Config, tasks_md: str) -> list[TaskSpec]:
     items: list[dict] = []
     tracks = parse_tracks(tasks_md)
     for track in tracks:
-        if track.id == ARCHITECT_TASK:
-            # A track's task takes its runbook's name as its id, so a runbook named as the engine's architect task would
-            # share its state (#476, fifth review).
-            raise FactoryError("config.invalid", f"tasks.md track {track.id!r} is the engine's architect task's id",
-                               hint=RESERVED_HINT)
         rb = runbooks.load_runbook(repo, cfg, track.runbook)
         item: dict = {"id": track.id}
         if rb.skill is not None:

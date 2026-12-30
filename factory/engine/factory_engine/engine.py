@@ -1099,8 +1099,9 @@ class Engine:
         self._deliver_notes(run_dir, spec, attempt)
         if self._request_copy_for(run_dir, spec):
             self._copy_request(run_dir, spec)
-        if self._is_deterministic(spec) and spec.out:
-            # A command writes its own `out`, so a file left from an earlier loop must not stand for this attempt's.
+        if (self._is_deterministic(spec) or spec.id == wf_mod.ARCHITECT_TASK) and spec.out:
+            # A command writes its own `out`, and so does the architect (#476): a file left from an earlier visit must
+            # not stand for this attempt's. A question sends the architect back, and its retry must write a new packet.
             (run_dir / "tasks" / spec.id / "work" / spec.out).unlink(missing_ok=True)
         ctx = self._context(run, run_dir, wf, stage, spec, attempt, worktree, mcp)
         handle = self._worker_for(spec).start(ctx, conf, run_dir / "tasks" / spec.id / "worker.log")

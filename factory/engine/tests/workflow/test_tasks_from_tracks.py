@@ -54,6 +54,21 @@ def test_a_track_whose_runbook_is_missing_is_refused_with_the_runbook_named(repo
     assert e.value.code == "config.invalid" and "mobile" in e.value.message
 
 
+def test_a_generated_list_that_names_the_architect_task_is_refused_whatever_the_artifact(repo):
+    """Tracks, questions and a model's own list all pass through `expand_tasks_from`, so one check covers all of them
+    (seventh review: a generated `architect` item shared the architect task's state)."""
+    from factory_engine.types import Stage
+    from factory_engine.workflow import expand_tasks_from
+    art = repo / "items.json"
+    art.write_text('[{"id": "architect", "skill": "implement", "scope": ["**"], "out": "x.json"}]')
+    stage = Stage(id="build", needs=[], tasks=[], tasks_from="items.json", join="all", gate=[], on_fail=None,
+                  on_conflict=None, approval="none", on_reject=None, sync_base=False, source="workflow",
+                  task_template=None)
+    with pytest.raises(FactoryError) as e:
+        expand_tasks_from(stage, art)
+    assert e.value.code == "config.invalid" and "architect" in e.value.message
+
+
 def test_a_track_whose_runbook_is_named_as_the_engines_architect_task_is_refused(repo):
     """A track's task id is its runbook's name, so a runbook `architect` would share the architect task's state (#476,
     fifth review). The runbook file is written first, so only the reserved id can refuse it."""
