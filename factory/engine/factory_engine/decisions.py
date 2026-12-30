@@ -492,6 +492,8 @@ def chosen_lines(doc: dict | None) -> list[str]:
         return []
     if hash_packet(doc["packet"]) != doc["packet"]["sha"]:
         return []
+    if _choice_problems(doc["packet"], dict(doc["decision"]["choices"]), require_all=True):
+        return []  # the choices were edited after approval; `evaluate` would refuse them, so the builders get none
     dec = doc["decision"]
     lines = []
     for d in doc["packet"]["decisions"]:

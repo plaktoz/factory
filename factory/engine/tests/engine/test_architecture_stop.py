@@ -390,6 +390,20 @@ def test_a_hand_edited_approved_packet_gives_the_builders_no_choice(new_run, eng
     assert not any("Something else" in line for line in D.chosen_lines(D.try_read(path)))
 
 
+@pytest.mark.parametrize("choices", [{"D1": "bogus"}, {}])
+def test_an_approved_choice_edited_after_approval_gives_the_builders_no_line(new_run, engine, choices):
+    """The packet's sha covers only the packet, so a choice edited after approval is not caught by it. The builders get
+    a line only for a choice that is one of the packet's options, for every decision (thirteenth review)."""
+    run_dir, eng, worker = labelled_feature_run(new_run, engine)
+    _answer(run_dir, choice="opt-a")
+    path = D.decision_path(run_dir, STAGE, 1)
+    doc = load_yaml(path.read_text(), file=str(path))
+    doc["decision"]["choices"] = choices
+    path.write_text(json.dumps(doc))
+
+    assert D.chosen_lines(D.try_read(path)) == []
+
+
 @pytest.mark.parametrize("pick", ["rework", "reject", "approve"])
 def test_a_decision_stop_has_no_rework_or_reject_answer_and_refuses_one(new_run, engine, pick):
     from factory_engine.errors import FactoryError
