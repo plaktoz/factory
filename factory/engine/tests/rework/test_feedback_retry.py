@@ -57,15 +57,17 @@ def test_a_retry_rewrites_nothing_that_was_already_written(tmp_path):
     assert (run_dir / "tasks" / "a" / "feedback" / "001-propose-to-root-cause.json").read_bytes() == first
 
 
-def test_the_same_human_answer_written_again_is_still_one_record(tmp_path):
-    """A retry after a partial write passes the same document again: it adds nothing (ninth review)."""
+def test_a_rebuilt_human_answer_with_a_later_time_is_still_one_record(tmp_path):
+    """A human rework saves no pending route, so its next pass builds the same answer again at a later time. The
+    stored record differs only in `at`, and it adds nothing (ninth and eleventh reviews)."""
     from factory_engine import rework
     run_dir = tmp_path / "run"
     (run_dir / "tasks" / "plan").mkdir(parents=True)
     (run_dir / "events.jsonl").write_text("")
-    doc = rework.human_feedback_doc(from_stage="plan", to_stage="plan", notes="Smaller steps", loop=1, max_loops=3)
-    rework._write_records(run_dir, doc, ["plan"], max_loops=3)
-    rework._write_records(run_dir, doc, ["plan"], max_loops=3)
+    first = rework.human_feedback_doc(from_stage="plan", to_stage="plan", notes="Smaller steps", loop=1, max_loops=3)
+    later = {**first, "at": "2099-01-01T00:00:00+00:00"}
+    rework._write_records(run_dir, first, ["plan"], max_loops=3)
+    rework._write_records(run_dir, later, ["plan"], max_loops=3)
     assert len(list((run_dir / "tasks" / "plan" / "feedback").glob("*.json"))) == 1
 
 

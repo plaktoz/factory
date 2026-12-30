@@ -64,8 +64,14 @@ The module SHALL meet the criterion named in the scenario below.
 - **Test:** factory/engine/tests/gates/test_gates.py::test_feedback_fields_come_from_the_command_output_and_git
 
 
-#### Scenario: A human question and a gate retry of the same loop are both written
-- **CRITERION:** A feedback record is a repeat of one already in the task's folder only when it equals it in every field but its time, so a retry after a partial write adds nothing, while two different answers on the same route and loop (a rework, then a question; a question, then a gate retry) are both written (tests: factory/engine/tests/rework/test_feedback_retry.py::test_two_different_human_answers_at_the_same_route_and_loop_are_both_written, ::test_the_same_human_answer_written_again_is_still_one_record, ::test_a_track_route_and_a_shared_route_at_the_same_loop_both_reach_the_track; #476 eighth and ninth reviews).
+### Requirement: A feedback write that repeats an earlier one adds nothing, and a different answer on the same route and loop is written
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A repeat is the same record in every field but its time; a different answer on the same loop is written
+- **CRITERION:** A feedback record is a repeat of one already in the task's folder only when it equals it in every field but its time, so a retry after a partial write adds nothing, while two different answers on the same route and loop (a rework, then a question; a question, then a gate retry) are both written (tests: factory/engine/tests/rework/test_feedback_retry.py::test_a_rebuilt_human_answer_with_a_later_time_is_still_one_record, ::test_two_different_human_answers_at_the_same_route_and_loop_are_both_written, ::test_a_question_and_a_gate_retry_of_the_same_loop_are_both_written_to_the_architect, ::test_a_track_route_and_a_shared_route_at_the_same_loop_both_reach_the_track; #476 eighth to eleventh reviews).
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/engine/tests/rework/test_feedback_retry.py::test_a_rebuilt_human_answer_with_a_later_time_is_still_one_record` passes
+- **Test:** factory/engine/tests/rework/test_feedback_retry.py::test_a_rebuilt_human_answer_with_a_later_time_is_still_one_record
 
 ### Requirement: `route` resets the target stage and every later stage, and leaves earlier stages done
 The module SHALL meet the criterion named in the scenario below.
