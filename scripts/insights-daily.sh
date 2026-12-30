@@ -66,7 +66,9 @@ run() {
       # A lock a run has held for more than a day is a stalled judging run, not a run in progress: say so once, so the
       # owner learns the job is stuck (sixteenth review; the judge call has no timeout).
       local started age
-      started="$(stat -f %m "$OUT/lock/pid" 2>/dev/null)" || started=""
+      # The file's mtime through python3, which the script already needs: `stat` takes different flags on macOS and Linux,
+      # and the tests run on both.
+      started="$(python3 -c 'import os,sys; print(int(os.path.getmtime(sys.argv[1])))' "$OUT/lock/pid" 2>/dev/null)" || started=""
       if [ -n "$started" ]; then age=$(( $(date +%s) - started )); else age=0; fi
       # One notice per stall: the marker is written with it, so the next day's run stays quiet (seventeenth review).
       if [ "$age" -gt 86400 ] && [ ! -e "$OUT/lock/stalled-told" ]; then
