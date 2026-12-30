@@ -210,8 +210,8 @@ def build_human_feedback(run_dir: Path, *, from_stage: str, to_stage: str, notes
 
 
 def write_feedback(run_dir: Path, doc: dict, task_ids: list[str], *, max_loops: int) -> Path:
-    """Write a feedback document into each task folder and log routed_back. A folder that already holds this route's
-    record is skipped, so a repeated write adds nothing. Returns the first record."""
+    """Write a feedback document into each task folder and log routed_back. A folder that already holds an equal record
+    (every field but its time) is skipped, so a repeated write adds nothing. Returns the first record."""
     return _write_records(run_dir, doc, task_ids, max_loops=max_loops)
 
 

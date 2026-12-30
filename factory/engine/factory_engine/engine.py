@@ -1800,9 +1800,9 @@ class Engine:
         return self._apply(run, run_dir, lock, wf, stage, routing, result, owners=owners)
 
     def _write_feedback(self, run_dir: Path, doc: dict, tasks: list[str], max_loops: int) -> None:
-        """Three tries with backoff. The writer skips a task folder that already holds this route's record, so each
-        folder gets one record. An OSError is an infrastructure error and waits under `git.network`; a new code would
-        change section 18."""
+        """Three tries with backoff. The writer skips a task folder that already holds an equal record, so a retry of
+        the same write adds nothing. An OSError is an infrastructure error and waits under `git.network`; a new code
+        would change section 18."""
         def attempt() -> object:
             try:
                 return rework.write_feedback(run_dir, doc, tasks, max_loops=max_loops)
