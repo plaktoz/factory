@@ -376,6 +376,20 @@ def test_a_question_whose_retry_writes_no_packet_does_not_reopen_the_old_one(new
         assert state.read_run(run_dir).status != "awaiting_approval"
 
 
+def test_a_hand_edited_approved_packet_gives_the_builders_no_choice(new_run, engine):
+    """The owner's approved choice reaches the builders only while the packet is the one the owner saw. A packet edited
+    after its answer was recorded gives no line, so the build does not use text nobody approved (eleventh review's
+    deeper cousin: chosen_lines read the file without checking its sha)."""
+    run_dir, eng, worker = labelled_feature_run(new_run, engine)
+    _answer(run_dir, choice="opt-a")
+    path = D.decision_path(run_dir, STAGE, 1)
+    doc = load_yaml(path.read_text(), file=str(path))
+    doc["packet"]["decisions"][0]["title"] = "Something else entirely"
+    path.write_text(json.dumps(doc))
+
+    assert not any("Something else" in line for line in D.chosen_lines(D.try_read(path)))
+
+
 @pytest.mark.parametrize("pick", ["rework", "reject", "approve"])
 def test_a_decision_stop_has_no_rework_or_reject_answer_and_refuses_one(new_run, engine, pick):
     from factory_engine.errors import FactoryError

@@ -486,8 +486,11 @@ def decision_packet(artifact: Path | None, stage: str) -> tuple[Packet | None, G
 
 def chosen_lines(doc: dict | None) -> list[str]:
     """The approved answer of a `decision` file in words, one line per decision and one for the notes; none for a
-    file that is not an approved decision. The engine gives them to the first building task (#476)."""
+    file that is not an approved decision, or whose packet changed after the answer (its sha no longer matches, so the
+    text is not the one the owner approved). The engine gives them to the first building task (#476)."""
     if doc is None or kind_of(doc["packet"]) != "decision" or doc["decision"]["status"] != "approved":
+        return []
+    if hash_packet(doc["packet"]) != doc["packet"]["sha"]:
         return []
     dec = doc["decision"]
     lines = []
