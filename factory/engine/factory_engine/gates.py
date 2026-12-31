@@ -8,6 +8,7 @@ CommandAdapter (module 9), under srt with the worker's read and write rules. Its
 from __future__ import annotations
 
 import json
+import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -121,15 +122,16 @@ def run_gates(gates: list[GateSpec], ctx: GateContext) -> list[GateResult]:
     return results
 
 
-def record_gates(run_dir: Path, results: list[GateResult]) -> None:
-    """Append gate_passed or gate_failed for each result, in the order the gates ran.
+def record_gates(run_dir: Path, results: list[GateResult], *, stage: str, task_id: str | None) -> None:
+    """Append gate_passed or gate_failed for each result, in the order the gates ran, with the stage and task they gated.
 
-    The output tail stays out of events.jsonl: it can hold a secret the worker printed (module 9 masks it only in
-    the feedback record and the worker log). The feedback record carries the tail for the worker."""
+    The stage lets a reader tell two stages' gates of the same name apart, and the task two tasks' runs of one stage
+    gate (#475): the merge rule and the summary fail a stage's gate when any task's latest run of it failed. The output tail stays out of events.jsonl: it can hold a secret the worker printed
+    (module 9 masks it only in the feedback record and the worker log). The feedback record carries the tail."""
     for r in results:
         event = "gate_passed" if r.passed else "gate_failed"
         exit_code = r.details.get("exit_code")
-        append_event(run_dir, event, gate=r.gate, code=r.code, exit_code=exit_code)
+        append_event(run_dir, event, gate=r.gate, code=r.code, exit_code=exit_code, stage=stage, task_id=task_id)
 
 
 def _run_one(spec: GateSpec, ctx: GateContext) -> GateResult:
@@ -212,13 +214,6 @@ def _schema_gate(spec: GateSpec, ctx: GateContext) -> GateResult:
     except FactoryError as e:
         return GateResult(passed=False, gate=name, code="gate.schema", output_tail=e.message, details={})
     return GateResult(passed=True, gate=name, code="ok", output_tail="", details={})
-
-
-# A check the spec does not say how to run fails fast, so a gate never passes an artifact it cannot judge.
-
-def _unbuilt(check: str, schema: str) -> FactoryError:
-    return FactoryError("config.invalid", f"check {check!r} reads {schema}, but the spec does not say how to run it",
-                        hint=f"define how {check} matches a claim to a source before a gate uses it")
 
 
 def _stage_artifacts(ctx: GateContext) -> list[Path]:
@@ -305,5 +300,126 @@ def write_test_report(junit: list[Path], out: Path) -> Path:
     return out
 
 
+# every-claim-has-source (#474, owner decision D2 2026-12-23). A claim is a paragraph, a list item or a table body row of
+# report.md, outside the unknowns and sources sections. It cites a source with `[n]`, defined in the Sources list as
+# `[n] <address>`, or with the address itself, and every address it cites must be one a gather task recorded.
+# The sections a report leaves uncited, as the synthesize skill names them: the source list itself, and what the sources
+# do not answer. Matched on the heading's words, not as a substring, so a title or a "Resource costs" section is checked.
+_LIST_HEADINGS = {"sources", "references"}
+_UNKNOWN_WORDS = {"unknown", "unknowns"}
+_WORD = re.compile(r"[a-z]+")
+
+
+def _unchecked_heading(heading: str) -> bool:
+    words = _WORD.findall(heading.lstrip("#").lower())
+    return " ".join(words) in _LIST_HEADINGS or not _UNKNOWN_WORDS.isdisjoint(words)
+_NUMBER = re.compile(r"\[(\d+)\]")
+_URL = re.compile(r"https?://[^\s<>()\[\]|`\"']+")
+_DEFINITION = re.compile(r"^\s*(?:[-*+]\s+)?\[(\d+)\]:?\s+(\S+)")
+_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+_TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}")
+
+
+_PATHLIKE = re.compile(r"[/.]")
+
+
+def _names_address(address: str, claim: str) -> bool:
+    """Whether a claim cites a gathered address written out in it, not as a link. A word is not an address: only one
+    that is a path or a file name (it has a `/` or a `.`) counts, and only as a whole token, so a model's note of `docs`
+    does not vouch for every claim that says "docs" (#474, fifteenth review)."""
+    if not _PATHLIKE.search(address):
+        return False
+    return re.search(rf"(?<![\w/.-]){re.escape(address)}(?![\w/-])", claim) is not None
+
+
+def _address(text: str) -> str:
+    return text.rstrip(".,;:").rstrip("/")
+
+
+def _gathered_addresses(run_dir: Path, writers: set[str]) -> set[str]:
+    """Every source address in a task artifact of the run that is a valid source-notes file, except those of `writers`:
+    a task that wrote a report, or the gate's own task, cannot vouch for its own citations."""
+    found: set[str] = set()
+    for path in sorted(run_dir.glob("tasks/*/work/*.json")):
+        if path.parent.parent.name in writers:
+            continue
+        try:
+            doc = json.loads(path.read_text())
+            validate(doc, "source-notes", file=str(path))
+        except (OSError, ValueError, FactoryError):
+            continue
+        found |= {_address(s["address"]) for s in doc["sources"]}
+    return found
+
+
+def _report_claims(text: str) -> tuple[list[tuple[int, str]], dict[str, str]]:
+    """(line number, text) for each claim, and the Sources list as number -> address."""
+    claims: list[tuple[int, str]] = []
+    numbers: dict[str, str] = {}
+    lines = text.splitlines()
+    checked, fenced, open_claim = True, False, False
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            fenced, open_claim = not fenced, False
+            continue
+        if fenced:
+            continue
+        if stripped.startswith("#"):
+            checked, open_claim = not _unchecked_heading(stripped), False
+            continue
+        definition = _DEFINITION.match(line)
+        if definition:
+            numbers[definition.group(1)] = _address(definition.group(2))
+        if not checked or not stripped:
+            open_claim = False
+            continue
+        if stripped.startswith("|"):
+            following = lines[i + 1] if i + 1 < len(lines) else ""
+            if not _TABLE_RULE.match(stripped) and not _TABLE_RULE.match(following):  # not a rule or a header row
+                claims.append((i + 1, stripped))
+            open_claim = False
+        elif _ITEM.match(line) or not open_claim:
+            claims.append((i + 1, stripped))
+            open_claim = True
+        else:  # the next line of the same paragraph or item
+            claims[-1] = (claims[-1][0], f"{claims[-1][1]} {stripped}")
+    return claims, numbers
+
+
 def check_sources(spec: GateSpec, ctx: GateContext) -> GateResult:
-    raise _unbuilt("every-claim-has-source", "source-notes")
+    """every-claim-has-source: every claim of each report.md cites a source, and every source it cites was recorded by
+    a gather task (a `source-notes` artifact of the run). The failure names each line: one that cites nothing, a
+    number the Sources list does not define, and an address no source-notes holds."""
+    gate = "every-claim-has-source"
+    run_dir = Path(ctx.run.paths.get("run_dir", ""))
+    reports = sorted(run_dir.glob("tasks/*/work/report.md"))
+    if not reports:
+        return GateResult(passed=False, gate=gate, code="gate.no_artifact",
+                          output_tail="the run wrote no report.md", details={})
+    writers = {p.parent.parent.name for p in reports} | ({ctx.task_id} if ctx.task_id else set())
+    gathered = _gathered_addresses(run_dir, writers)
+    problems: list[str] = []
+    count = 0
+    for path in reports:
+        name = path.name if len(reports) == 1 else f"{path.parent.parent.name}/{path.name}"
+        claims, numbers = _report_claims(path.read_text(errors="replace"))
+        count += len(claims)
+        if not claims:
+            problems.append(f"{name}: has no claim to check")
+        for line_no, claim in claims:
+            cited = [_address(u) for u in _URL.findall(claim)] + [a for a in gathered if _names_address(a, claim)]
+            for n in _NUMBER.findall(claim):
+                if n in numbers:
+                    cited.append(numbers[n])
+                else:
+                    problems.append(f"{name}:{line_no}: cites [{n}], which the Sources list does not define")
+            if not cited and not _NUMBER.search(claim):
+                problems.append(f"{name}:{line_no}: cites no source: {claim}")
+            for address in dict.fromkeys(cited):
+                if address not in gathered:
+                    problems.append(f"{name}:{line_no}: cites {address}, which no gather task's source-notes holds")
+    if problems:
+        return GateResult(passed=False, gate=gate, code="gate.sources", output_tail=tail("\n".join(problems)),
+                          details={"problems": len(problems)})
+    return GateResult(passed=True, gate=gate, code="ok", output_tail="", details={"claims": count})

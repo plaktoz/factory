@@ -7,6 +7,10 @@ Use this when the task needs a human choice, such as a framework or a data model
 
 The packet schema requires every field a picker shows, so leave none out: a packet missing context or flows fails its gate.
 
+## In a feature run
+
+A feature request labelled `architecture` runs this skill first, before anything builds. Write the packet to `packet.json`. Leave out `sha`: the engine computes it and sets `stage`. Give each decision its own options, such as two stacks; never the answers `approve`, `rework` and `reject`, or `retry`, `goto`, `skip` and `abort`, which the engine keeps for its own stops. A packet that fails is sent back to you with the reason. The owner's choice goes to the first worker that builds. If the owner asks a question, it reaches you as feedback: answer it in a new packet.
+
 ## Rules for every factory skill
 
 - **Never ask a question.** You run headless: nobody answers. If you need a person to decide, write a decision packet

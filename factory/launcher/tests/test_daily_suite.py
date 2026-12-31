@@ -1,4 +1,4 @@
-"""The daily full-suite check, `.claude/skills/winston-wolf/run.sh` (spec: openspec/specs/winston-wolf).
+"""The daily full-suite check, `.claude/skills/daily-suite/run.sh` (spec: openspec/specs/daily-suite).
 
 The script runs against a temporary git repo whose suites are stub scripts, with HOME pointing at a temporary folder
 that holds a recording notifier, so no test suite runs, nothing is sent and nothing outside tmp_path changes.
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-RUN_SH = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "winston-wolf" / "run.sh"
+RUN_SH = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "daily-suite" / "run.sh"
 STUB_OK = "#!/bin/sh\nexit 0\n"
 STUB_FAIL = "#!/bin/sh\necho 'FAILED tests/x.py::test_a - boom'\nexit 1\n"
 
@@ -37,7 +37,7 @@ def box(tmp_path):
         py.chmod(0o755)
         (repo / "factory" / part / "tests").mkdir()
         (repo / "factory" / part / "tests" / "keep").write_text("")
-    skill = repo / ".claude" / "skills" / "winston-wolf"
+    skill = repo / ".claude" / "skills" / "daily-suite"
     skill.mkdir(parents=True)
     (skill / "run.sh").write_text(RUN_SH.read_text())
     (repo / ".gitignore").write_text(".venv/\n")
@@ -56,9 +56,9 @@ def box(tmp_path):
 
 
 def _run(box, verb="run", **extra):
-    env = {"PATH": os.environ["PATH"], "HOME": str(box["home"]), "WOLF_REPO": str(box["repo"]),
-           "WOLF_OUT": str(box["out"]), **extra}
-    return subprocess.run(["bash", str(box["repo"] / ".claude/skills/winston-wolf/run.sh"), verb],
+    env = {"PATH": os.environ["PATH"], "HOME": str(box["home"]), "SUITE_REPO": str(box["repo"]),
+           "SUITE_OUT": str(box["out"]), **extra}
+    return subprocess.run(["bash", str(box["repo"] / ".claude/skills/daily-suite/run.sh"), verb],
                           env=env, capture_output=True, text=True)
 
 
@@ -77,7 +77,7 @@ def test_a_green_run_sends_one_ok_message(box):
     r = _run(box)
     assert r.returncode == 0, r.stderr
     sent = _sent(box)
-    assert len(sent) == 1 and re.fullmatch(r"winston-wolf: ok origin/main [0-9a-f]+ in \d+m", sent[0])
+    assert len(sent) == 1 and re.fullmatch(r"daily-suite: ok origin/main [0-9a-f]+ in \d+m", sent[0])
     assert (box["out"] / "last-ok").read_text().startswith("ok origin/main")
 
 
@@ -153,20 +153,20 @@ def test_install_writes_an_entry_that_runs_the_script_from_origin_main(box):
     assert r.returncode == 0, r.stderr
     assert "launchctl bootstrap gui/" in r.stdout  # the line is printed for the owner to run
     assert not (box["tmp"] / "launchctl.txt").exists()  # and nothing is loaded
-    doc = plistlib.loads((box["home"] / "Library/LaunchAgents/com.factory.winston-wolf.plist").read_bytes())
+    doc = plistlib.loads((box["home"] / "Library/LaunchAgents/com.factory.daily-suite.plist").read_bytes())
     args = doc["ProgramArguments"]
     assert "origin/main" in " ".join(args) and "git" in " ".join(args)
-    assert not any(a.endswith("/.claude/skills/winston-wolf/run.sh") and "show" not in " ".join(args) for a in args)
+    assert not any(a.endswith("/.claude/skills/daily-suite/run.sh") and "show" not in " ".join(args) for a in args)
     assert doc["StartCalendarInterval"] == {"Hour": 7, "Minute": 30}
-    assert doc["EnvironmentVariables"]["WOLF_REPO"] == str(box["repo"])
+    assert doc["EnvironmentVariables"]["SUITE_REPO"] == str(box["repo"])
 
 
 def test_the_entrys_command_runs_the_origin_main_copy_not_the_checkout_copy(box):
     """Edit the checkout's run.sh so it would send a marker; the entry's command must still run origin/main's."""
     _run(box, "install", HOME=str(box["home"]))
-    doc = plistlib.loads((box["home"] / "Library/LaunchAgents/com.factory.winston-wolf.plist").read_bytes())
-    (box["repo"] / ".claude/skills/winston-wolf/run.sh").write_text('#!/bin/bash\necho CHECKOUT-COPY >&2\nexit 7\n')
-    env = {"PATH": os.environ["PATH"], "HOME": str(box["home"]), "WOLF_OUT": str(box["out"]),
+    doc = plistlib.loads((box["home"] / "Library/LaunchAgents/com.factory.daily-suite.plist").read_bytes())
+    (box["repo"] / ".claude/skills/daily-suite/run.sh").write_text('#!/bin/bash\necho CHECKOUT-COPY >&2\nexit 7\n')
+    env = {"PATH": os.environ["PATH"], "HOME": str(box["home"]), "SUITE_OUT": str(box["out"]),
            **doc["EnvironmentVariables"]}
     r = subprocess.run(doc["ProgramArguments"], env=env, capture_output=True, text=True)
     assert "CHECKOUT-COPY" not in r.stderr and r.returncode == 0, r.stderr

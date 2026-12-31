@@ -508,3 +508,73 @@ def test_no_review_is_requested_when_the_issue_author_opens_the_pull_request(hom
     run.request.source.author = "plaktoz"
     assert delivery.reviewers_for(run, pr_author="plaktoz") == []
     assert delivery.reviewers_for(run, pr_author="someone-else") == ["plaktoz"]
+
+
+# --- gate results keyed by stage and gate (#475) ---------------------------------------------------------------------
+
+def test_a_failed_gate_in_one_stage_is_not_hidden_by_a_pass_of_the_same_gate_in_another_stage(home, tmp_path, cfg):
+    """A plugin stage that does not block fails `cmd: [make, lint]`; a later stage passes a gate of the same name.
+    Results are keyed by stage and gate, so the failure still fails `auto.require.gates`."""
+    run_dir, wt, _ = chore(home, tmp_path, cfg)
+    state.append_event(run_dir, "gate_failed", gate="cmd: [make, lint]", code="gate.exit_code", exit_code=2, stage="extra")
+    state.append_event(run_dir, "gate_passed", gate="cmd: [make, lint]", code="ok", exit_code=0, stage="verify")
+    named = rule(evaluate(run_dir, cfg, wt), "auto.require.gates")
+    assert named.passed is False and named.detail == "gates failed: extra: cmd: [make, lint]"
+
+
+def test_a_task_gate_failed_event_fails_the_gates_rule_until_the_same_stage_passes_that_check(home, tmp_path, cfg):
+    run_dir, wt, _ = chore(home, tmp_path, cfg)
+    state.append_event(run_dir, "task_gate_failed", task_id="scan", gate="cmd: [scan.py]", attempt=1,
+                       code="gate.exit_code", exit_code=1, stage="extra")
+    assert rule(evaluate(run_dir, cfg, wt), "auto.require.gates").passed is False
+    state.append_event(run_dir, "gate_passed", gate="cmd: [scan.py]", code="ok", exit_code=0, stage="extra",
+                       task_id="scan")
+    assert rule(evaluate(run_dir, cfg, wt), "auto.require.gates").passed is True
+
+
+def test_one_tasks_pass_does_not_hide_another_tasks_failure_of_the_same_gate(home, tmp_path, cfg):
+    """A non-blocking stage runs its gate for each task. `lint` fails `cmd: [make, lint]` and `fmt` then passes it: the
+    gate failed in that stage, so the rule fails. A later pass for the same task clears it (#475 review)."""
+    run_dir, wt, _ = chore(home, tmp_path, cfg)
+    state.append_event(run_dir, "gate_failed", gate="cmd: [make, lint]", code="gate.exit_code", exit_code=2,
+                       stage="extra", task_id="lint")
+    state.append_event(run_dir, "gate_passed", gate="cmd: [make, lint]", code="ok", exit_code=0, stage="extra",
+                       task_id="fmt")
+    named = rule(evaluate(run_dir, cfg, wt), "auto.require.gates")
+    assert named.passed is False and named.detail == "gates failed: extra: cmd: [make, lint]"
+    state.append_event(run_dir, "gate_passed", gate="cmd: [make, lint]", code="ok", exit_code=0, stage="extra",
+                       task_id="lint")
+    assert rule(evaluate(run_dir, cfg, wt), "auto.require.gates").passed is True
+
+
+def test_a_check_that_a_reworked_stage_no_longer_runs_does_not_fail_the_gates_rule(home, tmp_path, cfg):
+    """A `tasks_from: languages` verify fails `test-python`'s check; the rework changes only JS, so verify's new visit
+    has no `test-python` task. A stage's results come from its latest visit (its last `stage_started`), so the check
+    that no longer runs does not hold the run back from auto-merge (#475 review)."""
+    run_dir, wt, _ = chore(home, tmp_path, cfg)
+    state.append_event(run_dir, "stage_started", stage="verify")
+    state.append_event(run_dir, "task_gate_failed", task_id="test-python", gate="cmd: [pytest]", attempt=1,
+                       code="gate.exit_code", exit_code=1, stage="verify")
+    assert rule(evaluate(run_dir, cfg, wt), "auto.require.gates").passed is False
+    state.append_event(run_dir, "stage_started", stage="verify")
+    state.append_event(run_dir, "gate_passed", gate="cmd: [npm, test]", code="ok", exit_code=0, stage="verify",
+                       task_id="test-js")
+    assert rule(evaluate(run_dir, cfg, wt), "auto.require.gates").passed is True
+
+
+def test_an_old_gate_event_with_no_stage_is_superseded_by_a_later_result_of_that_gate_in_any_stage(home, tmp_path, cfg):
+    """A mixed events.jsonl: a failure written before events carried a stage, then a pass that names its stage. The old
+    event is matched by gate name alone, so the pass replaces it and the rule passes."""
+    run_dir, wt, _ = chore(home, tmp_path, cfg)  # its own gates were logged with no stage, as an older engine wrote them
+    state.append_event(run_dir, "gate_failed", gate="scope-diff", code="gate.scope_violation", exit_code=None)
+    assert rule(evaluate(run_dir, cfg, wt), "auto.require.gates").passed is False
+    state.append_event(run_dir, "gate_passed", gate="scope-diff", code="ok", exit_code=None, stage="implement")
+    named = rule(evaluate(run_dir, cfg, wt), "auto.require.gates")
+    assert named.passed is True and named.detail == "all 2 gates passed"
+
+
+def test_the_summary_names_each_failed_gate_with_its_stage(home, tmp_path, cfg):
+    run_dir, wt, _ = chore(home, tmp_path, cfg)
+    state.append_event(run_dir, "gate_failed", gate="cmd: [make, lint]", code="gate.exit_code", exit_code=2, stage="extra")
+    text = render_summary(run_dir, usage.summarize([run_dir])).read_text()
+    assert "Gates 2 passed, 1 failed (extra: cmd: [make, lint])" in text

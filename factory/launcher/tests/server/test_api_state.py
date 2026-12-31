@@ -229,3 +229,26 @@ def test_show_finished_days_and_the_tick_interval_come_from_the_machine_config(h
 def test_without_a_machine_config_the_spec_defaults_apply(home):
     s = settings_from_home(home)
     assert (s.show_finished_days, s.tick_every_minutes, s.stale_after_ticks) == (7, 10, 3)
+
+
+# --- a stage's source (#475): one installed engine reads the runs every kit wrote ---
+
+def test_the_dashboard_shows_a_run_written_before_stage_source_and_one_with_a_plugin_stage(home, app, tmp_path, held):
+    """An old kit wrote stages with no `source`; a new one writes `plugin:<name>`. The dashboard's installed engine
+    reads both: the old run's stages read as `workflow`, and the new run's plugin stage keeps its source."""
+    old = make_run(home, make_repo(tmp_path, "payments"), key="github.com/acme/payments", run_id="fix-a-aaaaa")
+    set_run(old, held, status="running", stage="fix")
+    doc = json.loads((old.run_dir / "run.json").read_text())
+    assert all("source" not in s for s in doc["stages"])  # a workflow stage writes no source, as an old kit's run does
+    (old.run_dir / "run.json").write_text(json.dumps(doc))
+    new = make_run(home, make_repo(tmp_path, "portal"), key="github.com/acme/portal", run_id="fix-b-bbbbb")
+    set_run(new, held, status="running", stage="lint-extra",
+            stages=[StageState("verify", 1, "done", [], "t0", "t1"),
+                    StageState("lint-extra", 1, "running", [], "t1", None, source="plugin:lint-extra")])
+    rows = {r["run_id"]: r for r in state_doc(app)["runs"]}
+    assert set(rows) == {"fix-a-aaaaa", "fix-b-bbbbb"} and not any(r["unreadable"] for r in rows.values())
+    _, old_detail = get_json(app, "/api/runs/fix-a-aaaaa")
+    _, new_detail = get_json(app, "/api/runs/fix-b-bbbbb")
+    assert [s["source"] for s in old_detail["stages"]] == ["workflow"]
+    assert [(s["id"], s["source"]) for s in new_detail["stages"]] == [("verify", "workflow"),
+                                                                      ("lint-extra", "plugin:lint-extra")]

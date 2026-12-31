@@ -1,8 +1,8 @@
 """Module 11, every stop kind (#424): each kind the engine raises is reached through a real engine run, and the decision
 file it writes validates against factory/schemas/decision.schema.json. An approval packet offers approve, rework and
 reject. A file that does not validate keeps the run at its stop with `decision_rejected`, and is never skipped or
-overwritten. The architecture kind (`decision`) is written by the architect skill and no shipped workflow reaches it, so
-it is not an engine stop (module 5, "Architecture stop for a labelled request", not built, #476)."""
+overwritten. The architecture kind (`decision`) is reached by a feature request labelled `architecture`: the engine
+writes the architect skill's checked packet as the stop (module 5, "Architecture stop for a labelled request", #476)."""
 
 import ast
 import inspect
@@ -17,9 +17,10 @@ from factory_engine.yamlio import load_yaml
 
 from engine_helpers import chore_script
 from test_engine import _approve_implement, _triage_that_cannot_decide
+from test_architecture_stop import STAGE as ARCHITECTURE, labelled_feature_run
 from test_t1_skip import _run_verify
 
-ENGINE_STOP_KINDS = {"approval", "triage", "blocked"}
+ENGINE_STOP_KINDS = {"approval", "triage", "blocked", "decision"}
 
 
 def _approval(new_run, engine, **_):
@@ -42,8 +43,13 @@ def _blocked(new_run, engine, repo, cfg, tracker, prs, clock):
     return run_dir, eng, "verify"
 
 
+def _decision(new_run, engine, **_):
+    run_dir, eng, _ = labelled_feature_run(new_run, engine)
+    return run_dir, eng, ARCHITECTURE
+
+
 REACH = {"approval": (_approval, "awaiting_approval"), "triage": (_triage, "awaiting_approval"),
-         "blocked": (_blocked, "blocked")}
+         "blocked": (_blocked, "blocked"), "decision": (_decision, "awaiting_approval")}
 
 
 @pytest.fixture

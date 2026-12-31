@@ -30,7 +30,7 @@ from .errors import FactoryError
 from .gh import FileTracker, GitHubPullRequests, GitHubTracker
 from .housekeeping import GcPlan
 from .intake import SyncReport
-from .loadcfg import load_config, resolve_harness
+from .loadcfg import claude_args, load_config, resolve_harness
 from .notes import NoteRef
 from .prs import PullRequests
 from .types import CheckResult, RunRef, Source
@@ -46,9 +46,13 @@ def _gh_runner(repo: Path) -> Callable[[list[str]], subprocess.CompletedProcess]
 
 def default_workers(cfg: Config) -> dict[str, WorkerAdapter]:
     """The configured harness, with its real adapter. A codex repo needs its `harnesses.codex` entry in the machine
-    file: resolve_harness refuses a missing entry or an unset variable there, at startup, not at the first worker."""
+    file: resolve_harness refuses a missing entry or an unset variable there, at startup, not at the first worker.
+    A claude entry is optional; when present, its `args` must pass the allow list (#488), also at startup."""
     harness = (cfg.repo or {}).get("harness", "claude")
     if harness == "claude":
+        entry = (cfg.machine.get("harnesses") or {}).get("claude")
+        if isinstance(entry, dict):
+            claude_args(entry.get("args"))
         return {harness: ClaudeAdapter()}
     if harness == "codex":
         resolve_harness(cfg, harness, env=os.environ)
@@ -245,7 +249,8 @@ def _openspec_check(as_scheduler: bool) -> CheckResult:
 
 def _harness_checks(as_scheduler: bool) -> list[CheckResult]:
     """Module 9: `srt` and its canary, then the Claude binary and credentials, then, only when those pass, the Claude
-    sandbox canary and the isolation probe, which spend one short model call each. A call with no binary or no
+    sandbox canary and the isolation probe, which spend one short model call each, and the "personal instructions"
+    check, which spends two (row 2026-12-23-doctor-checks-personal-claude-md). A call with no binary or no
     credentials could only fail, so it is not made and the failing check says why. With `as_scheduler` the Claude
     checks see the short environment cron gives a job; `srt` and Node still come from this process's PATH."""
     from tempfile import TemporaryDirectory
@@ -280,6 +285,7 @@ def _harness_checks(as_scheduler: bool) -> list[CheckResult]:
             worktree.mkdir()
             task_dir.mkdir()
             out.append(claude_mod.probe_isolation(conf, worktree, task_dir, environ=environ, factory=home))
+        out.append(claude_mod.check_personal_instructions(conf, environ=environ, factory=home))
     return out
 
 

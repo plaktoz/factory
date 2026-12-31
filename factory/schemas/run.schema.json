@@ -478,6 +478,9 @@
               "type": "null"
             }
           ]
+        },
+        "source": {
+          "type": "string"
         }
       },
       "required": [

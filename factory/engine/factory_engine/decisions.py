@@ -446,6 +446,66 @@ def kind_of(packet: Packet) -> str:
     return "decision"
 
 
+DECISION_PACKET_GATE = "decision-packet"
+
+
+def decision_packet(artifact: Path | None, stage: str) -> tuple[Packet | None, GateResult]:
+    """The packet a skill wrote (`packet.json`), as the engine will write it for a `decision` stop at `stage` (#476).
+
+    It must be JSON, pass the packet schema once its sha is computed (the skill does not compute it, and its `stage` is
+    set to the stop's), pass the rules the schema cannot state, and be a decision of its own: a decision whose options
+    are the approval answers (approve, rework, reject) or the blocked ones would route the run as that stop does, so
+    it fails. A failure is an artifact gate's (`gate.no_artifact` or `gate.schema`): the task is retried, then blocked."""
+    def failed(code: str, why: str) -> tuple[None, GateResult]:
+        return None, GateResult(passed=False, gate=DECISION_PACKET_GATE, code=code, output_tail=why, details={})
+
+    if artifact is None or not artifact.is_file():
+        return failed("gate.no_artifact", "the skill wrote no packet.json")
+    try:
+        doc = json.loads(artifact.read_text())
+    except (ValueError, UnicodeDecodeError) as e:
+        return failed("gate.schema", f"packet.json is not JSON: {e}")
+    if not isinstance(doc, dict):
+        return failed("gate.schema", "packet.json must be one JSON object")
+    body = {**{k: v for k, v in doc.items() if k != "sha"}, "stage": stage}
+    packet: Packet = {**body, "sha": hash_packet(body)}
+    try:
+        validate(packet, "packet", file="packet.json")
+        _check_packet_rules(packet)
+    except FactoryError as e:
+        return failed("gate.schema", e.message)
+    for d in packet["decisions"]:
+        ids = {o["id"] for o in d["options"]}
+        if ids in (APPROVAL_OPTIONS, BLOCKED_OPTIONS):
+            kind = "approval" if ids == APPROVAL_OPTIONS else "blocked"
+            return failed("gate.schema", f"decision {d['id']} offers the {kind} answers ({', '.join(sorted(ids))}); "
+                          "a decision packet offers its own options")
+    return packet, GateResult(passed=True, gate=DECISION_PACKET_GATE, code="ok", output_tail="",
+                              details={"decisions": len(packet["decisions"])})
+
+
+def chosen_lines(doc: dict | None) -> list[str]:
+    """The approved answer of a `decision` file in words, one line per decision and one for the notes; none for a
+    file that is not an approved decision, or whose packet changed after the answer (its sha no longer matches, so the
+    text is not the one the owner approved). The engine gives them to the first building task (#476)."""
+    if doc is None or kind_of(doc["packet"]) != "decision" or doc["decision"]["status"] != "approved":
+        return []
+    if hash_packet(doc["packet"]) != doc["packet"]["sha"]:
+        return []
+    if _choice_problems(doc["packet"], dict(doc["decision"]["choices"]), require_all=True):
+        return []  # the choices were edited after approval; `evaluate` would refuse them, so the builders get none
+    dec = doc["decision"]
+    lines = []
+    for d in doc["packet"]["decisions"]:
+        pick = dec["choices"].get(d["id"])
+        name = next((o["name"] for o in d["options"] if o["id"] == pick), pick)
+        lines.append(f"Architecture decision {d['id']} ({d['title']}): {name} ({pick}), chosen by {dec['by'] or 'a person'}. "
+                     "Build with it.")
+    if dec["notes"].strip():
+        lines.append(f"Architecture notes from {dec['by'] or 'a person'}: {dec['notes'].strip()}")
+    return lines
+
+
 def _run_dir(run: Run) -> Path:
     return state.run_dir(state.factory_home(), run.repo_key, run.run_id)
 

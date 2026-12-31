@@ -60,11 +60,11 @@ def _with(cfg: Config, *, harness: dict | None = None, stage_model: str | None =
 def test_a_skill_attempt_gets_the_machine_files_command_args_env_and_model(repo, cfg, new_run, tracker, prs, clock,
                                                                            monkeypatch):
     monkeypatch.setenv("PROBE_URL", "https://gw.example")
-    harness = {"command": "/opt/probe/claude", "model": "harness-model", "args": ["--probe"],
+    harness = {"command": "/opt/probe/claude", "model": "harness-model", "args": ["--verbose"],
                "env": {"ANTHROPIC_BASE_URL": "${PROBE_URL}"}}
     conf, run_dir = _start_change(repo, _with(cfg, harness=harness), new_run, tracker, prs, clock)
     assert (conf.command, conf.model, conf.args, conf.env) == (
-        "/opt/probe/claude", "harness-model", ["--probe"], {"ANTHROPIC_BASE_URL": "https://gw.example"})
+        "/opt/probe/claude", "harness-model", ["--verbose"], {"ANTHROPIC_BASE_URL": "https://gw.example"})
     assert [a.model_requested for a in usage.read_usage(run_dir, "change")] == ["harness-model"]
 
 

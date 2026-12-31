@@ -130,20 +130,61 @@ def _junit(run_dir: Path) -> tuple[int, int] | None:
     return (total, failed) if found else None
 
 
+GATE_EVENTS = ("gate_passed", "gate_failed", "task_gate_failed")
+
+
+def gate_results(run_dir: Path) -> dict[tuple[str | None, str], bool]:
+    """The result of each gate, keyed by (stage, gate name): True passed, False failed (#475).
+
+    Two stages may run gates of the same name, so a stage's result never hides another's. Within a stage, a gate's
+    result is each task's latest run of it (an event's `task_id`; one with none is a task of its own), and it failed
+    when any of those failed, so one task's pass does not hide another's failure. A task's failed check
+    (`task_gate_failed`) counts as a failed gate, and a later `gate_passed` of that task clears it. An event
+    written before events carried a stage has none: it is matched by gate name alone, so it replaces every earlier
+    result of that gate, and any later result of that gate, in any stage, replaces it.
+
+    A stage's `stage_started` drops that stage's earlier results: a rework reruns the stage, so only its latest visit
+    counts. A `tasks_from: languages` stage may freeze other tasks on its new visit, and a check it no longer runs must
+    not fail the run forever."""
+    last: dict[tuple[str | None, str, str | None], bool] = {}
+    for e in read_events(run_dir):
+        if e.type == "stage_started":
+            last = {k: v for k, v in last.items() if k[0] != e.data.get("stage")}
+            continue
+        if e.type not in GATE_EVENTS:
+            continue
+        gate, stage = str(e.data.get("gate")), e.data.get("stage")
+        if stage is None and e.type == "task_gate_failed":
+            continue  # written before checks counted here (#475): the rule then ignored it, and nothing could clear it
+        if stage is None:
+            last = {k: v for k, v in last.items() if k[1] != gate}
+        else:
+            last = {k: v for k, v in last.items() if k[:2] != (None, gate)}
+        last[(stage, gate, e.data.get("task_id"))] = e.type == "gate_passed"
+    folded: dict[tuple[str | None, str], bool] = {}
+    for (stage, gate, _), ok in last.items():
+        folded[(stage, gate)] = folded.get((stage, gate), True) and ok
+    return folded
+
+
+def gate_label(key: tuple[str | None, str]) -> str:
+    stage, gate = key
+    return gate if stage is None else f"{stage}: {gate}"
+
+
 def _evidence(run: Run, run_dir: Path) -> str:
     parts = []
     tests = _junit(run_dir)
     if tests:
         parts.append(f"Tests {tests[0] - tests[1]} passed, {tests[1]} failed")
-    gates: dict[str, bool] = {}
-    for e in read_events(run_dir):
-        if e.type in ("gate_passed", "gate_failed"):
-            gates[str(e.data.get("gate"))] = e.type == "gate_passed"
-    if "scope-diff" in gates:
-        parts.append(f"Scope check {'passed' if gates['scope-diff'] else 'failed'}")
+    gates = gate_results(run_dir)
+    scope = [ok for (_, g), ok in gates.items() if g == "scope-diff"]
+    if scope:
+        parts.append(f"Scope check {'passed' if all(scope) else 'failed'}")
     if gates:
-        ok = sum(gates.values())
-        parts.append(f"Gates {ok} passed, {len(gates) - ok} failed")
+        failed = [gate_label(k) for k, ok in gates.items() if not ok]
+        parts.append(f"Gates {len(gates) - len(failed)} passed, {len(failed)} failed"
+                     + (f" ({'; '.join(failed)})" if failed else ""))
     if any(s.id.startswith("review") for s in run.stages):
         blocking, unreadable = findings_at_or_above(run, run_dir, "low")
         if unreadable:

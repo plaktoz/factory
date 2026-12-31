@@ -464,3 +464,195 @@ def test_a_plugin_edited_while_its_stage_runs_leaves_the_run_to_finish(new_run, 
     assert [c.task_id for c in worker.started][-1] == "check"
     assert state.read_run(run_dir).stage == "verify"
     assert [e["plugin"] for e in events(run_dir, "plugin_off")] == ["extra"]
+
+
+# --- a stage's source in run.json, and a stage that reports without blocking (#475) ---
+
+def _merge_rule(run_dir: Path, name: str = "auto.require.gates") -> dict:
+    return next(r for r in json.loads((run_dir / "merge.json").read_text())["rules"] if r["rule"] == name)
+
+
+def test_a_plugin_stage_after_verify_records_its_plugin_as_its_source_in_run_json(new_run, repo, cfg, tracker, prs,
+                                                                                   clock):
+    """AC-1 of #475: the inserted stage's entry in run.json says `plugin:extra`, and every other stage `workflow`."""
+    add_plugin(repo, plugin_yaml("      - {id: lint, cmd: [echo, ok], out: lint.txt}\n").replace(
+        "after: implement", "after: verify"), cfg=cfg)
+    run_dir = new_run()
+    script, writes = chore_script(run_dir, lint=[ok(run_dir / "tasks" / "lint" / "work" / "lint.txt")])
+    writes["lint"] = {"lint.txt": "ok"}
+    eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    doc = json.loads((run_dir / "run.json").read_text())
+    assert [(s["id"], s.get("source", "workflow")) for s in doc["stages"]] == [
+        ("triage", "workflow"), ("implement", "workflow"), ("verify", "workflow"), ("extra", "plugin:extra")]
+
+
+NON_BLOCKING_GATE = plugin_yaml("      - {id: lint, cmd: [echo, ok], out: lint.txt}\n",
+                                on_fail="    gate: [{cmd: [make, lint]}]\n    blocking: false\n")
+
+
+def _non_blocking_gate_run(new_run, repo, cfg, tracker, prs, clock, text=NON_BLOCKING_GATE):
+    from factory_engine import gates
+    add_plugin(repo, text, cfg=cfg)
+    run_dir = new_run()
+    script, writes = chore_script(run_dir, lint=[ok(run_dir / "tasks" / "lint" / "work" / "lint.txt")])
+    writes["lint"] = {"lint.txt": "ok"}
+    eng, worker = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    with gates.use_command_runner(lambda cmd, ctx: (2, "lint: 3 problems")):
+        result = eng.run([RUN_ID])
+    return result, run_dir, worker
+
+
+def test_a_failed_gate_in_a_non_blocking_stage_lets_the_next_stage_start_and_is_named_in_the_summary_and_pr(
+        new_run, repo, cfg, tracker, prs, clock):
+    """AC-3 of #475: the plugin stage's `make lint` gate fails. The stage ends done with the failure in its events, no
+    rework loop is taken, verify runs, and the summary that is the pull request body names the failed gate."""
+    result, run_dir, worker = _non_blocking_gate_run(new_run, repo, cfg, tracker, prs, clock)
+    assert result.runs == {RUN_ID: "awaiting_approval"}
+    run = state.read_run(run_dir)
+    assert [(s.id, s.status) for s in run.stages] == [("triage", "done"), ("implement", "done"), ("extra", "done"),
+                                                      ("verify", "done")]
+    assert run.loops == {} and "check" in [c.task_id for c in worker.started]
+    assert [e for e in events(run_dir, "gate_failed") if e["gate"] == "cmd: [make, lint]"] == [
+        {"gate": "cmd: [make, lint]", "code": "gate.exit_code", "exit_code": 2, "stage": "extra", "task_id": "lint"}]
+    assert events(run_dir, "routed_back") == []
+    summary = (run_dir / "summary.md").read_text()
+    assert "1 failed (extra: cmd: [make, lint])" in summary
+    assert "extra: cmd: [make, lint]" in prs.prs[run.pr.number].body
+
+
+def test_a_run_with_a_failed_non_blocking_gate_is_never_auto_merged(new_run, repo, cfg, tracker, prs, clock):
+    """The failed gate still fails `auto.require.gates`, so the run waits for a person."""
+    result, run_dir, _ = _non_blocking_gate_run(new_run, repo, cfg, tracker, prs, clock)
+    assert result.runs == {RUN_ID: "awaiting_approval"}
+    rule = _merge_rule(run_dir)
+    assert rule["passed"] is False and "extra: cmd: [make, lint]" in rule["detail"], rule
+    assert json.loads((run_dir / "merge.json").read_text())["auto"] is False
+
+
+def test_a_non_blocking_stage_runs_and_names_every_failed_gate_of_every_task(new_run, repo, cfg, tracker, prs, clock):
+    """Nothing stops on a `blocking: false` stage's gates, so none of them is skipped: two tasks each fail two gates,
+    and all four failures are events with their stage and are named in the summary (#475 review)."""
+    from factory_engine import gates
+    add_plugin(repo, plugin_yaml("      - {id: lint, cmd: [echo, ok], out: lint.txt}\n"
+                                 "      - {id: fmt, cmd: [echo, ok], out: fmt.txt}\n",
+                                 on_fail="    gate: [{cmd: [make, lint]}, {cmd: [make, fmt]}]\n    blocking: false\n"),
+               cfg=cfg)
+    run_dir = new_run()
+    work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
+    script, writes = chore_script(run_dir, lint=[ok(work("lint", "lint.txt"))], fmt=[ok(work("fmt", "fmt.txt"))])
+    writes.update(lint={"lint.txt": "ok"}, fmt={"fmt.txt": "ok"})
+    eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    with gates.use_command_runner(lambda cmd, ctx: (2, f"{cmd[-1]}: 1 problem")):
+        assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    failed = [e for e in events(run_dir, "gate_failed") if e["stage"] == "extra"]
+    assert sorted(e["gate"] for e in failed) == ["cmd: [make, fmt]", "cmd: [make, fmt]", "cmd: [make, lint]",
+                                                 "cmd: [make, lint]"]
+    summary = (run_dir / "summary.md").read_text()
+    assert "2 failed (extra: cmd: [make, lint]; extra: cmd: [make, fmt])" in summary
+
+
+def test_a_gate_that_fails_for_one_task_and_passes_for_the_next_still_fails_the_run(new_run, repo, cfg, tracker, prs,
+                                                                                   clock):
+    """`lint` fails the stage gate and `fmt` passes it after: the events name each task, so the pass does not hide the
+    failure, and the run is not auto-merged (#475 review)."""
+    from factory_engine import gates
+    add_plugin(repo, plugin_yaml("      - {id: lint, cmd: [echo, ok], out: lint.txt}\n"
+                                 "      - {id: fmt, cmd: [echo, ok], out: fmt.txt}\n",
+                                 on_fail="    gate: [{cmd: [make, lint]}]\n    blocking: false\n"), cfg=cfg)
+    run_dir = new_run()
+    work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
+    script, writes = chore_script(run_dir, lint=[ok(work("lint", "lint.txt"))], fmt=[ok(work("fmt", "fmt.txt"))])
+    writes.update(lint={"lint.txt": "ok"}, fmt={"fmt.txt": "ok"})
+    eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    with gates.use_command_runner(lambda cmd, ctx: (2 if ctx.task_id == "lint" else 0, "")):
+        assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    tasks = {e["task_id"]: e["gate"] for e in events(run_dir, "gate_failed") if e["stage"] == "extra"}
+    assert tasks == {"lint": "cmd: [make, lint]"}
+    assert "1 failed (extra: cmd: [make, lint])" in (run_dir / "summary.md").read_text()
+    assert _merge_rule(run_dir)["passed"] is False
+
+
+def test_red_ci_routes_through_the_last_blocking_stage_when_a_non_blocking_stage_is_last(new_run, repo, cfg, tracker,
+                                                                                          prs, clock):
+    """A `blocking: false` stage has no on_fail, so it cannot route red CI. Inserted `after: verify`, it is the last
+    stage, and red CI still goes back through verify's edge as it did without the plugin (#475 review)."""
+    add_plugin(repo, plugin_yaml("      - {id: lint, cmd: [echo, ok], out: lint.txt}\n",
+                                 on_fail="    blocking: false\n").replace("after: implement", "after: verify"), cfg=cfg)
+    run_dir = new_run()
+    script, writes = chore_script(run_dir, lint=[ok(run_dir / "tasks" / "lint" / "work" / "lint.txt")])
+    writes["lint"] = {"lint.txt": "ok"}
+    eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    prs.set_ci(state.read_run(run_dir).pr, "red", "lint: FAILURE")
+    eng.tick(RUN_ID)
+    run = state.read_run(run_dir)
+    assert (run.status, run.stage, run.loops) == ("running", "implement", {"verify->implement:ci": 1})
+
+
+def test_a_failed_check_in_a_non_blocking_stage_is_reported_and_the_next_stage_starts(new_run, repo, cfg, tracker,
+                                                                                       prs, clock):
+    """A plugin script that exits 1 failed its check (module 5's script contract). In a `blocking: false` stage it is
+    not routed: the task ends done, the check is a `task_gate_failed` event with its stage, and verify runs."""
+    add_plugin(repo, plugin_yaml("      - {id: scan, run: {script: scripts/scan.py}, out: scan.json}\n",
+                                 on_fail="    blocking: false\n"), {"scripts/scan.py": "print(1)\n"}, cfg=cfg)
+    run_dir = new_run()
+    script, writes = chore_script(run_dir, scan=[AttemptResult("failed", 1, None, None, None, [], None)])
+    eng, worker = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    run = state.read_run(run_dir)
+    assert [(s.id, s.status) for s in run.stages][-2:] == [("extra", "done"), ("verify", "done")]
+    assert run.loops == {} and "check" in [c.task_id for c in worker.started]
+    [failed] = events(run_dir, "task_gate_failed")
+    assert (failed["task_id"], failed["stage"], failed["exit_code"]) == ("scan", "extra", 1)
+    assert "extra: cmd: [scripts/scan.py]" in (run_dir / "summary.md").read_text()
+    assert _merge_rule(run_dir)["passed"] is False
+
+
+def test_a_check_that_failed_and_was_reworked_to_green_does_not_fail_the_gates_rule(new_run, repo, cfg, tracker, prs,
+                                                                                    clock):
+    """A blocking stage's script exits 1, on_fail sends the run back once, and the second run exits 0. The stage's
+    new visit drops its earlier results, so `auto.require.gates` passes."""
+    add_plugin(repo, plugin_yaml("      - {id: scan, run: {script: scripts/scan.py}, out: scan.json}\n",
+                                 on_fail="    on_fail: {goto: implement, max: 2}\n"),
+               {"scripts/scan.py": "print(1)\n"}, cfg=cfg)
+    run_dir = new_run()
+    work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
+    script, writes = chore_script(run_dir, change=[ok(work("change", "change.json"))] * 2,
+                                  scan=[AttemptResult("failed", 1, None, None, None, [], None), ok(work("scan", "scan.json"))])
+    writes["scan"] = {"scan.json": "{}"}
+    eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    assert state.read_run(run_dir).loops == {"extra->implement": 1}
+    assert _merge_rule(run_dir)["passed"] is True, _merge_rule(run_dir)
+
+
+def test_only_a_command_task_whose_exit_is_a_check_logs_a_gate_pass(new_run, repo, cfg, tracker, prs, clock):
+    """A clean chore: `check` runs on verify, which has on_fail, so its pass is a gate result; `rules` runs on
+    `_triage`, which has none, so it is not a gate and logs no gate event (fifth round review)."""
+    run_dir = new_run()
+    script, writes = chore_script(run_dir)
+    eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    check_passes = [(e["task_id"], e["stage"]) for e in events(run_dir, "gate_passed") if e["gate"].startswith("cmd: ")]
+    assert check_passes == [("check", "verify")]
+
+
+def test_a_check_that_passes_after_a_retry_of_a_blocked_run_does_not_fail_the_gates_rule(new_run, repo, cfg, tracker,
+                                                                                         prs, clock):
+    """The check fails on both loops, so the run blocks at the loop limit, and `factory retry` reruns it in the same
+    stage visit (no new `stage_started`). It passes, and its `gate_passed` clears the failure (third round review)."""
+    add_plugin(repo, plugin_yaml("      - {id: scan, run: {script: scripts/scan.py}, out: scan.json}\n",
+                                 on_fail="    on_fail: {goto: implement, max: 1}\n"),
+               {"scripts/scan.py": "print(1)\n"}, cfg=cfg)
+    run_dir = new_run()
+    work = lambda t, n: run_dir / "tasks" / t / "work" / n  # noqa: E731
+    failed = AttemptResult("failed", 1, None, None, None, [], None)
+    script, writes = chore_script(run_dir, change=[ok(work("change", "change.json"))] * 2,
+                                  scan=[failed, failed, ok(work("scan", "scan.json"))])
+    writes["scan"] = {"scan.json": "{}"}
+    eng, _ = fake_engine(repo, cfg, tracker, prs, clock, script, writes)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "blocked"}
+    eng.retry(RUN_ID)
+    assert eng.run([RUN_ID]).runs == {RUN_ID: "awaiting_approval"}
+    assert _merge_rule(run_dir)["passed"] is True, _merge_rule(run_dir)
