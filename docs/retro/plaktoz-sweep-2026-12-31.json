@@ -1,0 +1,81 @@
+{
+  "task": "sweep-2026-12-31",
+  "branch": "plaktoz/sweep-2026-12-31",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 3,
+  "lines": {
+    "product": 0,
+    "spec": 8,
+    "process": 3
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "decision-sweep-2026-12-31"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2026-12-28-worker-parent-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "c10db91a6"
+    },
+    {
+      "id": "2026-12-24-claude-args-allow-list",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "c10db91a6"
+    },
+    {
+      "id": "2026-12-31-architecture-decision-block-hash",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "c10db91a6"
+    },
+    {
+      "id": "2026-12-28-worker-parent-claude-md",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "a418ea792"
+    },
+    {
+      "id": "2026-12-24-claude-args-allow-list",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "a418ea792"
+    },
+    {
+      "id": "2026-12-31-architecture-decision-block-hash",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "a418ea792"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {},
+  "reply_gaps": {},
+  "question_wait_s": [],
+  "commands": {},
+  "gh_repeat_reads": {
+    "n": 0,
+    "s": 0
+  },
+  "notify_gaps": {},
+  "no_session": true
+}
