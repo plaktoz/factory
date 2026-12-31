@@ -65,11 +65,12 @@ run() {
     if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then
       # A lock a run has held for more than a day is a stalled judging run, not a run in progress: say so once, so the
       # owner learns the job is stuck (sixteenth review; the judge call has no timeout).
-      local started age
-      # The file's mtime through python3, which the script already needs: `stat` takes different flags on macOS and Linux,
-      # and the tests run on both.
-      started="$(python3 -c 'import os,sys; print(int(os.path.getmtime(sys.argv[1])))' "$OUT/lock/pid" 2>/dev/null)" || started=""
-      if [ -n "$started" ]; then age=$(( $(date +%s) - started )); else age=0; fi
+      # The lock's age in seconds, from python3 (stat takes different flags on macOS and Linux, and the tests run on both).
+      # A failed read is said out loud, so a broken check cannot pass for a healthy short lock (nineteenth review).
+      local age
+      if ! age="$(python3 -I -c 'import os,sys,time; print(int(time.time() - os.path.getmtime(sys.argv[1])))' "$OUT/lock/pid" 2>/dev/null)"; then
+        echo "insights-daily: cannot read the lock's age; not judging whether it is stalled" >&2; age=0
+      fi
       # One notice per stall: the marker is written with it, so the next day's run stays quiet (seventeenth review).
       if [ "$age" -gt 86400 ] && [ ! -e "$OUT/lock/stalled-told" ]; then
         touch "$OUT/lock/stalled-told"

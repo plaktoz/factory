@@ -494,9 +494,17 @@ class DailyTest(unittest.TestCase):
         r = self.daily()
         self.assertEqual(r.returncode, 0)
         self.assertEqual(len([m for m in self.messages() if "stalled" in m]), 1)
-        os.utime(lock / "pid", None)  # a fresh lock
+
+    def test_a_fresh_lock_with_a_live_run_is_not_reported_as_stalled(self):
+        """A run that just started holds the lock, and no marker exists: nothing is sent. Without this, the age could
+        be wrong (a constant, or milliseconds) and the once-only marker would hide it (nineteenth review)."""
+        import os
+        lock = self.out / "lock"
+        lock.mkdir(parents=True)
+        (lock / "pid").write_text(str(os.getpid()))  # a live pid, written just now
         self.daily()
-        self.assertEqual(len([m for m in self.messages() if "stalled" in m]), 1)
+        self.assertEqual([m for m in self.messages() if "stalled" in m], [])
+        self.assertFalse((lock / "stalled-told").exists())
 
     def test_a_stalled_lock_is_reported_once_not_every_day(self):
         """A stall is one incident: the next day's run must not send the notice again (seventeenth review)."""
