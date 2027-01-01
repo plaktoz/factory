@@ -1,0 +1,215 @@
+{
+  "task": "task-record-jobs-docs",
+  "branch": "plaktoz/task-record-jobs-docs",
+  "base": "origin/main",
+  "sessions": [
+    "b282100d-47ec-4892-a761-35e87738521f"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 2
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "prompt-workflow-2027-01-01"
+  ],
+  "time": {
+    "wall_s": 2699.0,
+    "buckets": {
+      "agent_think": 35.3,
+      "think_reply": 628.9,
+      "github": 140.8,
+      "investigate": 442.1,
+      "wait_machine": 158.8,
+      "run_tests": 57.0,
+      "records_checks": 1.3,
+      "commit_hooks": 24.3,
+      "wait_reply": 1140.5,
+      "wait_permission": 36.8,
+      "mixed_shell": 20.6,
+      "deliver_chain": 12.5
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 276,
+      "output": 95965,
+      "cache_creation": 767081,
+      "cache_read": 16069607
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 45488,
+        "reread": 766015
+      },
+      "investigate": {
+        "new": 395824,
+        "reread": 9757093
+      },
+      "wait_machine": {
+        "new": 2575,
+        "reread": 209544
+      },
+      "run_tests": {
+        "new": 20728,
+        "reread": 1215240
+      },
+      "records_checks": {
+        "new": 1111,
+        "reread": 94917
+      },
+      "commit_hooks": {
+        "new": 14169,
+        "reread": 1160504
+      },
+      "think_reply": {
+        "new": 376524,
+        "reread": 2162941
+      },
+      "mixed_shell": {
+        "new": 5153,
+        "reread": 524701
+      },
+      "deliver_chain": {
+        "new": 1750,
+        "reread": 178652
+      }
+    }
+  },
+  "prompts": {
+    "harness": 8,
+    "handoff": 1,
+    "steer": 2,
+    "deliver": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 6,
+    "interrupts": 0,
+    "secret_scans": 9,
+    "slow": [
+      [
+        120,
+        "python3 - <<'EOF'\nimport html, re\np='docs/guide.html'\ns=open"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 10.7,
+    "PostToolUse": 7.4,
+    "PostToolBatch": 7.4,
+    "PostToolUseFailure": 0.4,
+    "Stop": 8.1
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 1,
+      "s": 291.3
+    },
+    "blocked": {
+      "n": 1,
+      "s": 849.3
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 9,
+      "s": 132.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr view": {
+      "calls": 1,
+      "s": 1.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh auth status": {
+      "calls": 1,
+      "s": 31.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 2,
+      "s": 9.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 10,
+      "s": 31.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 3,
+      "s": 8.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 11,
+      "s": 12.6,
+      "pure_calls": 2,
+      "pure_s": 2.8
+    },
+    "gh pr list": {
+      "calls": 2,
+      "s": 2.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 1,
+      "s": 1.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 1,
+      "s": 3.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 1,
+      "s": 5.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 1,
+      "s": 5.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 1,
+      "s": 85.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 0,
+    "s": 0.0
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 7,
+      "s": 147.7
+    }
+  }
+}
