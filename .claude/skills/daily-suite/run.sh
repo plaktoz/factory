@@ -25,8 +25,13 @@ run() {
   fi
   echo $$ >"$OUT/lock/pid"
   tree="$(mktemp -d)"; trap cleanup EXIT
+  # Three tries, 30 s apart: launchd runs a missed job at wake, before the network is up, so the first try often misses.
+  local ferr try fetched=""; for try in 1 2 3; do
+    ferr="$(git -C "$REPO" fetch -q origin main 2>&1)" && { fetched=1; break; }
+    [ "$try" -lt 3 ] && sleep "${FETCH_WAIT:-30}"
+  done
   # The reason goes in the message too: launchd.log is the only other place it shows, and nobody reads that on a red day.
-  local ferr; ferr="$(git -C "$REPO" fetch -q origin main 2>&1)" || {
+  [ -n "$fetched" ] || {
     echo "fetch failed: $ferr" >"$log"; fail "fetch of origin/main failed: $(printf '%s' "$ferr" | head -1 | cut -c1-160)"; return 1; }
   REF="${SUITE_REF:-origin/main}"; sha="$(git -C "$REPO" rev-parse --short "$REF")"
   git -C "$REPO" worktree add -q --detach "$tree/wt" "$REF" || { fail "could not make a worktree"; return 1; }
