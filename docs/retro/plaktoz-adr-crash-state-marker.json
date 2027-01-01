@@ -3,7 +3,7 @@
   "branch": "plaktoz/adr-crash-state-marker",
   "base": "origin/main",
   "sessions": [],
-  "commits": 4,
+  "commits": 5,
   "lines": {
     "product": 0,
     "spec": 0,
