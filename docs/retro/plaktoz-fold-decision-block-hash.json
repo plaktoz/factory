@@ -5,7 +5,7 @@
   "sessions": [
     "d53335e6-a704-4cd5-adb3-c8958c306c6c"
   ],
-  "commits": 2,
+  "commits": 4,
   "lines": {
     "product": 0,
     "spec": 1,
@@ -16,17 +16,17 @@
     "decision-sweep-2027-01-01"
   ],
   "time": {
-    "wall_s": 22734.8,
+    "wall_s": 22834.9,
     "buckets": {
-      "think_reply": 939.1,
-      "investigate": 517.8,
-      "github": 172.6,
+      "think_reply": 970.1,
+      "investigate": 548.5,
+      "github": 185.0,
       "wait_reply": 2282.4,
       "build_product": 27.9,
       "run_tests": 128.7,
       "commit_hooks": 42.9,
       "records_checks": 136.3,
-      "mixed_shell": 372.4,
+      "mixed_shell": 398.3,
       "wait_machine": 13624.2,
       "push_hooks": 7.8,
       "away": 4464.7,
@@ -35,10 +35,10 @@
   },
   "tokens": {
     "main": {
-      "input": 310,
-      "output": 112609,
-      "cache_creation": 1523957,
-      "cache_read": 19006698
+      "input": 322,
+      "output": 117505,
+      "cache_creation": 1530432,
+      "cache_read": 20399882
     },
     "subagent": {
       "input": 0,
@@ -48,16 +48,16 @@
     },
     "by_activity": {
       "investigate": {
-        "new": 803781,
-        "reread": 7254261
+        "new": 806989,
+        "reread": 7719871
       },
       "github": {
-        "new": 231337,
-        "reread": 3237726
+        "new": 233726,
+        "reread": 3467071
       },
       "think_reply": {
-        "new": 115874,
-        "reread": 1995733
+        "new": 117428,
+        "reread": 2228641
       },
       "build_product": {
         "new": 13453,
@@ -76,8 +76,8 @@
         "reread": 2114695
       },
       "mixed_shell": {
-        "new": 176150,
-        "reread": 2434845
+        "new": 180382,
+        "reread": 2900166
       },
       "push_hooks": {
         "new": 3540,
@@ -114,6 +114,12 @@
       "id": "2027-01-01-where-the-decision-block-hash-lives",
       "importance": "high",
       "category": "spec and design",
+      "commit": "68173db84"
+    },
+    {
+      "id": "2027-01-01-where-the-decision-block-hash-lives",
+      "importance": "high",
+      "category": "spec and design",
       "commit": "5f9e994ad"
     },
     {
@@ -126,15 +132,15 @@
   "friction": {
     "tool_errors": 1,
     "interrupts": 0,
-    "secret_scans": 15,
+    "secret_scans": 16,
     "slow": []
   },
   "hooks": {
     "SessionStart": 0.2,
-    "PreToolUse": 12.9,
-    "PostToolUse": 10.2,
-    "PostToolBatch": 9.9,
-    "Stop": 5.3,
+    "PreToolUse": 13.4,
+    "PostToolUse": 10.6,
+    "PostToolBatch": 10.3,
+    "Stop": 5.4,
     "PostToolUseFailure": 0.1
   },
   "reply_gaps": {
@@ -154,8 +160,8 @@
   "question_wait_s": [],
   "commands": {
     "gh": {
-      "calls": 34,
-      "s": 431.4,
+      "calls": 36,
+      "s": 443.9,
       "pure_calls": 3,
       "pure_s": 6.5
     },
@@ -184,26 +190,26 @@
       "pure_s": 0.0
     },
     "git commit": {
-      "calls": 15,
-      "s": 148.2,
+      "calls": 16,
+      "s": 162.0,
       "pure_calls": 1,
       "pure_s": 1.1
     },
     "records": {
-      "calls": 29,
-      "s": 293.6,
+      "calls": 31,
+      "s": 314.1,
       "pure_calls": 1,
       "pure_s": 0.2
     },
     "git push": {
-      "calls": 6,
-      "s": 102.4,
+      "calls": 7,
+      "s": 116.2,
       "pure_calls": 0,
       "pure_s": 0.0
     },
     "gh pr create": {
-      "calls": 5,
-      "s": 99.8,
+      "calls": 6,
+      "s": 105.5,
       "pure_calls": 1,
       "pure_s": 2.7
     },
@@ -226,8 +232,8 @@
       "pure_s": 0.0
     },
     "gh pr view": {
-      "calls": 3,
-      "s": 25.8,
+      "calls": 4,
+      "s": 32.6,
       "pure_calls": 0,
       "pure_s": 0.0
     },
