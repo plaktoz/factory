@@ -514,7 +514,11 @@ job = next(j for j in jobs.load(home).jobs if j.id == "kb-daily")
 assert job.cwd.is_absolute() and (job.env_file is None or job.env_file.is_absolute()), "use ~ or an absolute path"
 launchd = {"HOME": os.environ["HOME"], **saved}   # launchd adds HOME; nothing else from your shell
 # Send only the prompt "say ok". Never run job.command: it is the whole pipeline.
-r = subprocess.run([job.command[0], "-p", "say ok"], cwd=job.cwd,
+if job.command[0] == "/bin/zsh":   # the shell form: the same source line, with "say ok" as the prompt
+    argv = [job.command[0], "-c", job.command[2].split(" && ")[0] + " && claude -p 'say ok'"]
+else:
+    argv = [job.command[0], "-p", "say ok"]
+r = subprocess.run(argv, cwd=job.cwd,
                    env=job_env(job, launchd),
                    stdin=subprocess.DEVNULL, capture_output=True, text=True)
 print(r.stdout, end="")

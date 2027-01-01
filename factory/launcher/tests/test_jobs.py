@@ -324,7 +324,7 @@ def test_a_cron_job_loads_and_its_when_is_a_cron_type(tmp_path):
     assert job.when == jobs.Cron("30 7 * * 1-5")
 
 
-@pytest.mark.parametrize("expr", ["61 * * * *", "@daily", "30 7 * * 1-5 2027", "0 0 31 2 *", "*/0 * * * *", " "])
+@pytest.mark.parametrize("expr", ["61 * * * *", "@daily", "30 7 * * 1-5 2027", "0 0 31 2 *", "*/0 * * * *", " ", "R * * * *", "H * * * *", "0 R * * *"])
 def test_a_cron_expression_that_is_not_five_valid_fields_refuses_the_whole_file(tmp_path, expr):
     # 0 0 31 2 * parses but never matches; it is refused, because a job that can never run is a mistake.
     err = _refused(tmp_path, _cron_yaml(expr))
@@ -378,3 +378,23 @@ def test_a_cron_job_with_a_day_of_month_and_a_weekday_runs_when_either_matches()
     assert jobs.decide(job, None, _ny(2027, 1, 4, 10, 0), tz=NY) == Due(_ny(2027, 1, 4, 9, 0))   # a Monday
     assert jobs.decide(job, None, _ny(2027, 2, 1, 10, 0), tz=NY) == Due(_ny(2027, 2, 1, 9, 0))   # the 1st, a Monday
     assert jobs.decide(job, None, _ny(2027, 1, 6, 10, 0), tz=NY) == Due(_ny(2027, 1, 4, 9, 0))   # Wed: last Monday
+
+
+def test_a_cron_slot_inside_a_repeated_hour_is_found_on_the_second_pass():
+    # 10,50 1 * * * on the fall-back day: 01:10 EDT and 01:50 EDT have run or are due; at 01:20 EST the 01:50 EDT
+    # slot is 30 minutes old and still due, though 01:50 is later on the wall clock than 01:20.
+    job = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("10,50 1 * * *"), timeout_minutes=90)
+    first = _ny(2027, 11, 7, 1, 10, fold=0)
+    now = _ny(2027, 11, 7, 1, 20, fold=1)
+    assert jobs.decide(job, _ran(job, first), now, tz=NY) == Due(_ny(2027, 11, 7, 1, 50, fold=0))
+
+
+def test_a_cron_slot_in_the_first_pass_of_a_repeated_hour_is_still_due_on_the_second_pass_within_late_minutes():
+    # 30 1 * * * on the fall-back day, no state. The first 01:30 (EDT) is 40 minutes old at 01:10 EST; a tick asleep
+    # through it must still run it, as an `at` job does, and not fall back to yesterday's slot.
+    cron = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("30 1 * * *"), timeout_minutes=90,
+               late_minutes=45)
+    at = _at(1, 30, late_minutes=45)
+    now = _ny(2027, 11, 7, 1, 10, fold=1)
+    assert jobs.decide(cron, None, now, tz=NY) == Due(_ny(2027, 11, 7, 1, 30, fold=0))
+    assert jobs.decide(cron, None, now, tz=NY) == jobs.decide(at, None, now, tz=NY)
