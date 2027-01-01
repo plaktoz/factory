@@ -500,7 +500,7 @@ jobs:
   <ol class="steps" data-group="jobs">
     <li><div><span>Give the job its credentials. launchd starts the tick with almost no environment, so a <code>claude -p</code> job cannot see your shell's login. Put what it needs in the <code>env_file</code>. For a gateway that is <code>ANTHROPIC_AUTH_TOKEN</code> and <code>ANTHROPIC_BASE_URL</code>. A missing <code>env_file</code> makes the whole file invalid, so no job starts.</span>
       <div class="code"><pre>chmod 600 ~/.factory/kb.env</pre></div><button class="tick" type="button">Mark done</button></div></li>
-    <li><div><span>Test the command the way launchd will run it: an empty environment plus the values the launcher's own parser reads from the <code>env_file</code>. Run it after the install step below, because it reads the <code>FACTORY_HOME</code> and <code>PATH</code> that <code>schedule install</code> saved in the launchd entry. It uses the job's executable and <code>job_env</code> with the prompt <code>say ok</code>, and it does not run the job's command, which is the whole pipeline. It approximates launchd's environment (<code>HOME</code> plus those two values). Read what it prints: <code>Not logged in</code> means the <code>env_file</code> lacks a credential. A <code>FileNotFoundError</code> names a path: if it is the job's <code>cwd</code>, fix the folder; if it is the executable, fix <code>command</code> or the saved <code>PATH</code>. A tool missing inside <code>claude</code> shows as its own stderr and a non-zero exit.</span>
+    <li><div><span>Test the command the way launchd will run it: an empty environment plus the values the launcher's own parser reads from the <code>env_file</code>. Run it after the install step below, because it reads the <code>FACTORY_HOME</code> and <code>PATH</code> that <code>schedule install</code> saved in the launchd entry. It uses the job's executable and <code>job_env</code> with the prompt <code>say ok</code>, and it does not run the job's command, which is the whole pipeline. Write <code>cwd</code> and <code>env_file</code> as <code>~</code> or absolute paths: the tick reads <code>jobs.yaml</code> from its own folder, so a relative path can work in the wrapper and fail in the tick, and the probe refuses one. It approximates launchd's environment (<code>HOME</code> plus those two values). Read what it prints: <code>Not logged in</code> means the <code>env_file</code> lacks a credential. A <code>FileNotFoundError</code> names a path: if it is the job's <code>cwd</code>, fix the folder; if it is the executable, fix <code>command</code> or the saved <code>PATH</code>. A tool missing inside <code>claude</code> shows as its own stderr and a non-zero exit.</span>
       <div class="code"><pre>factory-python() { head -1 "$(command -v factory)" | cut -c3-; }
 "$(factory-python)" - &lt;&lt;'EOF'
 import os, plistlib, subprocess, sys
@@ -510,8 +510,8 @@ from factory_launcher.jobrun import job_env
 plist = Path("~/Library/LaunchAgents/com.factory.tick.plist").expanduser()
 saved = plistlib.loads(plist.read_bytes())["EnvironmentVariables"]   # FACTORY_HOME and PATH, saved by the install
 home = Path(saved["FACTORY_HOME"]).expanduser()
-os.chdir(home)   # the wrapper starts here, so a relative cwd or env_file resolves the same way
 job = next(j for j in jobs.load(home).jobs if j.id == "kb-daily")
+assert job.cwd.is_absolute() and (job.env_file is None or job.env_file.is_absolute()), "use ~ or an absolute path"
 launchd = {"HOME": os.environ["HOME"], **saved}   # launchd adds HOME; nothing else from your shell
 # Send only the prompt "say ok". Never run job.command: it is the whole pipeline.
 r = subprocess.run([job.command[0], "-p", "say ok"], cwd=job.cwd,
@@ -527,8 +527,9 @@ echo "exit $?"</pre></div><button class="tick" type="button">Mark done</button><
 launchctl bootout gui/$(id -u)/com.factory.tick 2>/dev/null   # a loaded entry keeps its old PATH until it is removed
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.factory.tick.plist</pre></div><button class="tick" type="button">Mark done</button></div></li>
     <li><div><span>Read the result. The state file holds <code>last_slot</code>, <code>last_started</code>, <code>last_finished</code>, <code>last_exit</code> and <code>reason</code>. The command's output goes to the log.</span>
-      <div class="code"><pre>cat ~/.factory/jobs/kb-daily.json
-tail ~/.factory/logs/job-kb-daily.log</pre></div><button class="tick" type="button">Mark done</button></div></li>
+      <div class="code"><pre>H="${FACTORY_HOME:-$HOME/.factory}"     # the home you installed the tick with
+cat "$H/jobs/kb-daily.json"
+tail "$H/logs/job-kb-daily.log"</pre></div><button class="tick" type="button">Mark done</button></div></li>
   </ol>
   <ul class="tight">
     <li><b>Catch-up.</b> A slot missed while the machine slept runs once, if it is at most <code>late_minutes</code> old (default 720). An older slot is skipped and logged as <code>job_missed</code> in <code>tick.log</code>. A slot that ran and failed is not run again.</li>
