@@ -10,8 +10,9 @@ github.event.before, because its checkout makes origin/main the pushed commit an
 tree with itself. An all-zero BEFORE (a new branch, a tag) has nothing to compare. Anything else fails closed.
 
 Waiver: a loss passes only when the guard finished (exit 1, a `tests:` line, a `LOST` line, no Traceback) and a file
-`docs/retro/<name>.json` that this pull request adds or changes has a non-empty `test_loss_allowed`. A push has no pull
-request to carry a reason, so a loss on a push always fails. Exit 0 passes, 1 fails.
+`docs/retro/<name>.json` that the change adds or modifies has a non-empty `test_loss_allowed`. A push is judged the same
+way over the commits it pushes: the pull request that merged those commits carried the same reason, and a push that
+refused it would turn `main` red after a merge its own waiver authorized (#574 re-review). Exit 0 passes, 1 fails.
 """
 import json
 import os
@@ -90,9 +91,6 @@ def main() -> int:
         return 0
     if not finished_loss_report(done.returncode, out):
         print("test guard: the guard failed to run to completion")
-        return 1
-    if not base_ref:
-        print("test guard: a push lost tests or assertions; only a pull request can carry a reason")
         return 1
     waived = [p for p in cost_files(base) if reason_at_head(p)]
     if waived:

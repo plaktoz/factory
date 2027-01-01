@@ -1083,3 +1083,17 @@ def test_main_reads_the_remote_once_so_a_second_request_cannot_fail_the_run(monk
     monkeypatch.setattr(cb, "run", lambda branch, tip, **kw: 0)
     assert cb.main([]) == 0
     assert len(calls) == 1
+
+
+def test_an_explicit_branch_the_pattern_does_not_read_fails_and_is_named(monkeypatch, capsys):
+    """#574 re-review: `--branch` with a name the pattern does not read printed "no batch" and exited 0, so #565's
+    silent success was reachable through the documented flag."""
+    ran = []
+    ls = "a\trefs/heads/integration-2027-01-01.rc1\n"
+    monkeypatch.setattr(cb, "_owner", lambda gh=None: OWNER)
+    monkeypatch.setattr(cb, "_repo", lambda: "github.com/plaktoz/factory")
+    monkeypatch.setattr(cb, "_run", lambda args: (ls, None))
+    monkeypatch.setattr(cb, "run", lambda branch, tip, **kw: ran.append(branch) or 0)
+    code = cb.main(["--branch", "integration-2027-01-01.rc1"])
+    seen = capsys.readouterr()
+    assert code == 1 and ran == [] and "integration-2027-01-01.rc1" in seen.err

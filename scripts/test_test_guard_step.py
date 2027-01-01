@@ -178,14 +178,24 @@ def test_a_push_to_main_is_judged_against_the_commit_it_replaced_not_against_its
     assert (tree / "guard-base.txt").read_text() == before
 
 
-def test_a_push_to_main_that_loses_a_test_fails_and_no_reason_can_waive_it(tmp_path):
+def test_a_push_that_loses_a_test_passes_when_the_pushed_commits_carry_a_reason(tmp_path):
+    """The merge that this push carries was waived by its own pull request. The same reason must hold on the push, or
+    `main` goes red after a merge the pull request was allowed to make (#574 re-review)."""
     tree = _repo(tmp_path, LOSS)
     before = _git(tree, "rev-parse", "HEAD")
-    _commit_cost(tree, "plaktoz-feat-x", {"test_loss_allowed": "a reason in a pushed file"})
+    _commit_cost(tree, "plaktoz-feat-x", {"test_loss_allowed": "a reason from the merged pull request"})
     _git(tree, "update-ref", "refs/remotes/origin/main", "HEAD")
     r = _push(tree, before)
-    assert r.returncode == 1, r.stdout + r.stderr
-    assert "only a pull request can carry a reason" in r.stdout
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_a_push_that_loses_a_test_with_no_reason_in_the_pushed_commits_fails(tmp_path):
+    tree = _repo(tmp_path, LOSS)
+    before = _git(tree, "rev-parse", "HEAD")
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "a push with no cost file")
+    _git(tree, "update-ref", "refs/remotes/origin/main", "HEAD")
+    r = _push(tree, before)
+    assert r.returncode == 1 and "no cost file" in r.stdout
 
 
 def test_a_push_with_no_before_commit_has_nothing_to_compare_and_passes(tmp_path):
@@ -303,3 +313,20 @@ def test_the_reason_is_read_from_the_commit_not_the_working_tree(tmp_path):
     _commit_cost(tree, "plaktoz-feat-x", {})
     (tree / "docs" / "retro" / "plaktoz-feat-x.json").write_text('{"test_loss_allowed": "typed after"}', encoding="utf-8")
     assert _run_step(tree).returncode == 1
+
+
+def test_the_workflow_step_calls_the_script_and_maps_both_events_it_needs():
+    """The #574 re-review: nothing read the workflow, so removing the step or breaking its BASE/BEFORE mapping left
+    every test here passing while CI enforcement was gone. The step must run the script and pass both variables."""
+    step = _step()
+    assert step["run"].strip() == "python3 -I scripts/test-guard-ci.py"
+    assert step["env"] == {"BASE": "${{ github.base_ref }}", "BEFORE": "${{ github.event.before }}"}
+
+
+def test_the_step_runs_on_pull_requests_and_on_pushes_to_main():
+    """Its two inputs only mean something on these events: base_ref on a pull request, event.before on a push."""
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    triggers = doc.get("on", doc.get(True))  # YAML reads a bare `on` as True
+    assert "pull_request" in triggers and triggers["push"]["branches"] == ["main"]
+    step = _step()
+    assert "if" not in step, "a skipped step counts as passing, so it must never be conditional"

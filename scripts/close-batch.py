@@ -418,9 +418,14 @@ def main(argv: list[str]) -> int:
         code = 0
         for branch, tip in found:
             code = max(code, run(branch, tip, owner=owner, repo=repo))
+        # #565: a batch the pattern does not read is named and fails the run, so nothing is left out unseen. An explicit
+        # --branch that the pattern does not read is the same case: it names a branch this script will not close (#574).
+        unread = unmatched_batch_names(heads)
+        if args.branch is not None and args.branch in unread:
+            print(f"close-batch: {args.branch} is not a batch name this script reads; it was skipped", file=sys.stderr)
+            return 1
         if args.branch is None:
-            # #565: a batch the pattern does not read is named and fails the run, so nothing is left out unseen.
-            for name in unmatched_batch_names(heads):
+            for name in unread:
                 print(f"close-batch: {name} is not a batch name this script reads; it was skipped", file=sys.stderr)
                 code = max(code, 1)
     except RuntimeError as e:  # a failed gh or git call decides nothing
