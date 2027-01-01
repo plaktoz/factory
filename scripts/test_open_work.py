@@ -244,3 +244,18 @@ def test_collect_skips_the_issues_an_open_round_claims(tmp_path, monkeypatch):
     monkeypatch.setattr(ow, "gh", lambda *a: answers[a[0]])
     got = {it["ref"]: it["bucket"] for it in ow.collect(tmp_path) if it["kind"] == "issue"}
     assert got == {"#1": "skip", "#2": "ready", "#3": "skip", "#4": "ready"}
+
+
+def test_an_issue_that_waits_on_an_open_pull_request_is_blocked_until_it_merges(tmp_path, monkeypatch):
+    # A low-risk fix that needs an item still in the integration batch is parked until the batch merges (process spec,
+    # "Low-risk work stays off it"). The batch is a pull request, so "blocked by #550" must count when #550 is one.
+    _round_repo(tmp_path)
+    waits = issue(5, body="Needs the batch. Blocked by #550.")
+    monkeypatch.setattr(ow, "gh", lambda *a: {"api": {"login": OWNER}, "issue": [issue(1), waits],
+                                              "pr": [{"number": 550, "body": "", "closingIssuesReferences": [], "files": []}]}[a[0]])
+    got = {it["ref"]: (it["bucket"], it["reason"]) for it in ow.collect(tmp_path) if it["kind"] == "issue"}
+    assert got["#5"] == ("blocked", "blocked by #550")
+    monkeypatch.setattr(ow, "gh", lambda *a: {"api": {"login": OWNER}, "issue": [issue(1), waits], "pr": []}[a[0]])
+    got = {it["ref"]: it["bucket"] for it in ow.collect(tmp_path) if it["kind"] == "issue"}
+    assert got["#5"] == "ready", "once the pull request has merged, the issue is ready again"
+
