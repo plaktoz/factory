@@ -139,6 +139,18 @@ class ReviewTest(unittest.TestCase):
         self.assertIn("claude finding", (folder / "skeptic.md").read_text())
         self.assertIn("401", (folder / "skeptic.codex.log").read_text())
 
+    def test_a_run_that_fell_back_to_claude_says_the_other_model_did_not_check_it(self):
+        """#359: every lens ran on Claude for two weeks and nothing said so outside meta.json."""
+        (self.repo / "new.py").write_text("x = 1\n")
+        p = self.review("run", "add x", FAKE_CODEX_FAIL="1")
+        self.assertIn("WARNING: skeptic ran on Claude", p.stdout)
+        self.assertIn("not a different model", p.stdout)
+
+    def test_a_run_that_stayed_on_codex_prints_no_fallback_warning(self):
+        (self.repo / "new.py").write_text("x = 1\n")
+        p = self.review("run", "add x")
+        self.assertNotIn("WARNING", p.stdout)
+
     def test_a_large_change_gets_all_three_lenses(self):
         for i in range(6):
             (self.repo / f"f{i}.py").write_text("x = 1\n" * 40)

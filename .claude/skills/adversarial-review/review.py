@@ -223,6 +223,12 @@ def run(intent):
     for lens in lenses:
         state = "ok" if ok[lens] else "TIMED OUT (partial)" if result[lens][1] else "FAILED (no output)"
         print(f"  {lens}: {used[lens]} {state}")
+    # #359: Codex failed for two weeks, every lens ran on Claude, and only meta.json said so. The cross-model check is
+    # the point of this review, so say plainly when it did not happen. The folder stays the first line of output.
+    for lens in lenses:
+        if used[lens] == "claude":
+            print(f"WARNING: {lens} ran on Claude, not a different model: see {lens}.codex.log for why Codex failed. "
+                  "Say so in the verdict.")
     return 0 if all(ok.values()) else 1
 
 
