@@ -9,7 +9,7 @@ A round is one task with one plan, one branch, one review and one pull request (
 
 ## Steps
 
-1. **Resume or collect.** Run `git fetch -q --prune origin`, then `mkdir -p .scratch/plan-round`. With `--prune`, a deleted round branch claims nothing. From the repo root run `python3 -I scripts/open-work.py collect --json > .scratch/plan-round/items.json`, then run it without `--json` to print the table.
+1. **Resume or collect.** Run `git fetch -q --prune origin`, then run the `close-batch` skill's dry run (`python3 -I scripts/close-batch.py --dry-run`). If it lists an issue to close, follow that skill now, so a finished issue never shows as `ready`. Then `mkdir -p .scratch/plan-round`. With `--prune`, a deleted round branch claims nothing. From the repo root run `python3 -I scripts/open-work.py collect --json > .scratch/plan-round/items.json`, then run it without `--json` to print the table.
    - A `skip` row that says `in flight: round branch <b> plans it` names an open round. Its items are claimed, and the other ready items are free for a new round. When the owner asked to pick up or resume the open work, resume the oldest open round first. Check out `<b>` and hold its plan to steps 5 and 6: if a box breaks the shape in step 5 or the plan has no review, fix that and push before step 7. Then go to step 7 with that plan, and say in the hand-over which round you resumed.
    - A `skip` row that says `delivered it; it waits on that round's merge` names a round whose pull request is open or sits in an integration batch. Leave it alone.
    - If a `ready` reason names an open pull request, that pull request changes the item's files. Put the item last in its lane, or leave it out.

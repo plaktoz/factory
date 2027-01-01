@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Close out a merged integration batch: close each issue its item comments finish (process spec, "Closing out a
+merged batch"). Run from the repo root.
+
+    python3 -I scripts/close-batch.py [--dry-run] [--branch integration-<date>]
+
+An item that merges into an `integration-*` branch writes `Refs #n` and names no issue in its title, and GitHub closes
+an issue only for a merge into the default branch, so nothing closes the issue when the owner merges the batch. The
+batch pull request carries one comment per item, by the owner's account: "Item: #<pr> (...). Finishes #a, #b and #c."
+Only the `Finishes` sentence counts. A `Refs` sentence or "Finishes no issue" names nothing to close.
+
+`parse_item` and `plan_close` are pure. `main` asks GitHub through `gh` and git, and decides nothing when `gh` fails:
+an error never reads as "not merged". A second run on a closed-out batch closes nothing (every issue is already closed).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+
+REPO_ITEM = re.compile(r"Item:?\s+(?:https://github\.com/[^/\s]+/[^/\s]+/pull/|#)(\d+)")
+FINISHES = re.compile(r"\bFinishes\b(?! no issue)([^.]*?)(?:\.(?=\s|$)|:|$)", re.IGNORECASE)
+
+
+def parse_item(body: str) -> tuple[int | None, list[int]]:
+    """(the item's pull request number or None, the issues its `Finishes` sentence names).
+
+    The sentence runs from `Finishes` to its first full stop or colon, so a later `Refs #3` is never read. A
+    sentence that starts `Finishes no issue` names none. The full stop must end a word, so `2.4.1` does not end it."""
+    m = REPO_ITEM.search(body)
+    item = int(m.group(1)) if m else None
+    issues: list[int] = []
+    for s in FINISHES.finditer(body):
+        issues += [int(n) for n in re.findall(r"#(\d+)", s.group(1))]
+    return item, list(dict.fromkeys(issues))
+
+
+class Plan:
+    """What to close and why not. A plain class: the tests load this file by path, and `@dataclass` needs the module in
+    `sys.modules`, which Python 3.13 does not find for such a load."""
+
+    def __init__(self) -> None:
+        self.close: dict[int, int] = {}  # issue -> the item pull request that finished it
+        self.already: list[int] = []
+        self.kept: list[int] = []  # kiv: the owner holds it
+        self.missing: list[int] = []  # named by a comment, but no such issue
+        self.refused: list[str] = []  # one line per comment that closes nothing, with the reason
+
+
+def merged_batch(prs: list[dict], *, tip: str) -> dict | None:
+    """The merged pull request into `main` whose head commit is the branch's tip, so an earlier batch of the same name
+    never counts (process spec, "One at a time")."""
+    return next((p for p in prs if p.get("headRefOid") == tip and p.get("mergedAt")), None)
+
+
+def plan_close(*, branch: str, batch_merged_at: str, comments: list[dict], owner: str, items: dict[int, dict],
+               in_main, issue_states: dict[int, str], kiv: set[int]) -> Plan:
+    """Which issues to close. Only the owner's account counts. An item must be merged into `branch`, with its merge
+    commit in `origin/main` (`in_main`), and before the batch did. A late item is sent back to `main`, not closed."""
+    plan = Plan()
+    for c in comments:
+        if (c.get("author") or {}).get("login") != owner:
+            continue
+        number, finished = parse_item(c.get("body") or "")
+        if number is None:
+            if finished:
+                plan.refused.append(f"a comment names no item pull request: {(c.get('body') or '')[:60]!r}")
+            continue
+        pr = items.get(number)
+        if pr is None:
+            plan.refused.append(f"#{number}: no such pull request, so it closes nothing")
+            continue
+        if pr.get("state") != "MERGED" or pr.get("baseRefName") != branch:
+            plan.refused.append(f"#{number}: not merged into {branch}, so it closes nothing")
+            continue
+        oid = (pr.get("mergeCommit") or {}).get("oid") or ""
+        if not in_main(oid):
+            plan.refused.append(f"#{number}: its merge commit is not in origin/main, so it closes nothing")
+            continue
+        if (pr.get("mergedAt") or "") > batch_merged_at:
+            plan.refused.append(f"#{number}: late, it merged after the batch did; send it back to main")
+            continue
+        for n in finished:
+            state = issue_states.get(n)
+            if state is None:
+                plan.missing.append(n)
+            elif n in kiv:
+                plan.kept.append(n)
+            elif state != "OPEN":
+                plan.already.append(n)
+            elif n not in plan.close:
+                plan.close[n] = number
+    return plan
+
+
+# --- GitHub and git: the only part that is not pure ---
+
+def _run(args: list[str]) -> tuple[str | None, str | None]:
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, f"{args[0]} failed: {e}"
+    return (r.stdout, None) if r.returncode == 0 else (None, f"{' '.join(args[:3])} failed: {r.stderr.strip()[:200]}")
+
+
+def _json(args: list[str]):
+    out, why = _run(args)
+    if why:
+        raise RuntimeError(why)
+    return json.loads(out or "null")
+
+
+def _owner() -> str:
+    return _json(["gh", "api", "user"])["login"]
+
+
+def integration_branches(ls_remote: str, *, only: str | None = None) -> list[tuple[str, str]]:
+    """(branch, tip) for each `integration-<date>` branch at the top level of `git ls-remote --heads` output. The
+    remote pattern `integration-*` also matches `plaktoz/integration-route-in-force`, which is not a batch."""
+    found = []
+    for line in ls_remote.splitlines():
+        tip, _, ref = line.partition("\t")
+        name = ref.removeprefix("refs/heads/")
+        if re.fullmatch(r"integration-\d{4}-\d{2}-\d{2}[a-z]?", name) and only in (None, name):
+            found.append((name, tip))
+    return found
+
+
+def batches(only: str | None) -> list[tuple[str, str]]:
+    out, why = _run(["git", "ls-remote", "--heads", "origin", "integration-*"])
+    if why:
+        raise RuntimeError(why)
+    return integration_branches(out, only=only)
+
+
+def run(branch: str, tip: str, *, owner: str, dry: bool) -> int:
+    prs = _json(["gh", "pr", "list", "--base", "main", "--head", branch, "--state", "merged", "--json",
+                 "number,headRefOid,mergedAt"])
+    batch = merged_batch(prs, tip=tip)
+    if batch is None:
+        print(f"{branch}: not a merged batch (no merged pull request into main has its tip {tip[:7]}), left alone")
+        return 0
+    data = _json(["gh", "pr", "view", str(batch["number"]), "--json", "comments"])
+    comments = data["comments"]
+    numbers = {parse_item(c.get("body") or "")[0] for c in comments if (c.get("author") or {}).get("login") == owner}
+    numbers.discard(None)
+    items = {}
+    for n in sorted(numbers):
+        out, why = _run(["gh", "pr", "view", str(n), "--json", "state,baseRefName,mergeCommit,mergedAt"])
+        if not why:
+            items[n] = json.loads(out)
+    wanted = {n for c in comments for n in parse_item(c.get("body") or "")[1]}
+    states, kiv = {}, set()
+    for n in sorted(wanted):
+        out, why = _run(["gh", "issue", "view", str(n), "--json", "state,labels"])
+        if not why:
+            d = json.loads(out)
+            states[n] = d["state"]
+            if any(label["name"] == "kiv" for label in d["labels"]):
+                kiv.add(n)
+
+    def in_main(oid: str) -> bool:
+        return bool(oid) and subprocess.run(["git", "merge-base", "--is-ancestor", oid, "origin/main"]).returncode == 0
+
+    plan = plan_close(branch=branch, batch_merged_at=batch["mergedAt"], comments=comments, owner=owner, items=items,
+                      in_main=in_main, issue_states=states, kiv=kiv)
+    print(f"{branch}: merged batch #{batch['number']}")
+    for n, item in sorted(plan.close.items()):
+        print(f"  close #{n} (finished by item #{item})")
+    for label, ns in (("already closed", plan.already), ("kiv, left open", plan.kept), ("no such issue", plan.missing)):
+        if ns:
+            print(f"  {label}: " + ", ".join(f"#{n}" for n in sorted(ns)))
+    for why in plan.refused:
+        print(f"  closes nothing: {why}")
+    if dry:
+        print("  dry run: nothing closed")
+        return 0
+    for n, item in sorted(plan.close.items()):
+        out, why = _run(["gh", "issue", "close", str(n), "--comment",
+                         f"Closed by hand at the close-out of batch #{batch['number']} ({branch}): finished by item "
+                         f"#{item}, merged into {branch} and in origin/main."])
+        print(f"  closed #{n}" if not why else f"  could not close #{n}: {why}")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--dry-run", action="store_true", help="print what would close, change nothing")
+    ap.add_argument("--branch", help="only this integration branch")
+    args = ap.parse_args(argv)
+    try:
+        owner = _owner()
+        found = batches(args.branch)
+        if not found:
+            print("no integration-* branch on origin")
+        for branch, tip in found:
+            run(branch, tip, owner=owner, dry=args.dry_run)
+    except RuntimeError as e:  # a failed gh or git call decides nothing
+        print(f"close-batch: {e}; nothing was closed", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
