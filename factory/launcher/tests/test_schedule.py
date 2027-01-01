@@ -189,3 +189,9 @@ def test_the_tick_plist_carries_the_installers_path_so_the_engine_finds_claude(h
     folder = tmp_path / "LaunchAgents"
     path = schedule.install("10m", home=home, target_dir=folder, system="Darwin")
     assert plistlib.loads(path.read_bytes())["EnvironmentVariables"]["PATH"] == "/opt/homebrew/bin:/usr/bin:/bin"
+
+
+def test_the_linux_tick_service_does_not_kill_a_job_the_tick_started(home, tmp_path):
+    folder = tmp_path / "systemd"
+    schedule.install("10m", home=home, target_dir=folder, system="Linux")
+    assert "KillMode=process" in (folder / f"{schedule.UNIT}.service").read_text()
