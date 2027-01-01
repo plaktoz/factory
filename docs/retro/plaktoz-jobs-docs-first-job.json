@@ -1,0 +1,182 @@
+{
+  "task": "jobs-docs-first-job",
+  "branch": "plaktoz/jobs-docs-first-job",
+  "base": "origin/main",
+  "sessions": [
+    "b282100d-47ec-4892-a761-35e87738521f"
+  ],
+  "commits": 3,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 56
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "prompt-workflow-2027-01-01"
+  ],
+  "time": {
+    "wall_s": 1248.8,
+    "buckets": {
+      "agent_think": 35.3,
+      "think_reply": 452.0,
+      "github": 54.0,
+      "investigate": 288.7,
+      "wait_machine": 55.4,
+      "run_tests": 27.3,
+      "records_checks": 1.3,
+      "commit_hooks": 6.7,
+      "wait_reply": 291.3,
+      "wait_permission": 36.8
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 154,
+      "output": 66985,
+      "cache_creation": 414305,
+      "cache_read": 7325410
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 44054,
+        "reread": 586673
+      },
+      "investigate": {
+        "new": 194846,
+        "reread": 5045503
+      },
+      "wait_machine": {
+        "new": 2575,
+        "reread": 209544
+      },
+      "run_tests": {
+        "new": 7860,
+        "reread": 444039
+      },
+      "records_checks": {
+        "new": 1111,
+        "reread": 94917
+      },
+      "commit_hooks": {
+        "new": 2072,
+        "reread": 230123
+      },
+      "think_reply": {
+        "new": 228926,
+        "reread": 714611
+      }
+    }
+  },
+  "prompts": {
+    "harness": 3,
+    "handoff": 1,
+    "steer": 2
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 6,
+    "interrupts": 0,
+    "secret_scans": 3,
+    "slow": [
+      [
+        120,
+        "python3 - <<'EOF'\nimport html, re\np='docs/guide.html'\ns=open"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 6.6,
+    "PostToolUse": 4.3,
+    "PostToolBatch": 4.4,
+    "PostToolUseFailure": 0.4,
+    "Stop": 3.7
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 1,
+      "s": 291.3
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 7,
+      "s": 41.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr view": {
+      "calls": 1,
+      "s": 1.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh auth status": {
+      "calls": 1,
+      "s": 31.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 2,
+      "s": 9.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 4,
+      "s": 14.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 1,
+      "s": 0.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 2,
+      "s": 1.7,
+      "pure_calls": 1,
+      "pure_s": 1.5
+    },
+    "gh pr list": {
+      "calls": 2,
+      "s": 2.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 1,
+      "s": 1.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 1,
+      "s": 3.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 0,
+    "s": 0.0
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 2,
+      "s": 44.4
+    }
+  }
+}
