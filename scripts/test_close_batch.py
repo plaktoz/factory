@@ -728,14 +728,15 @@ def test_the_script_source_has_no_write_verb_next_to_gh_or_a_subprocess():
             if "gh" in consts and verbs & set(consts):
                 offenders.append(consts)
     assert offenders == [], offenders
-    # the only functions that start a process are _run (gh and git reads), git_is_ancestor and is_reverted (git reads)
+    # the only functions that start a process are _run (gh and git reads) and the git reads, all listed below
     starters = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)
                 and any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr in ("run", "Popen", "call", "check_output")
                         for c in ast.walk(n))}
-    assert starters <= {"_run", "git_is_ancestor", "is_reverted"}, starters
-    imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | \
-        {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-    assert not imported & {"requests", "urllib", "http", "socket", "httpx", "aiohttp", "ftplib", "smtplib"}, imported
+    assert starters <= {"_run", "git_is_ancestor", "is_reverted", "batch_base", "push_repo_matches"}, starters
+    imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | \
+        {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+    network = {"requests", "urllib.request", "http", "http.client", "socket", "httpx", "aiohttp", "ftplib", "smtplib"}
+    assert not imported & network, imported  # urllib.parse is string parsing and is allowed
 
 
 def test_the_output_gives_a_session_the_exact_command_to_run(capsys):
@@ -895,15 +896,17 @@ def test_the_skill_says_a_hand_written_revert_message_is_not_found_by_the_script
 def test_the_output_prints_the_exact_history_range_from_the_batch_merge_to_main(capsys):
     """A fixed `-20` can push a hand-written revert out of view on a busy branch. The range is exact."""
     gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")], batch_merge="batchabc123456789")
-    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r")
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r",
+           base_of=lambda m: "0123456789abcdef")
     out = capsys.readouterr().out
-    assert "git log --oneline batchabc1234..origin/main" in out, out
+    assert "git log --oneline 0123456789ab..origin/main" in out, out
 
 
 def test_a_batch_with_no_merge_commit_says_the_range_cannot_be_printed(capsys):
     """A skipped check that prints nothing is a check nobody notices is missing."""
     gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
-    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r")
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r",
+           base_of=lambda m: None)
     out = capsys.readouterr().out
     assert "Check history:" in out and "cannot be printed" in out, out
 
@@ -923,3 +926,92 @@ def test_no_gh_command_in_the_skill_is_unbound():
     bare = [cmd for cmd in re.findall(r"`(gh [^`]+)`", skill) if "--repo" not in cmd]
     assert bare == [], bare
     assert "--oneline -20" not in skill and "-n 20" not in skill, "an arbitrary history length can hide a revert"
+
+
+# --- findings of the fourteenth adversarial review: the host is parsed, not searched for; the push URL; the whole range ---
+
+@pytest.mark.parametrize("url", [
+    "https://enterprise-github.com/o/r.git", "https://notgithub.com/o/r", "https://github.com.evil.io/o/r",
+    "https://github.company.com/o/r", "git@enterprise-github.com:o/r.git", "ssh://git@mygithub.com/o/r.git",
+    "https://evil.io/github.com/o/r", "https://user@evil.io/o/r?x=github.com/o/r",
+])
+def test_a_host_that_only_contains_github_com_is_refused(url):
+    with pytest.raises(RuntimeError, match="origin"):
+        cb.repo_of(url)
+
+
+@pytest.mark.parametrize("url", [
+    "https://github.com/o/r", "https://github.com/o/r.git", "https://www.github.com/o/r", "git@github.com:o/r.git",
+    "ssh://git@github.com/o/r.git", "https://user:tok@github.com/o/r.git", "git://github.com/o/r",
+])
+def test_every_real_github_form_of_origin_is_read(url):
+    assert cb.repo_of(url) == "o/r"
+
+
+def test_an_origin_whose_push_url_is_another_repository_is_refused(tmp_path):
+    """`git push origin --delete` goes to the push URL. The script reads the fetch URL, so a different push URL would
+    send a deletion somewhere the script never checked."""
+    import subprocess
+    def g(*a):
+        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
+    g("init", "-q", "-b", "main")
+    g("remote", "add", "origin", "https://github.com/o/r.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
+    g("config", "remote.origin.pushurl", "https://github.com/someone/else.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
+    g("config", "remote.origin.pushurl", "ssh://git@other.example/o/r.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
+
+
+def test_the_history_range_starts_at_the_base_the_batch_merged_onto(capsys):
+    """The range starts at main as it was before the batch, not at the batch's own merge commit."""
+    gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")], batch_merge="batchabc123456789")
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r",
+           base_of=lambda m: "forkpoint12345678")
+    out = capsys.readouterr().out
+    assert "git log --oneline forkpoint123..origin/main" in out and "batchabc1234" not in out, out
+
+
+def test_the_range_starts_at_main_as_it_was_before_the_batch_and_covers_a_revert_on_the_branch(tmp_path):
+    """A real topology: main, then an integration branch with an item merge and a commit that undoes it, then the batch
+    merged into main. The printed range must contain the branch's own revert, which the batch's merge commit hides."""
+    import subprocess
+    ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
+
+    g("init", "-q", "-b", "main")
+    g(*ident, "commit", "-q", "--allow-empty", "-m", "base")
+    g("checkout", "-q", "-b", "integration-x")
+    (tmp_path / "f.txt").write_text("item\n")
+    g("add", "f.txt")
+    g(*ident, "commit", "-q", "-m", "item")
+    (tmp_path / "f.txt").write_text("undone\n")
+    g(*ident, "commit", "-q", "-am", "undo the item by hand, no standard message")
+    g("checkout", "-q", "main")
+    g(*ident, "merge", "-q", "--no-ff", "-m", "Merge batch", "integration-x")
+    batch_merge = g("rev-parse", "HEAD")
+    before = g("rev-parse", "HEAD^1")
+    g(*ident, "commit", "-q", "--allow-empty", "-m", "later work")
+    assert cb.batch_base(batch_merge, cwd=str(tmp_path)) == before
+    hand_revert = g("log", "--format=%H", "--grep=undo the item")
+    assert hand_revert in g("log", "--format=%H", f"{before}..HEAD").split(), "the range must contain the branch's revert"
+    assert hand_revert not in g("log", "--format=%H", f"{batch_merge}..HEAD").split(), "the old range hid it"
+
+
+def test_the_output_refuses_to_suggest_deleting_a_branch_when_the_push_url_is_another_repository(capsys):
+    gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r", base_of=lambda m: "abc",
+           push_matches=lambda repo: False)
+    out = capsys.readouterr().out
+    assert "Delete the branch, only after the owner says so" not in out, "no runnable delete line"
+    assert "Do not delete the branch" in out and "push URL" in out and "another repository" in out, out
+
+
+def test_the_output_prints_the_delete_command_only_when_the_push_url_is_the_checked_repository(capsys):
+    gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r", base_of=lambda m: "abc",
+           push_matches=lambda repo: True)
+    out = capsys.readouterr().out
+    assert "Delete the branch, only after the owner says so: git push origin --delete integration-x" in out, out

@@ -216,13 +216,41 @@ def flag_repo(repo: str) -> str:
     return repo if "/" not in repo or repo.count("/") > 1 else f"github.com/{repo}"
 
 
+GITHUB_HOSTS = {"github.com", "www.github.com"}
+SCP_URL = re.compile(r"^(?:[\w.-]+@)?([\w.-]+):(?!//)([^/\s][^\s]*)$")  # git@github.com:owner/name.git
+
+
 def repo_of(url: str) -> str:
-    """`owner/name` from an origin URL. A URL that is not a GitHub repository raises, because without the repository an
-    item link to another repository would be read as a pull request here, and a failed lookup decides nothing."""
-    m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?\s*$", (url or "").strip())
-    if not m:
-        raise RuntimeError(f"cannot read a GitHub repository from the URL of origin ({(url or '').strip()[:60]!r})")
-    return m.group(1)
+    """`owner/name` from an origin URL on github.com. The host is parsed and compared whole: `enterprise-github.com`,
+    `github.com.evil.io` and a path that merely contains `github.com` are refused. Anything that is not a GitHub
+    repository raises, because without the repository an item link to another repository would be read as a pull
+    request here, and a failed lookup decides nothing."""
+    from urllib.parse import urlsplit
+    url = (url or "").strip()
+    host = path = ""
+    m = SCP_URL.match(url)
+    if m and "://" not in url:
+        host, path = m.group(1), m.group(2)
+    else:
+        parts = urlsplit(url)
+        host, path = (parts.hostname or ""), parts.path
+    path = path.lstrip("/").removesuffix(".git").rstrip("/")
+    if host.lower() not in GITHUB_HOSTS or not re.fullmatch(r"[\w.-]+/[\w.-]+", path):
+        raise RuntimeError(f"cannot read a GitHub repository from the URL of origin ({url[:60]!r})")
+    return path
+
+
+def push_repo_matches(repo: str, *, cwd: str | None = None) -> bool:
+    """True when origin's PUSH url names the same repository as its fetch url. `git push origin --delete` goes to the
+    push url, and `remote.origin.pushurl` can point anywhere, so a deletion approved for the repository the script
+    checked could land somewhere it never looked."""
+    out = subprocess.run(["git", "remote", "get-url", "--push", "origin"], capture_output=True, text=True, cwd=cwd)
+    if out.returncode != 0:
+        raise RuntimeError("git could not read origin's push URL")
+    try:
+        return repo_of(out.stdout) == repo
+    except RuntimeError:
+        return False
 
 
 def _repo() -> str:
@@ -289,7 +317,16 @@ def git_is_ancestor(oid: str) -> int:
     return subprocess.run(["git", "merge-base", "--is-ancestor", oid, "origin/main"], capture_output=True).returncode
 
 
-def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancestor, repo: str | None = None) -> int:
+def batch_base(batch_merge: str, *, cwd: str | None = None) -> str | None:
+    """`main` as it was before the batch merged: the first parent of the batch pull request's merge commit. The
+    integration branch's own commits (an item, and a commit that undoes it by hand) lie between this and the merge, so
+    a range that starts at the merge commit hides them."""
+    out = subprocess.run(["git", "rev-parse", f"{batch_merge}^1"], capture_output=True, text=True, cwd=cwd)
+    return out.stdout.strip() or None if out.returncode == 0 else None
+
+
+def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancestor, repo: str | None = None,
+        base_of=batch_base, push_matches=push_repo_matches) -> int:
     """List what one merged batch finished. `gh` takes an argv and returns (stdout, None) or (None, why); `is_ancestor`
     takes a commit and returns git's exit code. Both default to the real calls, and the tests pass fakes. Nothing is
     written to GitHub."""
@@ -338,17 +375,24 @@ def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancest
     flag = f" --repo {flag_repo(repo)}" if repo else ""  # the commands a session runs name the repository the script checked
     print(f"  Read with: gh pr view {batch['number']}{flag} --comments")
     merge = (batch.get("mergeCommit") or {}).get("oid")
-    if merge:  # the whole history a revert could sit in, from the batch's own merge to now
-        print(f"  Check history: git log --oneline {merge[:12]}..origin/main")
+    base = base_of(merge) if merge else None
+    if base:  # the whole history a revert could sit in: main before the batch, to now
+        print(f"  Check history: git log --oneline {base[:12]}..origin/main")
     else:  # say so: a skipped check that prints nothing is a check nobody notices is missing
-        print("  Check history: the batch pull request has no merge commit, so the range cannot be printed; "
-              "read `git log origin/main` since the batch merged")
+        print("  Check history: the batch's merge commit or its first parent cannot be found, so the range cannot be "
+              "printed; read `git log origin/main` since the branch was made")
     print(f"  Open pull requests on the branch: gh pr list --base {branch}{flag}")
     print(f"  For each one, turn auto-merge off then move it to main: gh pr merge <n>{flag} --disable-auto; "
           f"gh pr edit <n>{flag} --base main")
     for n, item in sorted(plan.close.items()):
         print(f"  close #{n}: finished by item #{item}. Read its comment, then run: gh issue close {n}{flag} --comment "
               f"\"Closed by hand at the close-out of batch #{batch['number']} ({branch}): finished by item #{item}.\"")
+    if repo:
+        if push_matches(repo):
+            print(f"  Delete the branch, only after the owner says so: git push origin --delete {branch}")
+        else:
+            print(f"  Do not delete the branch: origin's push URL is not {repo}. `git push origin --delete` goes to the "
+                  "push URL, which this script did not check, so the deletion would land in another repository.")
     for label, ns in (("already closed", plan.already), ("kiv, left open", plan.kept), ("no such issue", plan.missing)):
         if ns:
             print(f"  {label}: " + ", ".join(f"#{n}" for n in sorted(ns)))
