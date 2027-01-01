@@ -8,7 +8,8 @@ Buckets, decided by the first rule that fits (`classify_issue` holds the order):
   skip      labelled `kiv`, or an open pull request already carries it
   decision  labelled `question`, a spec the owner has not approved (a `[Spec]` title, or a body with all four spec
             fields), a proposed ADR, or a decision-sweep answer marked NOT SURE
-  blocked   names an open issue it is blocked by or depends on, or a plan box that waits on something
+  blocked   names an open issue or pull request it is blocked by or depends on (a batch pull request blocks the low-risk
+            work that needs an item in it), or a plan box that waits on something
   ready     everything else from GitHub: work a session can start now
   judge     a `docs/tasks.md` item; its prose says what it waits on, so the agent reads it and moves it
 
@@ -184,7 +185,9 @@ def collect(root: Path) -> list[dict]:
             sys.exit(f"open-work: {LIMIT} open {name} or more; raise LIMIT so none is left out")
     flight = in_flight_issues(prs)
     pr_paths = {f["path"]: pr["number"] for pr in prs for f in pr.get("files") or []}
-    open_nums = {i["number"] for i in issues}
+    # An open pull request can block an issue too: low-risk work that needs an item still in the integration batch waits for
+    # that batch's pull request to merge (process spec, "Low-risk work stays off it"), and a batch is a pull request.
+    open_nums = {i["number"] for i in issues} | {pr["number"] for pr in prs}
     out = [classify_issue(i, owner=owner, open_issues=open_nums, in_flight=flight, exists=exists) for i in issues]
     flag_open_pr_files(out, pr_paths)
     for adr in sorted((root / "docs/adr").glob("*.md")):
