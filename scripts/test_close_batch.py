@@ -765,3 +765,39 @@ def test_run_gets_its_gh_from_make_gh_so_a_write_it_tries_is_refused(monkeypatch
     go_gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
     cb.run("integration-x", "tip", owner=OWNER, gh=go_gh, is_ancestor=lambda oid: 0, repo="o/r")
     assert len(built) == 1 and built[0][1] == "o/r", "run() must build its gh with make_gh"
+
+
+# --- findings of the tenth adversarial review: what the script tells a session to run is bound to the repository too ---
+
+def _listing(repo, capsys):
+    gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo=repo)
+    return capsys.readouterr().out
+
+
+def test_the_printed_close_command_names_the_repository(capsys):
+    out = _listing("plaktoz/factory", capsys)
+    assert "gh issue close 9 --repo plaktoz/factory --comment" in out
+
+
+def test_the_printed_command_to_read_the_comment_names_the_repository_and_the_batch(capsys):
+    out = _listing("plaktoz/factory", capsys)
+    assert "gh pr view 9 --repo plaktoz/factory --comments" in out
+
+
+def test_without_a_known_repository_the_printed_command_has_no_repo_flag(capsys):
+    out = _listing(None, capsys)
+    assert "gh issue close 9 --comment" in out and "--repo" not in out
+
+
+def test_every_printed_gh_command_in_the_output_names_the_same_repository(capsys):
+    out = _listing("plaktoz/factory", capsys)
+    cmds = [line for line in out.split("run: ") if line.startswith("gh ")] + \
+           [part for part in out.split("Read with: ")[1:]]
+    assert cmds and all("--repo plaktoz/factory" in cmd for cmd in cmds), cmds
+
+
+def test_the_skill_tells_a_session_to_read_every_comment_for_a_revert_and_to_run_commands_as_printed():
+    skill = (Path(__file__).resolve().parent.parent / ".claude/skills/close-batch/SKILL.md").read_text()
+    assert "revert" in skill and "Read every item comment" in skill
+    assert "exactly as printed" in skill and "--repo" in skill

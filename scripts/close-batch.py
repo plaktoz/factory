@@ -305,8 +305,10 @@ def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancest
     plan = plan_close(branch=branch, batch_merged_at=batch["mergedAt"], comments=comments, owner=owner, items=items,
                       in_main=in_main, issue_states=states, kiv=kiv, repo=repo)
     print(f"{branch}: merged batch #{batch['number']}")
+    flag = f" --repo {repo}" if repo else ""  # the commands a session runs name the repository the script checked
+    print(f"  Read with: gh pr view {batch['number']}{flag} --comments")
     for n, item in sorted(plan.close.items()):
-        print(f"  close #{n}: finished by item #{item}. Read its comment, then run: gh issue close {n} --comment "
+        print(f"  close #{n}: finished by item #{item}. Read its comment, then run: gh issue close {n}{flag} --comment "
               f"\"Closed by hand at the close-out of batch #{batch['number']} ({branch}): finished by item #{item}.\"")
     for label, ns in (("already closed", plan.already), ("kiv, left open", plan.kept), ("no such issue", plan.missing)):
         if ns:
