@@ -5,9 +5,9 @@
   "sessions": [
     "b282100d-47ec-4892-a761-35e87738521f"
   ],
-  "commits": 9,
+  "commits": 11,
   "lines": {
-    "product": 290,
+    "product": 335,
     "spec": 4,
     "process": 18
   },
@@ -16,16 +16,16 @@
     "prompt-workflow-2027-01-01"
   ],
   "time": {
-    "wall_s": 13237.2,
+    "wall_s": 13497.8,
     "buckets": {
       "agent_think": 35.3,
-      "think_reply": 2338.2,
+      "think_reply": 2399.4,
       "github": 478.2,
-      "investigate": 1101.4,
-      "wait_machine": 1561.1,
-      "run_tests": 549.0,
+      "investigate": 1114.5,
+      "wait_machine": 1652.5,
+      "run_tests": 640.2,
       "records_checks": 21.2,
-      "commit_hooks": 44.6,
+      "commit_hooks": 48.4,
       "wait_reply": 3749.7,
       "wait_permission": 36.8,
       "mixed_shell": 3230.4,
@@ -37,10 +37,10 @@
   },
   "tokens": {
     "main": {
-      "input": 904,
-      "output": 353302,
-      "cache_creation": 5960001,
-      "cache_read": 112925295
+      "input": 936,
+      "output": 360480,
+      "cache_creation": 5973992,
+      "cache_read": 120134995
     },
     "subagent": {
       "input": 0,
@@ -54,24 +54,24 @@
         "reread": 6081370
       },
       "investigate": {
-        "new": 2668589,
-        "reread": 57737011
+        "new": 2679237,
+        "reread": 62049305
       },
       "wait_machine": {
         "new": 14762,
         "reread": 3120832
       },
       "run_tests": {
-        "new": 355730,
-        "reread": 12256840
+        "new": 364598,
+        "reread": 14667255
       },
       "records_checks": {
         "new": 593012,
         "reread": 1305204
       },
       "commit_hooks": {
-        "new": 28003,
-        "reread": 3565518
+        "new": 29688,
+        "reread": 4052509
       },
       "think_reply": {
         "new": 410496,
@@ -100,7 +100,7 @@
     }
   },
   "prompts": {
-    "harness": 18,
+    "harness": 19,
     "handoff": 1,
     "steer": 2,
     "deliver": 5,
@@ -196,9 +196,9 @@
   },
   "hooks": {
     "SessionStart": 0.2,
-    "PreToolUse": 35.8,
-    "PostToolUse": 27.6,
-    "PostToolBatch": 27.2,
+    "PreToolUse": 37.4,
+    "PostToolUse": 28.6,
+    "PostToolBatch": 28.1,
     "PostToolUseFailure": 0.5,
     "Stop": 27.0
   },
@@ -243,8 +243,8 @@
       "pure_s": 0.0
     },
     "pytest": {
-      "calls": 59,
-      "s": 712.5,
+      "calls": 64,
+      "s": 781.5,
       "pure_calls": 5,
       "pure_s": 3.9
     },
@@ -255,8 +255,8 @@
       "pure_s": 0.0
     },
     "git commit": {
-      "calls": 34,
-      "s": 214.7,
+      "calls": 35,
+      "s": 214.9,
       "pure_calls": 2,
       "pure_s": 2.8
     },
@@ -321,8 +321,8 @@
   },
   "notify_gaps": {
     "idle": {
-      "n": 17,
-      "s": 495.3
+      "n": 18,
+      "s": 586.7
     }
   }
 }
