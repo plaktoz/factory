@@ -1,11 +1,12 @@
-"""#574 review: the `test guard` step in docs-checks.yml runs the workflow's own `run:` text under the shell GitHub uses
-for `run:` steps (`bash --noprofile --norc -eo pipefail`), in a real scratch git repository with a stub guard. A
-justified loss must pass there, a guard crash must fail, and a loss inherited from an item already merged into an
-integration batch must be judged against the pull request's own base, not against main.
+"""#574 review: scripts/test-guard-ci.py, which the `test guard` step of docs-checks.yml calls, run in a real scratch git
+repository with a stub guard beside it. A justified loss must pass, a guard crash must fail, a loss inherited from an
+item already merged into an integration batch must be judged against the pull request's own base, and a file name
+must never be split or re-joined into another path. The workflow step itself is one line and is checked for that.
 """
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 WORKFLOW = REPO / ".github" / "workflows" / "docs-checks.yml"
-pytestmark = pytest.mark.skipif(shutil.which("bash") is None or shutil.which("git") is None, reason="needs bash and git")
+pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
 LOSS = ('import sys\nprint("tests: 2 at b, 1 now; checks: 3 at b, 2 now")\n'
         'print("LOST tests/x.py::test_a: the test is gone")\nsys.exit(1)\n')
@@ -30,10 +31,13 @@ LARGE_LOSS = ('import sys\nprint("tests: 10000 at b, 0 now")\n'
 RECORD_BASE = 'import sys, pathlib\npathlib.Path("guard-base.txt").write_text(" ".join(sys.argv[1:]))\n'
 
 
-def _step_script() -> str:
+CI_SCRIPT = REPO / "scripts" / "test-guard-ci.py"
+
+
+def _step() -> dict:
     steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["docs-checks"]["steps"]
     (step,) = [s for s in steps if s.get("name") == "test guard"]
-    return step["run"]
+    return step
 
 
 def _git(tree: Path, *args: str) -> str:
@@ -49,6 +53,7 @@ def _repo(tmp_path: Path, guard_body: str) -> Path:
     (tree / "docs" / "retro").mkdir(parents=True)
     _git(tree, "init", "-q", "-b", "main")
     (tree / "scripts" / "test-guard.py").write_text(guard_body, encoding="utf-8")
+    shutil.copy(CI_SCRIPT, tree / "scripts" / "test-guard-ci.py")
     (tree / "docs" / "retro" / ".keep").write_text("", encoding="utf-8")
     _git(tree, "add", "-A")
     _git(tree, "commit", "-q", "-m", "base")
@@ -62,10 +67,13 @@ def _commit_cost(tree: Path, name: str, record: dict) -> None:
     _git(tree, "commit", "-q", "-m", f"cost file {name}")
 
 
+def _exec(tree: Path, **env: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, "-I", str(tree / "scripts" / "test-guard-ci.py")], cwd=tree,
+                          env={"PATH": "/usr/bin:/bin", "HOME": str(tree), **env}, capture_output=True, text=True)
+
+
 def _run_step(tree: Path, base: str = "main") -> subprocess.CompletedProcess:
-    env = {"PATH": "/usr/bin:/bin", "BASE": base, "RUNNER_TEMP": str(tree), "HOME": str(tree)}
-    return subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", _step_script()],
-                          cwd=tree, env=env, capture_output=True, text=True)
+    return _exec(tree, BASE=base, BEFORE="")
 
 
 def test_a_clean_guard_passes(tmp_path):
@@ -155,9 +163,7 @@ def test_a_large_loss_report_is_read_without_a_broken_pipe_and_still_waived(tmp_
 
 def _push(tree: Path, before: str) -> subprocess.CompletedProcess:
     """A push to main: no base_ref, and `before` is the commit the push replaced (as github.event.before)."""
-    env = {"PATH": "/usr/bin:/bin", "BASE": "", "BEFORE": before, "RUNNER_TEMP": str(tree), "HOME": str(tree)}
-    return subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", _step_script()],
-                          cwd=tree, env=env, capture_output=True, text=True)
+    return _exec(tree, BASE="", BEFORE=before)
 
 
 def test_a_push_to_main_is_judged_against_the_commit_it_replaced_not_against_itself(tmp_path):
@@ -243,3 +249,28 @@ def test_a_push_with_an_empty_before_fails_closed_and_does_not_pass_a_loss(tmp_p
     tree = _repo(tmp_path, LOSS)
     r = _push(tree, "")
     assert r.returncode == 1 and "failing closed" in r.stdout
+
+
+def test_a_newline_in_a_name_cannot_make_an_old_cost_file_waive_a_new_loss(tmp_path):
+    """The #574 re-review's high finding (three lenses): a name with a newline, `docs/retro/old.json<LF>extra.json`,
+    was split by `tr`, and the untouched `old.json`, with its old reason, waived this pull request's loss."""
+    tree = _repo(tmp_path, LOSS)
+    _commit_cost(tree, "old", {"test_loss_allowed": "an earlier item's reason"})
+    _git(tree, "update-ref", "refs/remotes/origin/main", "HEAD")  # old.json is now part of the base
+    (tree / "docs" / "retro" / "old.json\nextra.json").write_text("{}", encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "a name with a newline")
+    r = _run_step(tree)
+    assert r.returncode == 1, r.stdout + r.stderr
+
+
+def test_a_name_that_embeds_another_cost_file_name_cannot_borrow_its_reason(tmp_path):
+    """The same bug in its other form: `docs/retro/junk<LF>docs/retro/<existing>.json` must not pick up the existing
+    file's reason."""
+    tree = _repo(tmp_path, LOSS)
+    _commit_cost(tree, "plaktoz-round", {"test_loss_allowed": "a reason from another item"})
+    _git(tree, "update-ref", "refs/remotes/origin/main", "HEAD")
+    (tree / "docs" / "retro" / "junk\ndocs-retro-plaktoz-round.json").write_text("{}", encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "embedded name")
+    assert _run_step(tree).returncode == 1
