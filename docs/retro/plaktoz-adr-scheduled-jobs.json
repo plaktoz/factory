@@ -5,7 +5,7 @@
   "sessions": [
     "65d0d37c-f42e-4933-b679-86ebe8bb94cb"
   ],
-  "commits": 5,
+  "commits": 7,
   "lines": {
     "product": 0,
     "spec": 5,
@@ -16,28 +16,29 @@
     "prompt-workflow-2027-01-01"
   ],
   "time": {
-    "wall_s": 18503.9,
+    "wall_s": 18580.9,
     "buckets": {
-      "think_reply": 731.1,
+      "think_reply": 761.1,
       "github": 46.9,
-      "investigate": 64.4,
+      "investigate": 73.4,
       "ask_owner": 3.7,
       "wait_question": 280.4,
       "away": 17145.0,
       "wait_reply": 115.8,
       "records_checks": 29.9,
       "write_adr": 24.7,
-      "commit_hooks": 7.8,
-      "mixed_shell": 32.2,
-      "wait_machine": 22.0
+      "commit_hooks": 30.9,
+      "mixed_shell": 44.9,
+      "wait_machine": 22.0,
+      "push_hooks": 2.2
     }
   },
   "tokens": {
     "main": {
-      "input": 112,
-      "output": 77755,
-      "cache_creation": 673803,
-      "cache_read": 5336100
+      "input": 122,
+      "output": 82300,
+      "cache_creation": 679399,
+      "cache_read": 6141242
     },
     "subagent": {
       "input": 0,
@@ -51,8 +52,8 @@
         "reread": 683093
       },
       "investigate": {
-        "new": 551461,
-        "reread": 2435856
+        "new": 554170,
+        "reread": 2597463
       },
       "ask_owner": {
         "new": 5405,
@@ -71,12 +72,16 @@
         "reread": 239981
       },
       "commit_hooks": {
-        "new": 3982,
-        "reread": 106263
+        "new": 8610,
+        "reread": 426652
       },
       "mixed_shell": {
-        "new": 5302,
-        "reread": 384630
+        "new": 6929,
+        "reread": 548709
+      },
+      "push_hooks": {
+        "new": 1187,
+        "reread": 159067
       }
     }
   },
@@ -105,6 +110,12 @@
       "id": "2027-01-01-scheduled-jobs-in-the-launcher",
       "importance": "high",
       "category": "spec and design",
+      "commit": "6c6d38603"
+    },
+    {
+      "id": "2027-01-01-scheduled-jobs-in-the-launcher",
+      "importance": "high",
+      "category": "spec and design",
       "commit": "2ea9fcdc6"
     },
     {
@@ -123,7 +134,7 @@
   "friction": {
     "tool_errors": 1,
     "interrupts": 0,
-    "secret_scans": 3,
+    "secret_scans": 6,
     "slow": [
       [
         280,
@@ -133,9 +144,9 @@
   },
   "hooks": {
     "SessionStart": 0.4,
-    "PreToolUse": 5.8,
-    "PostToolUse": 4.0,
-    "PostToolBatch": 3.2,
+    "PreToolUse": 6.4,
+    "PostToolUse": 4.3,
+    "PostToolBatch": 3.5,
     "Stop": 2.3,
     "PostToolUseFailure": 0.1
   },
@@ -174,8 +185,8 @@
       "pure_s": 0.0
     },
     "records": {
-      "calls": 7,
-      "s": 25.6,
+      "calls": 8,
+      "s": 31.9,
       "pure_calls": 1,
       "pure_s": 0.3
     },
@@ -186,14 +197,14 @@
       "pure_s": 0.0
     },
     "git commit": {
-      "calls": 3,
-      "s": 26.2,
+      "calls": 6,
+      "s": 36.4,
       "pure_calls": 0,
       "pure_s": 0.0
     },
     "git push": {
-      "calls": 1,
-      "s": 16.2,
+      "calls": 2,
+      "s": 16.4,
       "pure_calls": 0,
       "pure_s": 0.0
     },
