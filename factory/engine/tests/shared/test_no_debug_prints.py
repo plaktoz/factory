@@ -22,14 +22,21 @@ def _is_main_guard(node: ast.AST) -> bool:
             and test.comparators[0].value == "__main__")
 
 
+def _is_print(func: ast.expr) -> bool:
+    """`print(...)`, or `builtins.print(...)` through the module name (the usual way to reach it past a local name)."""
+    if isinstance(func, ast.Name):
+        return func.id == "print"
+    return isinstance(func, ast.Attribute) and func.attr == "print" and isinstance(func.value, ast.Name) \
+        and func.value.id == "builtins"
+
+
 def _print_calls(path: Path) -> list[int]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     # Only the body of a top-level entry point is exempt. Its `else` runs on import and is not exempt, and a
     # main-style test inside a function is a debug branch.
     in_main = {id(n) for top in tree.body if _is_main_guard(top) for stmt in top.body for n in ast.walk(stmt)}
     return [n.lineno for n in ast.walk(tree)
-            if id(n) not in in_main
-            and isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print"]
+            if id(n) not in in_main and isinstance(n, ast.Call) and _is_print(n.func)]
 
 
 def test_no_engine_module_outside_the_cli_calls_print():
@@ -80,6 +87,19 @@ def test_the_else_of_a_main_guard_runs_on_import_and_is_not_exempt(tmp_path):
     f = tmp_path / "else.py"
     f.write_text('if __name__ == "__main__":\n    pass\nelse:\n    print("import-time")\n', encoding="utf-8")
     assert _print_calls(f) == [4]
+
+
+def test_a_print_reached_through_the_builtins_module_is_a_debug_print(tmp_path):
+    """The #574 review: `builtins.print(...)` writes to stdout and a bare-name check missed it."""
+    f = tmp_path / "qualified.py"
+    f.write_text('import builtins\n\ndef route():\n    builtins.print("GATE_FAIL")\n', encoding="utf-8")
+    assert _print_calls(f) == [4]
+
+
+def test_an_attribute_named_print_on_another_object_is_not_a_debug_print(tmp_path):
+    f = tmp_path / "other.py"
+    f.write_text('def route(report):\n    report.print("ok")\n    logger.print("ok")\n', encoding="utf-8")
+    assert _print_calls(f) == []
 
 
 def test_a_main_guard_nested_in_a_function_is_not_exempt(tmp_path):
