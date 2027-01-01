@@ -26,6 +26,18 @@ SPAN = re.compile(r"(`+)[^`].*?(?<!`)\1(?!`)|(`+)`\2", re.DOTALL)
 LINE_MARKUP = re.compile(r"^(?:[ \t]*>.*|(?: {4}|\t).*)$", re.MULTILINE)  # a quote line, an indented code line
 
 
+# Block-level markup can hide a line from a reader: a fence, an HTML tag or comment, a quote line, an indented block.
+# A comment that has any of it is ambiguous and closes nothing: a session closes its issues by hand. Inline code in
+# prose is normal (four of the twelve real comments quote a commit or a path) and is only removed by `plain`.
+BLOCK_MARKUP = re.compile(r"^[ \t]{0,3}(?:`{3,}|~{3,})|<(?:[A-Za-z][A-Za-z0-9-]*[\s/>]|/[A-Za-z]|!--)|^[ \t]*>|^(?: {4}|\t)",
+                          re.MULTILINE)
+
+
+def has_markup(body: str) -> bool:
+    """True when the comment holds a fence, an HTML tag or comment, a quote line or an indented block."""
+    return bool(BLOCK_MARKUP.search(body))
+
+
 def plain(body: str) -> str:
     """The comment's own words: fenced code, code spans of any backtick length, blockquote lines and indented code
     lines removed. Text inside them is quoted or an example, not the item's status, and a bracket inside a code span
@@ -82,11 +94,14 @@ def parse_item(body: str, repo: str | None = None) -> tuple[int | None, list[int
     sentence, a `finishes` inside another sentence or the item's description, a list followed by a clause, quoted or
     code text, and "Finishes no issue" each name nothing. An item link to another repository (`repo` is this one,
     as `owner/name`) names no item, because its number is not a pull request here."""
+    ambiguous = has_markup(body)
     body = plain(body)
     m = REPO_ITEM.search(body)
     item = int(m.group(2)) if m else None
     if m and m.group(1) and repo and m.group(1).lower() != repo.lower():
         item = None
+    if ambiguous:
+        return item, []
     issues = _closes_lines(body)
     if issues is None:
         issues = []
@@ -230,7 +245,12 @@ def run(branch: str, tip: str, *, owner: str, dry: bool, gh=None, is_ancestor=gi
         repo: str | None = None) -> int:
     """Close out one branch. `gh` takes an argv and returns (stdout, None) or (None, why); `is_ancestor` takes a commit
     and returns git's exit code. Both default to the real calls, and the tests pass fakes."""
-    gh = gh or _run
+    gh_raw = gh or _run
+
+    def gh(args):
+        """Every call names the repository, so a `GH_REPO` in the environment cannot point `gh` at a fork whose
+        comments and issues then pass checks made against origin's git history."""
+        return gh_raw(args + ["--repo", repo]) if repo else gh_raw(args)
 
     def ask(args):
         return lookup(gh, args)

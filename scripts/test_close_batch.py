@@ -188,7 +188,7 @@ def test_a_closes_line_wins_over_a_finishes_sentence():
 
 def test_a_closes_line_inside_code_or_a_quote_is_ignored():
     assert cb.parse_item("Item: #5 (x).\n> Closes: #9\nCloses: none") == (5, [])
-    assert cb.parse_item("Item: #5 (x).\n```\nCloses: #9\n```\nCloses: #1") == (5, [1])
+    assert cb.parse_item("Item: #5 (x).\n```\nCloses: #9\n```\nCloses: #1") == (5, []), "a fence makes it ambiguous"
 
 
 def test_a_closes_line_with_words_on_it_closes_nothing():
@@ -454,7 +454,7 @@ def test_a_blockquote_does_not_hide_a_later_closes_none():
 
 
 def test_a_blockquote_ends_at_its_own_line():
-    assert cb.parse_item("Item: #5 (x).\n> Old wording\nCloses: #1") == (5, [1])
+    assert cb.parse_item("Item: #5 (x).\n> Old wording\nCloses: #1") == (5, []), "a quote line makes it ambiguous"
 
 
 def test_a_double_backtick_code_span_is_ignored():
@@ -464,7 +464,7 @@ def test_a_double_backtick_code_span_is_ignored():
 def test_an_indented_code_block_is_ignored():
     assert cb.parse_item("Item: #5 (x).\n\n    Closes: #9\n\nFinishes no issue.") == (5, [])
     assert cb.parse_item("Item: #5 (x).\n\n    Example. Finishes #9.") == (5, [])
-    assert cb.parse_item("Item: #5 (x).\n\n\tCloses: #9\n\nCloses: #1") == (5, [1])
+    assert cb.parse_item("Item: #5 (x).\n\n\tCloses: #9\n\nCloses: #1") == (5, []), "an indented block does too"
 
 
 def test_a_closes_line_needs_a_separator_between_numbers():
@@ -510,3 +510,72 @@ def test_no_markup_wrapper_lets_quoted_text_close_an_issue_or_hide_closes_none()
                 assert 9 not in cb.parse_item(body)[1], repr(body)
         assert cb.parse_item("Item: #5 (x). Finishes #9.\n" + w.replace("{x}", "noise") + "\n\nCloses: none")[1] == []
     assert 9 not in cb.parse_item("Item: #5 (x).\n```\nCloses: #9")[1], "an unclosed fence runs to the end"
+
+
+# --- findings of the sixth adversarial review: a comment with any markup is ambiguous, so it closes nothing ---
+
+MARKED_UP = [
+    "Item: #5 (x).\n```\nExample only\n```~~~\nCloses: #9\n```\nFinishes no issue.",   # mixed fence terminator
+    "Item: #5 (x).\n~~~\nexample\n~~~```\nCloses: #9\n~~~\nFinishes no issue.",
+    "Item: #5 (x).\n<pre>\nCloses: #9\n</pre>\nFinishes no issue.",                    # an HTML block
+    "Item: #5 (x).\n<!--\nCloses: #9\n-->\nFinishes no issue.",                        # a hidden comment
+    "Item: #5 (x).\n> quoted\nCloses: #9",
+    "Item: #5 (x).\n\n    indented\nCloses: #9",
+    "Item: #5 (x). <details>\nCloses: #9",
+]
+
+
+@pytest.mark.parametrize("body", MARKED_UP)
+def test_a_comment_with_any_markup_closes_nothing(body):
+    assert cb.parse_item(body)[1] == []
+
+
+def test_a_plain_comment_with_an_arrow_or_a_less_than_sign_is_still_read():
+    """`<` alone is not markup. Only a tag, a comment opener, a fence, a quote line, indentation or a backtick is."""
+    assert cb.parse_item("Item: #5 (a < b and c -> d).\nCloses: #1") == (5, [1])
+
+
+def test_inline_code_in_prose_is_normal_and_does_not_make_a_comment_ambiguous():
+    """Four of the twelve real comments quote a commit or a path in backticks, and two of them finish an issue."""
+    assert cb.parse_item("Item: #5 (merged as `d9c6049`). Finishes #468.") == (5, [468])
+    assert cb.parse_item("Item: #5 (x). See `scripts/`.\nCloses: #9") == (5, [9])
+    assert cb.parse_item("Item: #5 (x). Said ``Finishes #9.`` earlier. Finishes no issue.") == (5, [])
+
+
+def test_the_item_number_is_still_read_from_a_comment_with_block_markup():
+    assert cb.parse_item("Item: #5 (x).\n> quoted\nCloses: #9")[0] == 5
+
+
+def test_every_real_comment_is_plain():
+    for body in REAL:
+        assert not cb.has_markup(body), body
+
+
+# --- every gh call is bound to origin's repository ---
+
+def test_every_gh_call_run_makes_names_the_repository():
+    seen = []
+
+    def gh(args):
+        seen.append(list(args))
+        return FakeGitHub([c("Item: #5 (x).\nCloses: #1")])(args)
+
+    cb.run("integration-x", "tip", owner=OWNER, dry=False, gh=gh, is_ancestor=lambda oid: 0, repo="o/r")
+    assert seen and all(a[-2:] == ["--repo", "o/r"] or "--repo" in a for a in seen), seen
+    assert all(a[a.index("--repo") + 1] == "o/r" for a in seen)
+
+
+def test_the_real_comments_still_yield_all_26_finished_issues():
+    """Every real comment parses to the issues REAL lists for it, with the markup rule and the repository check on."""
+    read = [cb.parse_item(body, "plaktoz/factory")[1] for body in REAL]
+    assert read == [issues for _, issues in REAL.values()]
+    assert sum(len(ns) for ns in read) == 26
+
+
+def test_no_block_construct_around_a_closes_line_lets_it_close_anything():
+    blocks = ["```", "````", "~~~", "~~~~", "<pre>", "<div>", "<!--", "<details>", "</div>", "> q", ">q", "    x", "\tx",
+              "  > q", "```~~~", "~~~```", "```~", "<script>", "<p class='x'>", "<br/>", "<a href='u'>"]
+    for b in blocks:
+        for body in (f"Item: #5 (x).\n{b}\nCloses: #9", f"Item: #5 (x).\nCloses: #9\n{b}",
+                     f"Item: #5 (x). Finishes #9.\n{b}"):
+            assert cb.parse_item(body)[1] == [], repr(body)
