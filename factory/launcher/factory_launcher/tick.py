@@ -30,6 +30,8 @@ from factory_engine.errors import FactoryError
 from factory_engine.loadcfg import load_config
 from factory_engine.prs import PullRequests
 
+from . import jobs
+
 # What a tick does with each run, from its status and its lock (module 6, "How a tick finds and judges runs").
 START = "start"
 RESUME = "resume"
@@ -51,6 +53,7 @@ class TickReport:
     repo_missing: list[str] = field(default_factory=list)
     synced: dict[str, list[str]] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
+    jobs_started: list[str] = field(default_factory=list)
     skipped_tick: bool = False
 
 
@@ -104,6 +107,26 @@ def _log(home: Path, event: str, **fields) -> None:
     line = {"ts": SystemClock().now().isoformat(), "event": event, **fields}
     with open(logs / "tick.log", "a") as f:
         f.write(json.dumps(line, default=str) + "\n")
+
+
+def _start_due_jobs(home: Path, now: datetime, report: TickReport, start_job: Callable) -> None:
+    """Start each job in jobs.yaml that is due (module 16, Scheduled jobs). Runs before sync, so a slow repo cannot delay
+    a job. An invalid file starts no job and is reported; the rest of the tick goes on. The tick never waits for a job:
+    its wrapper checks the slot again under the job's own lock, so a stale view here starts nothing twice."""
+    try:
+        due, missed = jobs.due_jobs(home, now)
+    except FactoryError as e:
+        report.errors.append(f"jobs.yaml: {e.code}: {e.message}")
+        return
+    for line in missed:
+        _log(home, "job_missed", detail=line)
+    for job, slot in due:
+        try:
+            start_job(job, slot, home=home)
+        except OSError as e:
+            report.errors.append(f"job {job.id}: could not start: {e}")
+            continue
+        report.jobs_started.append(job.id)
 
 
 def _sync_repos(repos: list[Path], report: TickReport) -> None:
@@ -171,13 +194,14 @@ def _remind(ref: state.RunRef, now: datetime, tracker_for: Callable, report: Tic
 
 def tick(cfg: Config, *, repos: list[Path], home: Path | None = None, spawn: Callable | None = None,
          now: datetime | None = None, prs_for: Callable[[Path], PullRequests] | None = None,
-         tracker_for: Callable[[Path], object] | None = None) -> TickReport:
+         tracker_for: Callable[[Path], object] | None = None, start_job: Callable | None = None) -> TickReport:
     """One pass. `cfg` is load_config(None): the machine part only. Each repo's own settings come from load_config(repo)
     where a step reads them (sync does). Takes the machine tick lock; a held lock returns at once with skipped_tick."""
     home = home or state.factory_home()
     spawn = spawn or api.spawn_engine
     prs_for = prs_for or _default_prs
     tracker_for = tracker_for or _default_tracker
+    start_job = start_job or jobs.start
     when = now or SystemClock().now()
     report = TickReport()
     lock = _take_tick_lock(home)
@@ -186,6 +210,7 @@ def tick(cfg: Config, *, repos: list[Path], home: Path | None = None, spawn: Cal
         _log(home, "tick_skipped")
         return report
     try:
+        _start_due_jobs(home, when, report, start_job)
         _sync_repos([Path(r) for r in repos], report)
         for ref in state.list_runs(home):
             repo_exists = ref.repo.is_dir()
@@ -208,7 +233,7 @@ def tick(cfg: Config, *, repos: list[Path], home: Path | None = None, spawn: Cal
                 report.errors.append(f"{ref.run_id}: {e.code}: {e.message}")
         _write_tick_json(home, report, when)
         _log(home, "tick", started=report.started, resumed=report.resumed, skipped=report.skipped,
-             reminded=report.reminded)
+             reminded=report.reminded, jobs_started=report.jobs_started)
         return report
     finally:
         _release_tick_lock(lock)

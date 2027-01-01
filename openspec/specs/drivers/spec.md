@@ -135,6 +135,105 @@ The module SHALL meet the criterion named in the scenario below.
 - **THEN** `factory/launcher/tests/test_missing_deps.py::test_a_python_without_a_runtime_dependency_stops_with_a_named_error_and_no_traceback` passes
 - **Test:** factory/launcher/tests/test_missing_deps.py::test_a_python_without_a_runtime_dependency_stops_with_a_named_error_and_no_traceback
 
+### Requirement: A job with `at` starts once after its slot and not again, and a missed slot runs once, not once for each missed day
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A job with `at` starts once after its slot and not again, and a missed slot runs
+- **CRITERION:** A job with `at` starts once after its slot and not again; a machine asleep past the slot still runs it once when it is at most `late_minutes` late, a slot later than that is skipped and logged, and three missed days run once. (test: factory/launcher/tests/test_jobs.py::test_an_at_job_with_no_state_is_due_after_its_slot_and_not_after_it_ran; factory/launcher/tests/test_jobs.py::test_a_machine_asleep_until_19_00_runs_the_slot_and_at_20_00_it_is_missed; factory/launcher/tests/test_jobs.py::test_three_missed_days_run_once)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobs.py::test_an_at_job_with_no_state_is_due_after_its_slot_and_not_after_it_ran` passes
+- **Test:** factory/launcher/tests/test_jobs.py::test_an_at_job_with_no_state_is_due_after_its_slot_and_not_after_it_ran
+
+### Requirement: `days` limits an `at` job, `every` starts at once and then after its interval, and a disabled job never starts
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: `days` limits an `at` job, `every` starts at once and then after its interval, a
+- **CRITERION:** `days: [mon]` is not due on a Tuesday; an `every` job with no state is due at once and then only after its interval from `last_started`; a disabled job is never due. (test: factory/launcher/tests/test_jobs.py::test_a_monday_job_is_not_due_on_tuesday; factory/launcher/tests/test_jobs.py::test_an_every_job_is_due_at_once_then_only_after_the_interval; factory/launcher/tests/test_jobs.py::test_a_disabled_job_is_never_due)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobs.py::test_a_monday_job_is_not_due_on_tuesday` passes
+- **Test:** factory/launcher/tests/test_jobs.py::test_a_monday_job_is_not_due_on_tuesday
+
+### Requirement: Slots follow the wall clock across midnight and both daylight-saving changes, and each runs once
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: Slots follow the wall clock across midnight and both daylight-saving changes, an
+- **CRITERION:** A slot skipped by a spring-forward change runs at the first valid time and once; a slot a fall-back change repeats runs once; a tick every ten minutes across midnight and both changes runs each slot once. (test: factory/launcher/tests/test_jobs.py::test_a_slot_before_midnight_is_due_just_after_it; factory/launcher/tests/test_jobs.py::test_a_slot_skipped_by_spring_forward_is_due_at_the_first_valid_time_and_runs_once; factory/launcher/tests/test_jobs.py::test_a_slot_repeated_by_fall_back_runs_once; factory/launcher/tests/test_jobs.py::test_a_clock_ticking_every_ten_minutes_across_midnight_and_both_dst_days_runs_each_slot_once)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobs.py::test_a_slot_before_midnight_is_due_just_after_it` passes
+- **Test:** factory/launcher/tests/test_jobs.py::test_a_slot_before_midnight_is_due_just_after_it
+
+### Requirement: A job whose lock is held, or whose slot is no longer due, runs nothing, and a doubled wrapper runs the command once
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A job whose lock is held, or whose slot is no longer due, runs nothing, and a do
+- **CRITERION:** A wrapper that finds the job's lock held, the job gone or disabled, or the slot no longer due exits at once; two wrappers for one slot run the command once; the state is written before the command runs. (test: factory/launcher/tests/test_jobrun.py::test_a_held_lock_runs_nothing; factory/launcher/tests/test_jobrun.py::test_a_job_that_is_gone_or_disabled_runs_nothing; factory/launcher/tests/test_jobrun.py::test_a_stale_slot_runs_nothing; factory/launcher/tests/test_jobrun.py::test_a_doubled_wrapper_for_the_same_slot_runs_the_command_once; factory/launcher/tests/test_jobrun.py::test_state_is_written_before_the_command_runs)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobrun.py::test_a_held_lock_runs_nothing` passes
+- **Test:** factory/launcher/tests/test_jobrun.py::test_a_held_lock_runs_nothing
+
+### Requirement: A job that outlives `timeout_minutes` has its whole process group killed and the timeout recorded
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A job that outlives `timeout_minutes` has its whole process group killed and the
+- **CRITERION:** At `timeout_minutes` the process group gets SIGTERM, then SIGKILL after the grace period if it is still alive; the state records the reason `timeout`. (test: factory/launcher/tests/test_jobrun.py::test_a_timeout_kills_the_whole_process_group_and_records_it; factory/launcher/tests/test_jobrun.py::test_a_command_that_ignores_sigterm_is_killed_after_the_grace)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobrun.py::test_a_timeout_kills_the_whole_process_group_and_records_it` passes
+- **Test:** factory/launcher/tests/test_jobrun.py::test_a_timeout_kills_the_whole_process_group_and_records_it
+
+### Requirement: A slot that failed is not run again and is notified once; `notify` chooses when a message goes out
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A slot that failed is not run again and is notified once; `notify` chooses when 
+- **CRITERION:** A failed slot is not started again in the same slot; `on_failure` notifies a failure only, `always` both, `never` neither; `notify_command` gets the message as its last argument and its own failure never fails the job. (test: factory/launcher/tests/test_jobrun.py::test_a_failed_slot_is_not_run_again_and_notifies_once; factory/launcher/tests/test_jobrun.py::test_notify_follows_the_policy; factory/launcher/tests/test_jobrun.py::test_notify_command_gets_the_message_as_its_last_argument_and_a_failure_is_swallowed)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobrun.py::test_a_failed_slot_is_not_run_again_and_notifies_once` passes
+- **Test:** factory/launcher/tests/test_jobrun.py::test_a_failed_slot_is_not_run_again_and_notifies_once
+
+### Requirement: A job runs in its `cwd` with its arguments unchanged and its `env_file` values in its environment, and the wrapper logs 
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A job runs in its `cwd` with its arguments unchanged and its `env_file` values i
+- **CRITERION:** The command runs from `cwd` with each argument intact (a space, a quote and a `$`); `env_file` values reach the child and not the wrapper's log; `PATH` gains only the missing directories. (test: factory/launcher/tests/test_jobrun.py::test_a_due_job_runs_in_its_cwd_and_state_records_the_slot_and_exit; factory/launcher/tests/test_jobrun.py::test_arguments_arrive_unchanged; factory/launcher/tests/test_jobrun.py::test_env_file_values_reach_the_child_and_never_the_log; factory/launcher/tests/test_jobrun.py::test_path_gains_the_missing_directories_only)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobrun.py::test_a_due_job_runs_in_its_cwd_and_state_records_the_slot_and_exit` passes
+- **Test:** factory/launcher/tests/test_jobrun.py::test_a_due_job_runs_in_its_cwd_and_state_records_the_slot_and_exit
+
+### Requirement: A missing `cwd` and a command not on `PATH` are failed runs with a named reason and no traceback
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A missing `cwd` and a command not on `PATH` are failed runs with a named reason 
+- **CRITERION:** A missing `cwd` records `no_cwd`; a command that cannot be found records `not_found`; neither raises. (test: factory/launcher/tests/test_jobrun.py::test_a_missing_cwd_is_a_failed_run_with_reason_no_cwd; factory/launcher/tests/test_jobrun.py::test_a_command_not_on_path_is_a_failed_run_with_reason_not_found)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobrun.py::test_a_missing_cwd_is_a_failed_run_with_reason_no_cwd` passes
+- **Test:** factory/launcher/tests/test_jobrun.py::test_a_missing_cwd_is_a_failed_run_with_reason_no_cwd
+
+### Requirement: An invalid `jobs.yaml` is refused whole with `config.invalid`: a duplicate id, a bad field, a bad `env_file` line, or YA
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: An invalid `jobs.yaml` is refused whole with `config.invalid`: a duplicate id, a
+- **CRITERION:** Any problem refuses the whole file and names the job and, for an `env_file`, the line number and never the value; a `cwd` that does not exist is not a load error; a missing file is no jobs. (test: factory/launcher/tests/test_jobs.py::test_a_duplicate_id_refuses_the_whole_file_and_names_the_id; factory/launcher/tests/test_jobs.py::test_a_bad_field_refuses_the_whole_file; factory/launcher/tests/test_jobs.py::test_yaml_that_does_not_parse_is_config_invalid; factory/launcher/tests/test_jobs.py::test_an_env_file_line_without_equals_refuses_the_file_and_names_the_job_and_line_not_the_value; factory/launcher/tests/test_jobs.py::test_a_missing_env_file_refuses_the_file; factory/launcher/tests/test_jobs.py::test_the_cwd_is_not_checked_at_load; factory/launcher/tests/test_jobs.py::test_a_missing_jobs_file_is_no_jobs)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobs.py::test_a_duplicate_id_refuses_the_whole_file_and_names_the_id` passes
+- **Test:** factory/launcher/tests/test_jobs.py::test_a_duplicate_id_refuses_the_whole_file_and_names_the_id
+
+### Requirement: A tick starts each due job before it syncs, reports it in `jobs_started`, and an invalid file or a job that cannot start
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A tick starts each due job before it syncs, reports it in `jobs_started`, and an
+- **CRITERION:** The jobs pass runs before `sync`; an invalid `jobs.yaml` starts no job and is reported in `errors` while the rest of the tick runs; a job that cannot be started is reported and the others still start; with no file the tick is unchanged. (test: factory/launcher/tests/test_tick.py::test_a_tick_starts_a_due_job_and_reports_it; factory/launcher/tests/test_tick.py::test_a_job_starts_before_a_repo_sync_runs; factory/launcher/tests/test_tick.py::test_an_invalid_jobs_file_starts_no_job_and_the_rest_of_the_tick_still_runs; factory/launcher/tests/test_tick.py::test_a_job_that_cannot_be_started_is_reported_and_the_others_still_start; factory/launcher/tests/test_tick.py::test_a_tick_with_no_jobs_file_starts_no_job)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_tick.py::test_a_tick_starts_a_due_job_and_reports_it` passes
+- **Test:** factory/launcher/tests/test_tick.py::test_a_tick_starts_a_due_job_and_reports_it
+
+### Requirement: The tick starts the job wrapper detached and the wrapper records the slot
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: The tick starts the job wrapper detached and the wrapper records the slot
+- **CRITERION:** `start` runs `python -m factory_launcher.jobrun <id> <slot>` in its own session; the wrapper writes the job's state file, which holds the slot, and a damaged state file counts as no state. (test: factory/launcher/tests/test_jobs.py::test_start_runs_the_wrapper_detached_and_the_wrapper_records_the_slot; factory/launcher/tests/test_jobs.py::test_state_round_trips_and_a_damaged_file_reads_as_none; factory/launcher/tests/test_jobs.py::test_write_state_refuses_a_state_that_fails_its_schema)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobs.py::test_start_runs_the_wrapper_detached_and_the_wrapper_records_the_slot` passes
+- **Test:** factory/launcher/tests/test_jobs.py::test_start_runs_the_wrapper_detached_and_the_wrapper_records_the_slot
+
 ## Design
 
 # 16. Module: drivers
@@ -182,7 +281,7 @@ Internal commands used by workflow stages: `factory intake normalize`, `factory 
 **Module contract: 16 Drivers**
 
 - **Depends on:** every module. Drivers are the only place modules are composed: the repo engine's `api.py` and `cli.py`, the machine launcher, `tick`, `schedule` and the router skill.
-- **Writes:** OS scheduler entries, `~/.factory/logs/` and `~/.factory/tick.json`.
+- **Writes:** OS scheduler entries, `~/.factory/logs/`, `~/.factory/tick.json`, and (the job wrapper) `~/.factory/jobs/<id>.json`.
 - **CLI it backs:** every command in the table above.
 
 ```python
@@ -240,6 +339,28 @@ The **router skill** maps chat phrases to these same commands and shows decision
 - **Decide answers:** `factory decide` takes each answer as a trailing `D1=opt-a` token, in any position among the options. argparse cannot take a variable positional list between options, so the CLI reads the leftover tokens itself with `parse_known_args`, and each one must match `ID=option`. Any other token is a usage error, exit 2.
 - **Errors:** CLI misuse exits with code 2. Every command supports `--json` with the shared error shape. The router skill shows CLI messages as they are.
 - **A Python that cannot import the engine's dependencies.** Importing `factory_launcher` first checks that the interpreter can import PyYAML and jsonschema (the engine's `dependencies` in `factory/engine/pyproject.toml`). If not, every launcher entry point stops with `config.invalid`, names the interpreter and the missing module, and gives the install command, exit 2, in the shared `--json` shape when `--json` is passed. The check runs before the engine is imported, so `doctor` cannot report it as a row: `doctor` itself needs the engine. The detached engine and dashboard run on `sys.executable`, the interpreter that already passed the check, so a spawn does not fail on this import.
+
+**Scheduled jobs** (rows `2027-01-01-scheduled-jobs-in-the-launcher`, issue #530)
+
+A machine file, `~/.factory/jobs.yaml` (schema `jobs.schema.json`), lists commands to run on a schedule. Each `factory tick` starts every job that is due, before it syncs any repo, so a slow sync cannot delay a job. A job is the operator's own command: the tick starts no worker and no run for it, and the command is not sandboxed. There is no CLI command for jobs; the tick is the only thing that starts one.
+
+| Key | Meaning |
+| --- | --- |
+| `id` | `^[a-z0-9][a-z0-9-]*$`, at most 40 characters, unique. Names the lock, the log and the state file |
+| `cwd` | The folder the command runs from; a leading `~` expands. A missing folder is a failed run (`no_cwd`), not a load error |
+| `command` | An argv list, run with no shell |
+| `when` | `{at: "HH:MM", days: [mon, ...]}` in local time (every day when `days` is absent), or `{every: 6h}` (s, m or h) |
+| `timeout_minutes` | 1 to 1440. The process group gets SIGTERM, then SIGKILL 30 seconds later |
+| `late_minutes` | Default 720. A missed `at` slot still runs when it is at most this late; an older one is skipped and logged as `job_missed` in `tick.log` |
+| `env_file` | `KEY=VALUE` lines (blank lines, `#` comments and an `export ` prefix allowed), parsed and never sourced. Its values join the job's environment. The wrapper and the tick log and notify no value; the command's own output goes to the job log as it is, so a command that prints its environment prints it there |
+| `notify` | `on_failure` (default), `always` or `never`. The message goes to the top-level `notify_command` argv as its last argument; a failed notify is logged and never fails the job |
+| `enabled` | Default true |
+
+- **When a job is due.** For `at`: the latest slot at or before now on an allowed day (looking back at most 8 days) that is not the recorded `last_slot`, and at most `late_minutes` old. A machine asleep for three days runs the job once. For `every`: it has never started, or `every` has passed since `last_started`. A slot that ran and failed is not run again; the next slot runs as usual. Slots are local wall-clock times: a slot that a spring-forward change skips runs at the first valid time after it, and a fall-back change does not run a slot twice.
+- **Start.** The tick spawns `python -m factory_launcher.jobrun <id> <slot>` in a new session and does not wait, so a long job never holds the tick lock. `TickReport.jobs_started` lists the ids it spawned a wrapper for. A second tick that runs before the first wrapper has written its state spawns another wrapper for the same slot, and that one exits at once under the lock, so the list can name a job whose command ran once.
+- **The wrapper.** It reads the file again, takes `~/.factory/jobs/<id>.lock` without blocking (a held lock exits at once), and checks that the same slot is still due. Only then does it write the state file, with the slot recorded before the command starts. So a second tick, a doubled spawn or a crash mid-run never runs one slot twice. It runs the command in its own process group with `cwd`, the environment above and `/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin` added to `PATH` when missing (a launchd `PATH` has none of them, #511), and appends its output to `~/.factory/logs/job-<id>.log`. Then it writes the result and notifies.
+- **State.** One file for each job, `~/.factory/jobs/<id>.json` (schema `job-state.schema.json`): `last_slot`, `last_started`, `last_finished` (null while running or after a crash), `last_exit` and `reason` (`exit`, `timeout`, `no_cwd`, `not_found`, or null on success). Only that job's wrapper writes it, under the job's lock; the tick only reads it. A state file that fails its schema counts as no state.
+- **Errors.** An invalid `jobs.yaml` (schema, duplicate id, bad `env_file` line) starts no job, is reported in `tick.json` `errors` as `config.invalid`, and the rest of the tick runs. With no `jobs.yaml`, the tick does what it did before.
 
 Acceptance criteria:
 
