@@ -257,6 +257,24 @@ def test_every_attempt_has_a_settings_file_with_the_required_sandbox_rules(stub,
     assert set(fs["allowWrite"]) == {str(worktree.resolve()), str(task_dir.resolve())}
 
 
+def test_the_settings_list_each_parent_instruction_file_under_claude_md_excludes(tmp_path):
+    """#486, row 2026-12-28-worker-parent-claude-md: rendered, with no process started."""
+    parent = tmp_path / "home"
+    (parent / ".claude" / "rules").mkdir(parents=True)
+    (parent / ".claude" / "rules" / "s.md").write_text("x")
+    worktree = parent / ".factory" / "worktrees" / "repo" / "task"
+    worktree.mkdir(parents=True)
+    (worktree / "CLAUDE.md").write_text("the repo's own")
+    task_dir = tmp_path / "work"
+    task_dir.mkdir()
+    excludes = json.loads(C.render_settings(worktree, task_dir, parent / ".factory"))["claudeMdExcludes"]
+    for base in (tmp_path / "home", (tmp_path / "home").resolve()):
+        assert str(base / "CLAUDE.md") in excludes and str(base / ".claude" / "CLAUDE.md") in excludes
+        assert str(base / "CLAUDE.local.md") in excludes and str(base / ".claude" / "rules" / "s.md") in excludes
+    assert str(worktree / "CLAUDE.md") not in excludes and str(worktree.resolve() / "CLAUDE.md") not in excludes
+    assert len(excludes) == len(set(excludes))
+
+
 def test_the_settings_file_and_mcp_config_are_deleted_when_the_attempt_ends(stub, machine, make_ctx, tmp_path, factory_home):
     attempt(gateway_adapter(machine), make_ctx(), GW_CONF, tmp_path)
     assert (stub.record / "settings.json").is_file()  # the stub copied it while the worker ran

@@ -117,11 +117,8 @@ def _plain_claude(home, worktree):
     return r
 
 
-# #486 shown live on 2026-12-24: the worker's reply carried $HOME/CLAUDE.md's token. Only the leak assertion is the
-# expected failure (raises=AssertionError); a control that fails calls pytest.fail, which xfail does not absorb, so a
-# broken control is still a failure. strict: when the leak is fixed the test passes and the marker must go.
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="#486: a worker in $HOME/.factory/worktrees loads $HOME/CLAUDE.md as a parent CLAUDE.md")
+# #486 shown live on 2026-12-24: the worker's reply carried $HOME/CLAUDE.md's token. The attempt's settings now list
+# each parent instruction file under claudeMdExcludes (row 2026-12-28-worker-parent-claude-md); this test is its live proof.
 def test_a_worker_under_the_default_worktree_root_loads_no_parent_claude_md(tmp_path, monkeypatch):
     """#486, module 9 Isolation. A worker in $HOME/.factory/worktrees/<repo>/<task> shows none of the sentinels above
     its worktree. The control with user settings allowed must show the $HOME/.claude ones, and plain `claude -p` in the

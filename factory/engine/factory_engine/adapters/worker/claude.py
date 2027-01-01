@@ -84,12 +84,34 @@ def read_rules(deny: list[str], allow: list[str]) -> list[str]:
     return rules
 
 
+# The instruction files Claude Code loads from a folder above the cwd (row 2026-12-28-worker-parent-claude-md, #486).
+PARENT_INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
+PARENT_RULES_DIR = ".claude/rules"
+
+
+def parent_instruction_files(worktree: Path) -> list[str]:
+    """Every instruction file in each folder above the worktree, as `claudeMdExcludes` entries: the folder's `CLAUDE.md`,
+    `CLAUDE.local.md`, `.claude/CLAUDE.md` and each `.md` under `.claude/rules`. Each is listed by the unresolved path
+    (the worktree as given, made absolute) and by the resolved one, since which of the two Claude Code compares is not
+    shown. The worktree's own folder is not listed: the repo's own instructions still load."""
+    found: list[str] = []
+    for base in (Path(os.path.abspath(worktree)), Path(worktree).resolve()):
+        for folder in base.parents:
+            paths = [folder / name for name in PARENT_INSTRUCTION_NAMES]
+            rules = folder / PARENT_RULES_DIR
+            if rules.is_dir():
+                paths += sorted(rules.rglob("*.md"))
+            found += [str(p) for p in paths]
+    return list(dict.fromkeys(found))
+
+
 def sandbox_settings(worktree: Path, task_dir: Path, factory: Path | None = None) -> dict:
     """The per-attempt settings file (module 9). The field names are the ones checked on Claude Code 2.1.325."""
     fs = sandbox.filesystem(worktree, task_dir, factory)
     return {
         "sandbox": {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False, "filesystem": fs},
         "permissions": {"deny": read_rules(fs["denyRead"], fs["allowRead"])},
+        "claudeMdExcludes": parent_instruction_files(worktree),
     }
 
 
