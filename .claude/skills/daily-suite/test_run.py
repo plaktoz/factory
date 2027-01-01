@@ -121,9 +121,41 @@ class RunTest(unittest.TestCase):
         self.assertEqual(len(self.box.messages()), 1)
         self.assertRegex(self.box.messages()[0], r"^daily-suite: ok origin/main [0-9a-f]+ in \d+m$")
 
+    def _flaky_git(self, failures):
+        """A `git` ahead of the real one on PATH whose first `failures` fetches fail the way a wake-time DNS miss does."""
+        shim = self.box.tmp / "shim"
+        shim.mkdir()
+        count = self.box.tmp / "fetches"
+        real = subprocess.run(["which", "git"], capture_output=True, text=True, check=True).stdout.strip()
+        (shim / "git").write_text(
+            '#!/bin/sh\n'
+            'case " $* " in *" fetch "*)\n'
+            f'  n=$(($(cat "{count}" 2>/dev/null || echo 0) + 1)); echo $n > "{count}"\n'
+            f'  [ $n -le {failures} ] && {{ echo "fatal: unable to access: Could not resolve host: github.com" >&2; exit 128; }};;\n'
+            f'esac\nexec "{real}" "$@"\n')
+        (shim / "git").chmod(0o755)
+        return f"{shim}:{os.environ['PATH']}", count
+
+    def test_a_fetch_that_fails_once_is_tried_again_and_the_run_goes_on(self):
+        """launchd runs a missed 07:30 job at wake, before the network is up (#511)."""
+        path, count = self._flaky_git(failures=1)
+        r = self.box.run(PATH=path, FETCH_WAIT="0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(count.read_text().strip(), "2")
+        self.assertRegex(self.box.messages()[0], r"^daily-suite: ok origin/main ")
+        self.assertEqual(len(self.box.messages()), 1)
+
+    def test_a_fetch_that_fails_every_try_sends_one_message_after_the_last_try(self):
+        path, count = self._flaky_git(failures=99)
+        r = self.box.run(PATH=path, FETCH_WAIT="0")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(count.read_text().strip(), "3")
+        self.assertEqual(len(self.box.messages()), 1, self.box.messages())
+        self.assertIn("Could not resolve host", self.box.messages()[0])
+
     def test_a_fetch_that_fails_is_named_in_the_message_with_git_s_reason_and_in_the_log(self):
         git(self.box.repo, "remote", "set-url", "origin", str(self.box.tmp / "no-such-origin.git"))
-        r = self.box.run()
+        r = self.box.run(FETCH_WAIT="0")
         self.assertNotEqual(r.returncode, 0)
         msgs = self.box.messages()
         self.assertEqual(len(msgs), 1, msgs)
@@ -135,7 +167,7 @@ class RunTest(unittest.TestCase):
 
     def test_the_scheduled_job_still_sends_a_message_when_its_own_fetch_fails(self):
         env = {"PATH": os.environ["PATH"], "HOME": str(self.box.home), "SUITE_REPO": str(self.box.repo),
-               "SUITE_OUT": str(self.box.out), "STUB_RECORD": str(self.box.record), **IDENT}
+               "SUITE_OUT": str(self.box.out), "STUB_RECORD": str(self.box.record), "FETCH_WAIT": "0", **IDENT}
         subprocess.run(["bash", str(RUN_SH), "install"], env=env, check=True, capture_output=True)
         plist = (self.box.home / "Library/LaunchAgents/com.factory.daily-suite.plist").read_text()
         command = plist.split("<string>-c</string><string>", 1)[1].split("</string>", 1)[0].replace("&amp;", "&")
@@ -150,7 +182,7 @@ class RunTest(unittest.TestCase):
         """A first install whose fetch fails has no local origin/main, so there is no script to run: the job itself
         says so, and does not fall back to the checkout's copy (D3)."""
         env = {"PATH": os.environ["PATH"], "HOME": str(self.box.home), "SUITE_REPO": str(self.box.repo),
-               "SUITE_OUT": str(self.box.out), "STUB_RECORD": str(self.box.record), **IDENT}
+               "SUITE_OUT": str(self.box.out), "STUB_RECORD": str(self.box.record), "FETCH_WAIT": "0", **IDENT}
         subprocess.run(["bash", str(RUN_SH), "install"], env=env, check=True, capture_output=True)
         plist = (self.box.home / "Library/LaunchAgents/com.factory.daily-suite.plist").read_text()
         command = plist.split("<string>-c</string><string>", 1)[1].split("</string>", 1)[0].replace("&amp;", "&")
