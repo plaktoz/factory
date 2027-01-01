@@ -58,6 +58,9 @@
             }
           ]
         },
+        "block_sha": {
+          "type": "string"
+        },
         "at": {
           "anyOf": [
             {
