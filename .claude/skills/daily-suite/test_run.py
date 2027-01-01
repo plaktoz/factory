@@ -10,11 +10,6 @@ import unittest
 from pathlib import Path
 
 RUN_SH = Path(__file__).with_name("run.sh")
-# The stub left at the old path (#452), and the command of the job installed before the rename, as it is in the
-# owner's plist: it sets only PATH and WOLF_REPO.
-OLD_STUB = Path(__file__).parents[1] / "winston-wolf" / "run.sh"
-INSTALLED_JOB = ('git -C "$WOLF_REPO" fetch -q origin main && '
-                 'git -C "$WOLF_REPO" show origin/main:.claude/skills/winston-wolf/run.sh | bash -s run')
 IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 # The stub stands in for a suite's virtual environment. It records where it runs and which code it can see.
 STUB = """#!/bin/sh
@@ -50,9 +45,6 @@ class Box:
         skill = self.repo / ".claude" / "skills" / "daily-suite"
         skill.mkdir(parents=True)
         (skill / "run.sh").write_text(RUN_SH.read_text())
-        old = self.repo / ".claude" / "skills" / "winston-wolf"
-        old.mkdir(parents=True)
-        (old / "run.sh").write_text(OLD_STUB.read_text())
         (self.repo / ".gitignore").write_text(".venv/\n")
         git(self.repo, "checkout", "-q", "-b", "main")
         git(self.repo, "add", "-A")
@@ -200,67 +192,6 @@ class RunTest(unittest.TestCase):
         self.assertEqual(len(msgs), 1, msgs)
         self.assertTrue(msgs[0].startswith("daily-suite: no origin/main copy of run.sh"), msgs[0])
         self.assertEqual(self.box.recorded(), [], "no suite runs from the checkout's copy")
-
-
-class OldPathStubTest(unittest.TestCase):
-    """The job installed before the rename keeps passing until the owner reinstalls (#452)."""
-
-    def setUp(self):
-        self._dir = tempfile.TemporaryDirectory()
-        self.addCleanup(self._dir.cleanup)
-        self.box = Box(self._dir.name)
-
-    def installed_job(self, **extra):
-        env = {"PATH": os.environ["PATH"], "HOME": str(self.box.home), "WOLF_REPO": str(self.box.repo),
-               "STUB_RECORD": str(self.box.record), **IDENT, **extra}
-        return subprocess.run(["/bin/bash", "-c", INSTALLED_JOB], env=env, capture_output=True, text=True)
-
-    def test_the_installed_job_runs_the_renamed_check_and_writes_to_the_new_folder(self):
-        r = self.installed_job()
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(self.box.recorded(), "the suites did not run")
-        msgs = self.box.messages()
-        self.assertEqual(len(msgs), 1, msgs)
-        self.assertRegex(msgs[0], r"^daily-suite: ok origin/main [0-9a-f]+ in \d+m$")
-        new = self.box.home / ".factory" / "daily-suite"
-        self.assertTrue((new / "last-ok").read_text().startswith("ok origin/main"))
-        self.assertFalse((self.box.home / ".factory" / "winston-wolf").exists())
-
-    def test_a_failing_suite_through_the_stub_fails_the_job(self):
-        py = self.box.repo / "factory" / "engine" / ".venv" / "bin" / "python"
-        py.write_text("#!/bin/sh\necho 'FAILED tests/x.py::test_a - boom'\nexit 1\n")
-        r = self.installed_job()
-        self.assertEqual(r.returncode, 1, r.stderr)
-        msgs = self.box.messages()
-        self.assertEqual(len(msgs), 1, msgs)
-        self.assertRegex(msgs[0], r"^daily-suite: origin/main [0-9a-f]+: the engine.* suite failed")
-
-    def test_the_stub_says_so_when_origin_main_has_no_daily_suite_script(self):
-        git(self.box.repo, "rm", "-q", "-r", ".claude/skills/daily-suite")
-        git(self.box.repo, "commit", "-q", "-m", "drop")
-        git(self.box.repo, "push", "-q", "origin", "main")
-        r = self.installed_job()
-        self.assertNotEqual(r.returncode, 0)
-        self.assertEqual(len(self.box.messages()), 1, self.box.messages())
-        self.assertTrue(self.box.messages()[0].startswith("daily-suite: no origin/main copy of run.sh"))
-        self.assertEqual(self.box.recorded(), [])
-
-    def test_remove_at_the_old_path_unloads_and_deletes_the_old_job(self):
-        """Cut-over step 1: `.claude/skills/winston-wolf/run.sh remove` takes out com.factory.winston-wolf."""
-        stubs = self.box.tmp / "stubs"
-        stubs.mkdir()
-        (stubs / "launchctl").write_text(f'#!/bin/sh\necho "$@" >> "{self.box.tmp}/launchctl.txt"\n')
-        (stubs / "launchctl").chmod(0o755)
-        plist = self.box.home / "Library/LaunchAgents/com.factory.winston-wolf.plist"
-        plist.parent.mkdir(parents=True)
-        plist.write_text("old")
-        env = {"PATH": f"{stubs}:{os.environ['PATH']}", "HOME": str(self.box.home), **IDENT}
-        r = subprocess.run(["bash", str(self.box.repo / ".claude/skills/winston-wolf/run.sh"), "remove"], env=env,
-                           capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertFalse(plist.exists())
-        self.assertRegex((self.box.tmp / "launchctl.txt").read_text(), r"^bootout gui/\d+/com.factory.winston-wolf$")
-        self.assertEqual(self.box.messages(), [])
 
 
 if __name__ == "__main__":
