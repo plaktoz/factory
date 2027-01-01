@@ -323,10 +323,22 @@ def test_the_workflow_step_calls_the_script_and_maps_both_events_it_needs():
     assert step["env"] == {"BASE": "${{ github.base_ref }}", "BEFORE": "${{ github.event.before }}"}
 
 
-def test_the_step_runs_on_pull_requests_and_on_pushes_to_main():
-    """Its two inputs only mean something on these events: base_ref on a pull request, event.before on a push."""
+def test_the_guard_can_fail_the_job_on_both_events():
+    """Nothing may make the guard non-blocking: no continue-on-error on the step, the job, or the workflow, and no
+    job-level condition that would skip it on either event (a skipped job counts as passing)."""
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    job = doc["jobs"]["docs-checks"]
+    step = _step()
+    assert not step.get("continue-on-error") and not job.get("continue-on-error")
+    assert "if" not in job and "if" not in step
+    assert job.get("runs-on"), "the job must run"
+
+
+def test_the_pull_request_events_that_open_or_update_a_pull_request_run_the_guard():
+    """The guard judges a pull request when it opens and on each new commit. A trigger narrowed to `closed` or to
+    `labeled` would leave a pull request's losses unjudged, so the types must cover the ones that carry commits."""
     doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     triggers = doc.get("on", doc.get(True))  # YAML reads a bare `on` as True
-    assert "pull_request" in triggers and triggers["push"]["branches"] == ["main"]
-    step = _step()
-    assert "if" not in step, "a skipped step counts as passing, so it must never be conditional"
+    types = set(triggers["pull_request"]["types"])
+    assert {"opened", "synchronize", "reopened"} <= types
+    assert triggers["push"]["branches"] == ["main"]

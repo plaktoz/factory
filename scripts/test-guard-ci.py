@@ -39,6 +39,11 @@ def choose_base(base_ref: str, before: str) -> tuple[str | None, str | None]:
     if before == ZEROS:
         return None, None
     if re.fullmatch(r"[0-9a-f]{40}", before):
+        # A force push replaces history: `before` is not an ancestor of HEAD, and the diff from it would show an old
+        # cost file the rewritten history restored as added, so its old reason would waive a new loss (#574 review).
+        if subprocess.run(["git", "merge-base", "--is-ancestor", before, "HEAD"], capture_output=True).returncode != 0:
+            return None, (f"test guard: the push rewrote history ({before[:12]} is not an ancestor of HEAD); "
+                          "a rewritten push is not judged, so it fails")
         return before, None
     return None, f"test guard: the push event gave no usable before commit ({before!r}); failing closed"
 
