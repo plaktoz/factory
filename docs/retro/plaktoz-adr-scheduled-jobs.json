@@ -5,37 +5,39 @@
   "sessions": [
     "65d0d37c-f42e-4933-b679-86ebe8bb94cb"
   ],
-  "commits": 1,
+  "commits": 3,
   "lines": {
     "product": 0,
     "spec": 0,
-    "process": 58
+    "process": 59
   },
   "adrs_added": 1,
   "agent_runs": [
     "prompt-workflow-2027-01-01"
   ],
   "time": {
-    "wall_s": 3392.3,
+    "wall_s": 3511.4,
     "buckets": {
-      "think_reply": 462.7,
+      "think_reply": 521.9,
       "github": 36.0,
-      "investigate": 16.2,
+      "investigate": 27.3,
       "ask_owner": 3.7,
       "wait_question": 280.4,
       "away": 2458.2,
       "wait_reply": 115.8,
       "records_checks": 1.0,
-      "write_adr": 16.9,
-      "commit_hooks": 1.5
+      "write_adr": 24.7,
+      "commit_hooks": 7.8,
+      "mixed_shell": 12.6,
+      "wait_machine": 22.0
     }
   },
   "tokens": {
     "main": {
-      "input": 54,
-      "output": 48434,
-      "cache_creation": 290889,
-      "cache_read": 2020331
+      "input": 74,
+      "output": 56430,
+      "cache_creation": 390069,
+      "cache_read": 2946981
     },
     "subagent": {
       "input": 0,
@@ -49,35 +51,40 @@
         "reread": 418575
       },
       "investigate": {
-        "new": 174150,
-        "reread": 948649
+        "new": 271319,
+        "reread": 1309377
       },
       "ask_owner": {
         "new": 5405,
         "reread": 76261
       },
       "think_reply": {
-        "new": 14652,
-        "reread": 254952
+        "new": 16247,
+        "reread": 479436
       },
       "records_checks": {
         "new": 4903,
         "reread": 91129
       },
       "write_adr": {
-        "new": 91409,
-        "reread": 124502
+        "new": 95467,
+        "reread": 239981
       },
       "commit_hooks": {
         "new": 3982,
         "reread": 106263
+      },
+      "mixed_shell": {
+        "new": 4374,
+        "reread": 225959
       }
     }
   },
   "prompts": {
     "handoff": 1,
     "instruction": 2,
-    "steer": 1
+    "steer": 1,
+    "harness": 1
   },
   "owner_decisions": [
     {
@@ -98,13 +105,19 @@
       "id": "2027-01-01-scheduled-jobs-in-the-launcher",
       "importance": "high",
       "category": "spec and design",
+      "commit": "c6ae4d26c"
+    },
+    {
+      "id": "2027-01-01-scheduled-jobs-in-the-launcher",
+      "importance": "high",
+      "category": "spec and design",
       "commit": "aa9c5533e"
     }
   ],
   "friction": {
     "tool_errors": 0,
     "interrupts": 0,
-    "secret_scans": 0,
+    "secret_scans": 2,
     "slow": [
       [
         280,
@@ -114,10 +127,10 @@
   },
   "hooks": {
     "SessionStart": 0.4,
-    "PreToolUse": 2.6,
-    "PostToolUse": 2.1,
-    "PostToolBatch": 1.6,
-    "Stop": 0.5
+    "PreToolUse": 3.9,
+    "PostToolUse": 3.0,
+    "PostToolBatch": 2.2,
+    "Stop": 1.4
   },
   "reply_gaps": {
     "asked": {
@@ -154,8 +167,8 @@
       "pure_s": 0.0
     },
     "records": {
-      "calls": 1,
-      "s": 0.5,
+      "calls": 2,
+      "s": 4.3,
       "pure_calls": 0,
       "pure_s": 0.0
     },
@@ -164,11 +177,22 @@
       "s": 2.1,
       "pure_calls": 0,
       "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 2,
+      "s": 10.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
     }
   },
   "gh_repeat_reads": {
     "n": 1,
     "s": 1.3
   },
-  "notify_gaps": {}
+  "notify_gaps": {
+    "idle": {
+      "n": 1,
+      "s": 22.0
+    }
+  }
 }
