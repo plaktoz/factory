@@ -57,11 +57,13 @@ launchd runs a job missed during sleep when the Mac wakes, before the network is
 - **CRITERION:** A first fetch that fails and a second that works let the run go on and send its one `ok` message. (test: .claude/skills/daily-suite/test_run.py::test_a_fetch_that_fails_once_is_tried_again_and_the_run_goes_on, commit 0c28429)
 - **WHEN** the first `git fetch` fails with `Could not resolve host`
 - **THEN** the run fetches again and tests `origin/main`
+- **Test:** .claude/skills/daily-suite/test_run.py::test_a_fetch_that_fails_once_is_tried_again_and_the_run_goes_on
 
 #### Scenario: a fetch that fails every try sends one message
 - **CRITERION:** Three failed fetches send one `fetch of origin/main failed` message, after the third try. (test: .claude/skills/daily-suite/test_run.py::test_a_fetch_that_fails_every_try_sends_one_message_after_the_last_try, commit 0c28429)
 - **WHEN** every `git fetch` fails
 - **THEN** git is asked three times, and one message carries the last reason
+- **Test:** .claude/skills/daily-suite/test_run.py::test_a_fetch_that_fails_every_try_sends_one_message_after_the_last_try
 
 ### Requirement: One run at a time, and a second start exits 0 and says it is already running
 A run SHALL make the folder `<out>/lock` first and write its process id into `<out>/lock/pid`. If the folder exists and that process is alive, the run prints `daily-suite is already running` and exits 0.
