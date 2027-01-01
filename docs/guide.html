@@ -486,7 +486,7 @@ factory abort &lt;run&gt;</pre></div>
 
 <section id="jobs">
   <h3>Run your own commands on a schedule</h3>
-  <p>The tick can also run commands that are not factory runs, such as a daily <code>claude -p</code> job. List them in one machine file, <code>~/.factory/jobs.yaml</code>. Each tick starts every job that is due, <em>before</em> it syncs any repo. A job is your own command. No worker runs it and the sandbox does not wrap it, so it can write files, push and open pull requests as you. List only commands you would run by hand.</p>
+  <p>The tick can also run commands that are not factory runs, such as a daily <code>claude -p</code> job. List them in one machine file, <code>jobs.yaml</code>, in the factory home: <code>~/.factory/jobs.yaml</code>, or <code>$FACTORY_HOME/jobs.yaml</code> if you set <code>FACTORY_HOME</code>. The tick reads only the file in the home it was installed with, so a file in the wrong home starts nothing. Each tick starts every job that is due, <em>before</em> it syncs any repo. A job is your own command. No worker runs it and the sandbox does not wrap it, so it can write files, push and open pull requests as you. List only commands you would run by hand.</p>
   <div class="code"><pre>version: 1
 notify_command: [/Users/you/.claude/channels/telegram/notify.sh]   <span class="c"># optional; the message is its last argument</span>
 jobs:
@@ -510,6 +510,7 @@ from factory_launcher.jobrun import job_env
 plist = Path("~/Library/LaunchAgents/com.factory.tick.plist").expanduser()
 saved = plistlib.loads(plist.read_bytes())["EnvironmentVariables"]   # FACTORY_HOME and PATH, saved by the install
 home = Path(saved["FACTORY_HOME"]).expanduser()
+os.chdir(home)   # the wrapper starts here, so a relative cwd or env_file resolves the same way
 job = next(j for j in jobs.load(home).jobs if j.id == "kb-daily")
 launchd = {"HOME": os.environ["HOME"], **saved}   # launchd adds HOME; nothing else from your shell
 # Send only the prompt "say ok". Never run job.command: it is the whole pipeline.
