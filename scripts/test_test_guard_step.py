@@ -342,3 +342,19 @@ def test_the_pull_request_events_that_open_or_update_a_pull_request_run_the_guar
     types = set(triggers["pull_request"]["types"])
     assert {"opened", "synchronize", "reopened"} <= types
     assert triggers["push"]["branches"] == ["main"]
+
+
+def test_a_force_push_that_rewrites_history_fails_and_is_not_judged_by_an_old_reason(tmp_path):
+    """The #574 final review's high finding (three lenses): after a force push the diff from the replaced commit showed
+    an old cost file as added, so its reason waived a new loss. A rewritten history has no reliable base: it fails.
+    Restored here after a test-file edit dropped it (the commit message had claimed it)."""
+    tree = _repo(tmp_path, LOSS)
+    _commit_cost(tree, "old", {"test_loss_allowed": "a reason that a rewritten history restores"})
+    old_head = _git(tree, "rev-parse", "HEAD")
+    _git(tree, "checkout", "-q", "-b", "rewritten", "HEAD~1")
+    (tree / "unrelated.txt").write_text("x", encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "rewritten history")
+    _git(tree, "update-ref", "refs/remotes/origin/main", "HEAD")
+    r = _push(tree, old_head)
+    assert r.returncode == 1 and "rewrote history" in r.stdout, r.stdout + r.stderr
