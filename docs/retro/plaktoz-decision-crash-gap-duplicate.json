@@ -1,0 +1,51 @@
+{
+  "task": "decision-crash-gap-duplicate",
+  "branch": "plaktoz/decision-crash-gap-duplicate",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 1,
+  "lines": {
+    "product": 2,
+    "spec": 1,
+    "process": 1
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "close-batch-2027-01-01-b"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "crash-gap-accepts-a-duplicate-feedback-record",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "35d9f7eab"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {},
+  "reply_gaps": {},
+  "question_wait_s": [],
+  "commands": {},
+  "gh_repeat_reads": {
+    "n": 0,
+    "s": 0
+  },
+  "notify_gaps": {},
+  "no_session": true
+}
