@@ -18,7 +18,7 @@ from typing import Any
 
 from ...errors import CATALOGUE, FactoryError
 from ...interpolate import resolve
-from ...loadcfg import factory_home
+from ...loadcfg import claude_args, factory_home
 from ...prompt import build_prompt
 from ...types import CheckResult, HelperPolicy, McpServer
 from . import sandbox
@@ -322,6 +322,9 @@ class ClaudeAdapter:
     # worker lifecycle ---------------------------------------------------------------------------------------------
 
     def start(self, ctx: TaskContext, conf: HarnessConfig, log: Path) -> WorkerHandle:
+        # The isolation guarantee must not depend on the caller: check conf.args against the same allow list as the
+        # machine file, before any file or process. Not in _argv: doctor's probes hand it args on purpose to see a leak.
+        claude_args(conf.args)
         ctx.task_dir.mkdir(parents=True, exist_ok=True)
         folder = attempt_folder(f"{ctx.task_id}-{ctx.attempt}")
         try:

@@ -9,6 +9,7 @@ import pytest
 from factory_engine.adapters.worker import claude as C
 from factory_engine.adapters.worker.claude import ClaudeAdapter
 from factory_engine.errors import FactoryError
+from factory_engine.loadcfg import claude_args
 from factory_engine.types import HelperPolicy, McpServer
 
 from process_gone import gone_within
@@ -385,6 +386,28 @@ def test_allowed_config_args_follow_the_adapters_own_flags(stub, machine, make_c
     argv = stub.argv()
     assert argv.count("--output-format") == 1 and argv[argv.index("--output-format") + 1] == "stream-json"
     assert argv.index("--effort=high") > argv.index("--setting-sources")
+
+
+def test_start_refuses_a_config_arg_the_allow_list_does_not_allow_before_any_process(machine, make_ctx, tmp_path,
+                                                                                      monkeypatch):
+    spawned = []
+    monkeypatch.setattr(ClaudeAdapter, "_spawn", lambda self, *a, **k: spawned.append(a))
+    conf = harness("claude", GW_CONF.env, args=["--setting-sources", "project,user"])
+    with pytest.raises(FactoryError) as e:
+        gateway_adapter(machine).start(make_ctx(), conf, tmp_path / "worker.log")
+    with pytest.raises(FactoryError) as expected:
+        claude_args(conf.args)
+    assert (e.value.code, str(e.value)) == (expected.value.code, str(expected.value))
+    assert e.value.code == "config.invalid" and "--setting-sources" in str(e.value)
+    assert spawned == []
+
+
+def test_start_passes_an_allowed_config_arg_to_the_worker_argv(machine, make_ctx, tmp_path, monkeypatch):
+    spawned = []
+    monkeypatch.setattr(ClaudeAdapter, "_spawn", lambda self, argv, *a, **k: spawned.append(argv))
+    conf = harness("claude", GW_CONF.env, args=["--effort=high"])
+    gateway_adapter(machine).start(make_ctx(), conf, tmp_path / "worker.log")
+    assert len(spawned) == 1 and "--effort=high" in spawned[0]
 
 
 # ---- failure kinds, timeout and stop ------------------------------------------------------------------------------
