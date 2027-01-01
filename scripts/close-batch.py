@@ -130,10 +130,14 @@ def merged_batch(prs: list[dict], *, tip: str) -> dict | None:
 
 def plan_close(*, branch: str, batch_merged_at: str, comments: list[dict], owner: str, items: dict[int, dict],
                in_main, issue_states: dict[int, str], kiv: set[int], repo: str | None = None,
-               reverted=lambda oid: False) -> Plan:
+               reverted=lambda oid: False, batch_merge: str | None = None) -> Plan:
     """Which issues to close. Only the owner's account counts. An item must be merged into `branch`, with its merge
     commit in `origin/main` (`in_main`), and before the batch did. A late item is sent back to `main`, not closed."""
     plan = Plan()
+    if batch_merge and reverted(batch_merge):
+        plan.refused.append(f"the batch's own merge {batch_merge[:7]} was reverted on main, so every item in it was "
+                            "undone and nothing closes")
+        return plan
     for c in comments:
         if (c.get("author") or {}).get("login") != owner:
             continue
@@ -200,8 +204,10 @@ def _json(args: list[str]):
     return lookup(_run, args)
 
 
-def _owner() -> str:
-    return _json(["gh", "api", "user"])["login"]
+def _owner(gh=None) -> str:
+    """The logged-in account on github.com. `--hostname` pins the host: `gh api user` takes its host from GH_HOST, so
+    an Enterprise host in the environment would return that server's login and authorize the wrong comments."""
+    return lookup(gh or _run, OWNER_ARGV)["login"]
 
 
 def flag_repo(repo: str) -> str:
@@ -245,14 +251,17 @@ def batches(only: str | None) -> list[tuple[str, str]]:
     return integration_branches(out, only=only)
 
 
-READ_VERBS = {("pr", "view"), ("pr", "list"), ("issue", "view"), ("issue", "list"), ("api", "user")}
+READ_VERBS = {("pr", "view"), ("pr", "list"), ("issue", "view"), ("issue", "list")}
+# `gh api` can write (`-X POST`), so it is never allowed by verb. The one call the script makes, the owner lookup, is
+# allowed by its exact argv.
+OWNER_ARGV = ["gh", "api", "--hostname", "github.com", "user"]
 
 
 def read_only(gh):
     """`gh` that refuses any argv that is not a read. A parser bug can change what the script prints, and nothing it
     prints is acted on by the script, but this also stops a later edit from adding a write without a test failing."""
     def guarded(args):
-        if len(args) < 3 or (args[1], args[2]) not in READ_VERBS:
+        if args != OWNER_ARGV and (len(args) < 3 or (args[1], args[2]) not in READ_VERBS):
             raise RuntimeError(f"close-batch is read-only and will not run: {' '.join(args[:3])}")
         return gh(args)
     return guarded
@@ -290,7 +299,7 @@ def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancest
         return lookup(gh, args)
 
     prs = ask(["gh", "pr", "list", "--base", "main", "--head", branch, "--state", "merged", "--json",
-               "number,headRefOid,mergedAt"])
+               "number,headRefOid,mergedAt,mergeCommit"])
     batch = merged_batch(prs, tip=tip)
     if batch is None:
         print(f"{branch}: not a merged batch (no merged pull request into main has its tip {tip[:7]}), left alone")
@@ -323,7 +332,8 @@ def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancest
         return code == 0
 
     plan = plan_close(branch=branch, batch_merged_at=batch["mergedAt"], comments=comments, owner=owner, items=items,
-                      in_main=in_main, issue_states=states, kiv=kiv, repo=repo, reverted=is_reverted)
+                      in_main=in_main, issue_states=states, kiv=kiv, repo=repo, reverted=is_reverted,
+                      batch_merge=(batch.get("mergeCommit") or {}).get("oid"))
     print(f"{branch}: merged batch #{batch['number']}")
     flag = f" --repo {flag_repo(repo)}" if repo else ""  # the commands a session runs name the repository the script checked
     print(f"  Read with: gh pr view {batch['number']}{flag} --comments")

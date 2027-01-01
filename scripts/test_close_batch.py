@@ -701,8 +701,13 @@ def test_a_write_argv_is_refused_before_it_reaches_gh():
     with pytest.raises(RuntimeError, match="read-only"):
         cb.read_only(lambda args: seen.append(args) or ("", None))(["gh", "issue", "close", "9"])
     assert seen == []
-    for ok in (["gh", "pr", "view", "5"], ["gh", "pr", "list"], ["gh", "issue", "view", "9"], ["gh", "api", "user"]):
+    for ok in (["gh", "pr", "view", "5"], ["gh", "pr", "list"], ["gh", "issue", "view", "9"], cb.OWNER_ARGV):
         cb.read_only(lambda args: ("{}", None))(ok)
+    for bad in (["gh", "api", "user"], ["gh", "api", "--hostname", "github.com", "user", "-X", "POST"],
+                ["gh", "api", "--hostname", "github.com", "repos/o/r/issues/9", "-X", "PATCH"],
+                ["gh", "api", "--hostname", "github.com", "user", "--method", "DELETE"]):
+        with pytest.raises(RuntimeError, match="read-only"):
+            cb.read_only(lambda args: ("{}", None))(bad)
 
 
 def test_the_script_source_has_no_write_verb_next_to_gh_or_a_subprocess():
@@ -848,3 +853,34 @@ def test_git_finds_a_later_revert_of_a_merge_commit(tmp_path):
     assert cb.is_reverted(item_sha, cwd=str(tmp_path)) is False
     g(*ident, "revert", "--no-edit", item_sha)
     assert cb.is_reverted(item_sha, cwd=str(tmp_path)) is True
+
+
+# --- findings of the twelfth adversarial review: the owner lookup names the host, and a reverted batch closes nothing ---
+
+def test_the_owner_lookup_names_the_github_host():
+    seen = []
+    cb._owner(lambda args: seen.append(list(args)) or ('{"login": "plaktoz"}', None))
+    assert seen == [["gh", "api", "--hostname", "github.com", "user"]]
+
+
+def test_a_reverted_batch_merge_closes_nothing_for_any_of_its_items():
+    """Reverting the batch's own merge undoes every item in it at once. The item merges stay ancestors of main, and the
+    revert message names the batch merge, not the item."""
+    comments = [c("Item: #5 (x).\nCloses: #9")]
+    p = cb.plan_close(branch="integration-x", batch_merged_at="2026-12-31T10:00:00Z", comments=comments, owner=OWNER,
+                      items={5: item(5, merge_commit="abc")}, in_main=lambda oid: True, issue_states={9: "OPEN"},
+                      kiv=set(), reverted=lambda oid: oid == "batchmerge", batch_merge="batchmerge")
+    assert p.close == {} and any("batch" in r and "reverted" in r for r in p.refused)
+
+
+def test_a_batch_that_stands_still_lists_its_items():
+    comments = [c("Item: #5 (x).\nCloses: #9")]
+    p = cb.plan_close(branch="integration-x", batch_merged_at="2026-12-31T10:00:00Z", comments=comments, owner=OWNER,
+                      items={5: item(5, merge_commit="abc")}, in_main=lambda oid: True, issue_states={9: "OPEN"},
+                      kiv=set(), reverted=lambda oid: False, batch_merge="batchmerge")
+    assert p.close == {9: 5}
+
+
+def test_the_skill_says_a_hand_written_revert_message_is_not_found_by_the_script():
+    skill = (Path(__file__).resolve().parent.parent / ".claude/skills/close-batch/SKILL.md").read_text()
+    assert "This reverts commit" in skill and "hand-written" in skill
