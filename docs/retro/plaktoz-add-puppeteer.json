@@ -1,0 +1,250 @@
+{
+  "task": "add-puppeteer",
+  "branch": "plaktoz/add-puppeteer",
+  "base": "origin/main",
+  "sessions": [
+    "d53335e6-a704-4cd5-adb3-c8958c306c6c"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 405
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "decision-sweep-2027-01-01"
+  ],
+  "time": {
+    "wall_s": 22637.6,
+    "buckets": {
+      "think_reply": 910.2,
+      "investigate": 490.7,
+      "github": 162.2,
+      "wait_reply": 2282.4,
+      "build_product": 27.9,
+      "run_tests": 128.7,
+      "commit_hooks": 42.9,
+      "records_checks": 124.5,
+      "mixed_shell": 364.7,
+      "wait_machine": 13624.2,
+      "push_hooks": 7.8,
+      "away": 4464.7,
+      "deliver_chain": 6.6
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 296,
+      "output": 107546,
+      "cache_creation": 1516977,
+      "cache_read": 17428242
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 801999,
+        "reread": 7027959
+      },
+      "github": {
+        "new": 228086,
+        "reread": 2789669
+      },
+      "think_reply": {
+        "new": 115874,
+        "reread": 1995733
+      },
+      "build_product": {
+        "new": 13453,
+        "reread": 566009
+      },
+      "run_tests": {
+        "new": 48556,
+        "reread": 320931
+      },
+      "commit_hooks": {
+        "new": 8391,
+        "reread": 605982
+      },
+      "records_checks": {
+        "new": 230150,
+        "reread": 1663698
+      },
+      "mixed_shell": {
+        "new": 172656,
+        "reread": 1981745
+      },
+      "push_hooks": {
+        "new": 3540,
+        "reread": 255156
+      },
+      "deliver_chain": {
+        "new": 2114,
+        "reread": 221360
+      }
+    }
+  },
+  "prompts": {
+    "harness": 3,
+    "instruction": 6,
+    "handoff": 3,
+    "deliver": 2
+  },
+  "owner_decisions": [
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "Where the hash over your note lives",
+      "answer": "A new optional `block_sha` inside `decision`",
+      "day": "2027-01-01",
+      "outcome": "followed",
+      "theme": "where it lives",
+      "category": "other",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 13,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 12.3,
+    "PostToolUse": 9.7,
+    "PostToolBatch": 9.5,
+    "Stop": 5.3,
+    "PostToolUseFailure": 0.1
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 4,
+      "s": 445.1
+    },
+    "finished": {
+      "n": 4,
+      "s": 1545.7
+    },
+    "asked": {
+      "n": 1,
+      "s": 291.7
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 31,
+      "s": 415.3,
+      "pure_calls": 3,
+      "pure_s": 6.5
+    },
+    "gh pr list": {
+      "calls": 3,
+      "s": 20.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 9,
+      "s": 16.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 4,
+      "s": 6.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 7,
+      "s": 120.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 13,
+      "s": 135.1,
+      "pure_calls": 1,
+      "pure_s": 1.1
+    },
+    "records": {
+      "calls": 26,
+      "s": 285.4,
+      "pure_calls": 1,
+      "pure_s": 0.2
+    },
+    "git push": {
+      "calls": 5,
+      "s": 91.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 4,
+      "s": 88.4,
+      "pure_calls": 1,
+      "pure_s": 2.7
+    },
+    "gh pr merge": {
+      "calls": 3,
+      "s": 238.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 2,
+      "s": 115.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue edit": {
+      "calls": 1,
+      "s": 7.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr view": {
+      "calls": 3,
+      "s": 25.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh repo view": {
+      "calls": 1,
+      "s": 0.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 2,
+      "s": 3.8,
+      "pure_calls": 2,
+      "pure_s": 3.8
+    },
+    "gh issue comment": {
+      "calls": 1,
+      "s": 7.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 7,
+    "s": 27.4
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 1,
+      "s": 9.5
+    }
+  }
+}
