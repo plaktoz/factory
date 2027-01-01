@@ -259,6 +259,10 @@ def push_repo_matches(repo: str, *, cwd: str | None = None) -> bool:
                 return False
         except RuntimeError:
             return False
+        # An ssh push URL's host comes from ssh configuration (core.sshCommand, ~/.ssh/config), which the URL does not
+        # show, so it is not trusted to name github.com. Only https destinations are.
+        if url.strip().lower().startswith("ssh://") or ("@" in url and ":" in url and "://" not in url):
+            return False
     return True
 
 

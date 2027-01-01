@@ -1064,3 +1064,35 @@ def test_a_push_url_with_a_file_scheme_is_refused_even_when_its_host_is_github(t
     g("remote", "add", "origin", "https://github.com/o/r.git")
     g("config", "remote.origin.pushurl", "file://github.com/o/r.git")
     assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
+
+
+# --- finding of the sixteenth adversarial review: an ssh push URL's host is set by ssh configuration, not by the URL ---
+
+def test_an_ssh_push_url_is_not_trusted_to_name_its_host(tmp_path):
+    """`ssh://git@github.com/o/r.git` names github.com, but core.sshCommand or ~/.ssh/config can send it to another
+    server, and the script only reads the URL. So an ssh push URL makes the delete check fail; an https one does not
+    depend on ssh configuration (its credential helper is separate)."""
+    import subprocess
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
+
+    g("init", "-q", "-b", "main")
+    g("remote", "add", "origin", "https://github.com/o/r.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
+    g("config", "--add", "remote.origin.pushurl", "ssh://git@github.com/o/r.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
+
+
+def test_the_fetch_url_may_be_ssh_and_the_delete_check_still_refuses_only_a_push_url(tmp_path):
+    """The fetch transport is not a destination of the delete: the check reads push URLs, so an ssh fetch URL with an
+    https push URL is allowed to delete."""
+    import subprocess
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
+
+    g("init", "-q", "-b", "main")
+    g("remote", "add", "origin", "ssh://git@github.com/o/r.git")
+    g("config", "--add", "remote.origin.pushurl", "https://github.com/o/r.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
