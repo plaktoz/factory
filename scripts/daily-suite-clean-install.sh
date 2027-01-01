@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# daily-suite-clean-install (issue #531): bring this machine's `factory` command to a known good state. It fetches the
+# latest origin/main into the checkout (fast-forward only), rebuilds the venv beside the old one, smoke-tests it, and only
+# then swaps it in, so a failed build cannot leave the machine with no `factory` command.
+#
+#   scripts/daily-suite-clean-install.sh [--repo <path>] [--venv <path>] [--dry-run]
+#
+# Defaults: --repo is this checkout, --venv is ~/factory-venv. Exit 0 on success, 1 when a step fails and the old state is
+# kept, 2 on a usage error. `--dry-run` prints each step and changes nothing; it applies the same refusals as a real run
+# (a dirty checkout, a commit origin/main lacks), so it stops there and does not list the build steps. Every step is safe to run twice.
+#
+# The issue also named two launchd steps: take the old `com.factory.winston-wolf` job out, and write the `daily-suite`
+# entry. Both were done by hand on 2027-01-01 (PR #552 deleted the winston-wolf stub and its `run.sh remove`), so this
+# script does neither, and it never calls `launchctl`. Loading a job stays the owner's step (daily-suite spec).
+set -u
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+VENV="${HOME}/factory-venv"
+DRY=0
+
+usage() { echo "usage: $0 [--repo <path>] [--venv <path>] [--dry-run]" >&2; exit 2; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --repo) [ $# -ge 2 ] || usage; REPO="$2"; shift 2;;
+    --venv) [ $# -ge 2 ] || usage; VENV="$2"; shift 2;;
+    --dry-run) DRY=1; shift;;
+    *) usage;;
+  esac
+done
+
+say() { echo "clean-install: $*"; }
+step() { if [ "$DRY" = 1 ]; then say "would run: $*"; else say "run: $*"; fi; }
+fail() { say "$1; the old state is kept" >&2; exit 1; }
+
+[ -d "$REPO/.git" ] || [ -f "$REPO/.git" ] || fail "$REPO is not a git checkout"
+NEW="$VENV.new"
+OLD="$VENV.old"
+
+# 1. Download: fast-forward the checkout to origin/main. Refuse, and change nothing, when it holds uncommitted changes or
+# commits origin/main does not have.
+step "git -C $REPO fetch origin main"
+if [ "$DRY" = 0 ]; then
+  git -C "$REPO" fetch -q origin main || fail "git fetch failed"
+fi
+if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+  fail "the checkout has uncommitted changes"
+fi
+if [ "$(git -C "$REPO" rev-list --count origin/main..HEAD 2>/dev/null || echo 0)" != 0 ]; then
+  fail "the checkout has commits origin/main does not have"
+fi
+step "git -C $REPO merge --ff-only origin/main"
+if [ "$DRY" = 0 ]; then
+  git -C "$REPO" merge -q --ff-only origin/main || fail "the checkout could not be fast-forwarded"
+fi
+
+# 2. The venv: build a new one beside the old one with the recipe in the guide, using the old one's Python when it has one.
+PYVER=""
+if [ -x "$VENV/bin/python" ]; then PYVER="$("$VENV/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)"; fi
+step "rm -rf $NEW"
+[ "$DRY" = 0 ] && rm -rf "$NEW"
+step "uv venv $NEW${PYVER:+ --python $PYVER}"
+step "VIRTUAL_ENV=$NEW uv pip install -e $REPO/factory/launcher"
+if [ "$DRY" = 1 ]; then
+  step "smoke-test $NEW: factory --help, import factory_engine factory_launcher, editable targets are $REPO"
+  step "swap: mv $VENV $OLD; mv $NEW $VENV; rm -rf $OLD"
+  exit 0
+fi
+uv venv -q "$NEW" ${PYVER:+--python "$PYVER"} || { rm -rf "$NEW"; fail "uv venv failed"; }
+VIRTUAL_ENV="$NEW" uv pip install -q -e "$REPO/factory/launcher" || { rm -rf "$NEW"; fail "uv pip install failed"; }
+
+# Smoke test: the command runs, both packages import, and the editable install points at --repo.
+out="$("$NEW/bin/factory" --help 2>&1)"; rc=$?
+{ [ "$rc" = 0 ] && printf '%s' "$out" | grep -q '^usage: factory'; } || { rm -rf "$NEW"; fail "the new venv's factory --help failed"; }
+"$NEW/bin/python" -c "import factory_engine, factory_launcher" 2>/dev/null || { rm -rf "$NEW"; fail "the new venv cannot import factory_engine and factory_launcher"; }
+targets="$(cat "$NEW"/lib/python*/site-packages/*.pth 2>/dev/null)"
+for pkg in engine launcher; do
+  printf '%s' "$targets" | grep -qF "$REPO/factory/$pkg" || { rm -rf "$NEW"; fail "the new venv's editable target for $pkg is not $REPO/factory/$pkg"; }
+done
+
+# 3. Swap: only now is the old venv touched.
+rm -rf "$OLD"
+[ -e "$VENV" ] && { mv "$VENV" "$OLD" || { rm -rf "$NEW"; fail "could not move the old venv aside"; }; }
+if ! mv "$NEW" "$VENV"; then
+  [ -e "$OLD" ] && mv "$OLD" "$VENV"
+  fail "could not move the new venv into place"
+fi
+rm -rf "$OLD"
+say "done: $VENV is built from $REPO"
