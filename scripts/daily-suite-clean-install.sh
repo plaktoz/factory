@@ -35,6 +35,13 @@ fail() { say "$1; the old state is kept" >&2; exit 1; }
 NEW="$VENV.new"
 OLD="$VENV.old"
 
+# The script removes and renames folders, so it touches only a virtual environment (a folder with a pyvenv.cfg) or a
+# path that does not exist. `--venv "$HOME"` is refused before anything happens.
+is_venv() { [ -f "$1/pyvenv.cfg" ]; }
+for d in "$VENV" "$NEW" "$OLD"; do
+  if [ -e "$d" ] && ! is_venv "$d"; then fail "$d exists and is not a virtual environment (no pyvenv.cfg); it is left alone"; fi
+done
+
 # 1. Download: fast-forward the checkout to origin/main. Refuse, and change nothing, when it holds uncommitted changes or
 # commits origin/main does not have.
 step "git -C $REPO fetch origin main"
@@ -44,7 +51,8 @@ fi
 if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
   fail "the checkout has uncommitted changes"
 fi
-if [ "$(git -C "$REPO" rev-list --count origin/main..HEAD 2>/dev/null || echo 0)" != 0 ]; then
+ahead="$(git -C "$REPO" rev-list --count origin/main..HEAD 2>/dev/null)" || fail "origin/main is not known in the checkout (git fetch origin main first)"
+if [ "$ahead" != 0 ]; then
   fail "the checkout has commits origin/main does not have"
 fi
 step "git -C $REPO merge --ff-only origin/main"
@@ -52,19 +60,26 @@ if [ "$DRY" = 0 ]; then
   git -C "$REPO" merge -q --ff-only origin/main || fail "the checkout could not be fast-forwarded"
 fi
 
+# 1b. A run killed between the two renames of the swap leaves the good venv at <venv>.old and nothing at <venv>. Put it
+# back first, so it is never the copy that gets deleted.
+if [ ! -e "$VENV" ] && [ -e "$OLD" ]; then
+  step "mv $OLD $VENV   (a run that was killed mid-swap left the good venv there)"
+  [ "$DRY" = 0 ] && { mv "$OLD" "$VENV" || fail "could not restore $OLD to $VENV"; }
+fi
+
 # 2. The venv: build a new one beside the old one with the recipe in the guide, using the old one's Python when it has one.
 PYVER=""
 if [ -x "$VENV/bin/python" ]; then PYVER="$("$VENV/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)"; fi
 step "rm -rf $NEW"
 [ "$DRY" = 0 ] && rm -rf "$NEW"
-step "uv venv $NEW${PYVER:+ --python $PYVER}"
+step "uv venv $NEW --relocatable${PYVER:+ --python $PYVER}"
 step "VIRTUAL_ENV=$NEW uv pip install -e $REPO/factory/launcher"
 if [ "$DRY" = 1 ]; then
   step "smoke-test $NEW: factory --help, import factory_engine factory_launcher, editable targets are $REPO"
   step "swap: mv $VENV $OLD; mv $NEW $VENV; rm -rf $OLD"
   exit 0
 fi
-uv venv -q "$NEW" ${PYVER:+--python "$PYVER"} || { rm -rf "$NEW"; fail "uv venv failed"; }
+uv venv -q "$NEW" --relocatable ${PYVER:+--python "$PYVER"} || { rm -rf "$NEW"; fail "uv venv failed"; }
 VIRTUAL_ENV="$NEW" uv pip install -q -e "$REPO/factory/launcher" || { rm -rf "$NEW"; fail "uv pip install failed"; }
 
 # Smoke test: the command runs, both packages import, and the editable install points at --repo.
@@ -76,8 +91,9 @@ for pkg in engine launcher; do
   printf '%s' "$targets" | grep -qF "$REPO/factory/$pkg" || { rm -rf "$NEW"; fail "the new venv's editable target for $pkg is not $REPO/factory/$pkg"; }
 done
 
-# 3. Swap: only now is the old venv touched.
-rm -rf "$OLD"
+# 3. Swap: only now is the old venv touched. A stale <venv>.old exists here only when <venv> does too (1b above), so it is
+# a copy made by an earlier run and may go. The good venv is never deleted before the new one is in place.
+[ -e "$VENV" ] && rm -rf "$OLD"
 [ -e "$VENV" ] && { mv "$VENV" "$OLD" || { rm -rf "$NEW"; fail "could not move the old venv aside"; }; }
 if ! mv "$NEW" "$VENV"; then
   [ -e "$OLD" ] && mv "$OLD" "$VENV"

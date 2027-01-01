@@ -21,9 +21,10 @@ case "$1" in
     # the folder is the last argument that is not a flag, `venv` or the value after --python
     dir=""; skip=0; for a in "$@"; do
       if [ "$skip" = 1 ]; then skip=0; continue; fi
-      case "$a" in venv|-q) ;; --python) skip=1;; *) dir="$a";; esac
+      case "$a" in venv|-q|--relocatable) ;; --python) skip=1;; *) dir="$a";; esac
     done
     mkdir -p "$dir/bin" "$dir/lib/python3.13/site-packages"
+    printf 'home = /stub\n' >"$dir/pyvenv.cfg"
     printf '#!/bin/sh\n[ -n "${STUB_HELP_FAIL:-}" ] && exit 1\n[ -n "${STUB_HELP_WRONG:-}" ] && { echo "something else"; exit 0; }\necho "usage: factory"\n' >"$dir/bin/factory"
     printf '#!/bin/sh\n[ -n "${STUB_SMOKE_FAIL:-}" ] && exit 1\nif [ "$1" = "-c" ] && [ "${2#*sys.version_info}" != "$2" ]; then echo 3.13; fi\nexit 0\n' >"$dir/bin/python"
     chmod +x "$dir/bin/factory" "$dir/bin/python";;
@@ -63,6 +64,7 @@ def box(tmp_path):
     (home / "factory-venv/bin/python").write_text('#!/bin/sh\necho 3.13\n')
     (home / "factory-venv/bin/python").chmod(0o755)
     (home / "factory-venv/OLD").write_text("old\n")
+    (home / "factory-venv/pyvenv.cfg").write_text("home = /stub\n")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     for name, body in (("uv", STUB_UV), ("launchctl", STUB_LAUNCHCTL)):
@@ -154,8 +156,9 @@ def test_an_editable_target_that_is_not_the_repo_fails_the_smoke_test_and_keeps_
 
 def test_folders_a_killed_run_left_behind_do_not_stop_the_next_run(box):
     for suffix in (".new", ".old"):
-        left = Path(str(box.venv) + suffix)
+        left = Path(str(box.venv) + suffix)   # what a killed run leaves: a venv folder, with its pyvenv.cfg
         (left / "bin").mkdir(parents=True)
+        (left / "pyvenv.cfg").write_text("home = /stub\n")
         (left / "STALE").write_text("left by a run that was killed\n")
     r = box.run()
     assert r.returncode == 0, r.stdout + r.stderr
@@ -169,6 +172,65 @@ def test_the_first_install_with_no_old_venv_works(box):
     assert r.returncode == 0, r.stdout + r.stderr
     assert (box.venv / "bin/factory").exists()
     assert "--python" not in box.calls()[0]  # no old venv, so no Python to keep
+
+
+def test_the_new_venv_is_built_relocatable_because_it_is_renamed_after_the_build(box):
+    assert box.run().returncode == 0
+    build = next(c for c in box.calls() if c.startswith("uv") and " venv " in c + " ")
+    assert "--relocatable" in build, build
+
+
+def test_a_folder_that_is_not_a_venv_is_refused_and_left_alone(box):
+    home_like = box.tmp / "notes"
+    (home_like / "docs").mkdir(parents=True)
+    (home_like / "docs/thesis.txt").write_text("keep\n")
+    e = {"PATH": f"{box.tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(box.home), "STUB_LOG": str(box.log)}
+    r = subprocess.run(["bash", str(SCRIPT), "--repo", str(box.repo), "--venv", str(home_like)],
+                       capture_output=True, text=True, env=e)
+    assert r.returncode == 1 and "not a virtual environment" in r.stderr
+    assert (home_like / "docs/thesis.txt").read_text() == "keep\n" and box.calls() == []
+    # the same for a .new or .old sibling that is not a venv
+    stray = Path(str(box.venv) + ".old")
+    stray.mkdir()
+    (stray / "thesis.txt").write_text("keep\n")
+    r = box.run()
+    assert r.returncode == 1 and (stray / "thesis.txt").read_text() == "keep\n" and (box.venv / "OLD").exists()
+
+
+def test_a_run_killed_mid_swap_is_put_back_before_anything_is_deleted(box):
+    """The previous run moved the good venv to <venv>.old and died before moving the new one in."""
+    old = Path(str(box.venv) + ".old")
+    box.venv.rename(old)
+    assert not box.venv.exists()
+    r = box.run(STUB_UV_FAIL_PIP="1")  # and this run's build fails too: the good venv must still be there
+    assert r.returncode == 1
+    assert (box.venv / "OLD").exists(), "the good venv was restored and not lost"
+    assert not old.exists()
+
+
+def test_a_dry_run_in_a_checkout_that_never_fetched_origin_main_says_so_and_does_not_list_a_build(box):
+    """A dry run does not fetch, so `origin/main` can be unknown when it checks for unpublished commits. That is the one case
+    where the check cannot be answered, and it must stop there and not read it as "none ahead" and list the whole build."""
+    box.g(box.repo, "update-ref", "-d", "refs/remotes/origin/main")
+    r = box.run("--dry-run")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "origin/main is not known" in r.stderr
+    assert "would run: uv venv" not in r.stdout and box.calls() == []
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="needs the real uv")
+def test_the_command_still_runs_after_a_real_venv_is_renamed_into_place(tmp_path):
+    """The stubs hide this: a venv built at <venv>.new has a launcher whose shebang names .new, and the rename breaks it
+    unless the venv is relocatable. Built with the real uv and run after the move."""
+    new, final = tmp_path / "v.new", tmp_path / "v"
+    subprocess.run(["uv", "venv", "-q", str(new), "--relocatable"], check=True, capture_output=True)
+    launcher = new / "bin" / "probe"
+    launcher.write_text(f"#!{new}/bin/python\nprint('ran')\n") if False else None
+    subprocess.run(["uv", "pip", "install", "-q", "--python", str(new / "bin/python"), "pip"], check=False, capture_output=True)
+    new.rename(final)
+    out = subprocess.run([str(final / "bin/pip"), "--version"], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert "no such file" not in out.stderr.lower()
 
 
 def test_a_bad_flag_is_a_usage_error_with_exit_2(box):
