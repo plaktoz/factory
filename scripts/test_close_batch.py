@@ -183,6 +183,24 @@ def test_both_suffix_forms_are_batches_and_other_suffixes_are_not():
     assert cb.integration_branches(ls) == [("integration-2027-01-01b", "a")]
 
 
+def test_a_second_batch_of_the_day_is_a_batch_with_or_without_the_hyphen():
+    ls = "aaa\trefs/heads/integration-2027-01-01b\nbbb\trefs/heads/integration-2027-01-01-b\n"
+    assert cb.integration_branches(ls) == [("integration-2027-01-01b", "aaa"), ("integration-2027-01-01-b", "bbb")]
+
+
+def test_a_top_level_integration_ref_that_is_not_a_batch_is_named_not_dropped():
+    ls = LSREMOTE + "eee\trefs/heads/integration-2027-01-01-bb\nfff\trefs/heads/integration-2027-01-01-b\n"
+    assert cb.skipped_integration_refs(ls) == ["integration-2027-01-01-bb"]
+    assert cb.skipped_integration_refs(ls + "ggg\trefs/heads/integration-tools/topic\n") == ["integration-2027-01-01-bb"]
+
+
+def test_batches_prints_each_skipped_integration_name_to_stderr(monkeypatch, capsys):
+    ls = "aaa\trefs/heads/integration-2027-01-01-b\nbbb\trefs/heads/integration-oops\n"
+    monkeypatch.setattr(cb, "_run", lambda argv: (ls, None))
+    assert cb.batches(None) == [("integration-2027-01-01-b", "aaa")]
+    assert "skipped origin/integration-oops" in capsys.readouterr().err
+
+
 # --- the machine line: one `Closes:` line, read before any prose ---
 
 def test_a_closes_line_names_the_issues_and_nothing_else_does():
@@ -1024,22 +1042,7 @@ def test_the_owner_lookup_goes_through_the_read_only_guard(monkeypatch):
     assert entered == ["guard"], "the owner lookup must be built with read_only"
 
 
-# --- #565: a batch name the pattern does not read is named, not silently skipped ---
-
-def test_an_integration_name_the_pattern_does_not_read_is_reported():
-    ls = "a\trefs/heads/integration-2027-01-01\nb\trefs/heads/integration-2027-01-01.rc1\nc\trefs/heads/integration-x\n"
-    assert cb.unmatched_batch_names(ls) == ["integration-2027-01-01.rc1", "integration-x"]
-
-
-def test_a_nested_integration_branch_is_not_a_batch_to_report():
-    ls = "a\trefs/heads/plaktoz/integration-route-in-force\nb\trefs/heads/main\n"
-    assert cb.unmatched_batch_names(ls) == []
-
-
-def test_every_matched_batch_is_not_reported_as_skipped():
-    ls = "a\trefs/heads/integration-2027-01-01-b\nb\trefs/heads/integration-2027-01-01b\n"
-    assert cb.unmatched_batch_names(ls) == []
-
+# --- #565 and the #574 plan: a listing read once, and a real capture ---
 
 def _main_with(monkeypatch, capsys, ls_remote, ran):
     monkeypatch.setattr(cb, "_owner", lambda gh=None: OWNER)
@@ -1050,17 +1053,17 @@ def _main_with(monkeypatch, capsys, ls_remote, ran):
     return code, capsys.readouterr()
 
 
-def test_main_exits_1_and_names_a_batch_it_cannot_read(monkeypatch, capsys):
-    """#565: the run listed the readable batches, said nothing of the dropped one, and exited 0."""
+def test_main_closes_out_the_readable_batches_and_names_a_skipped_one_without_failing(monkeypatch, capsys):
+    """The decision close-batch-reads-the-hyphenated-second-batch: a skipped name goes to stderr and the run still
+    exits 0, because exit 2 would stop a listing for a stray branch."""
     ran = []
     ls = "a\trefs/heads/integration-2027-01-01-b\nb\trefs/heads/integration-2027-01-01.rc1\n"
     code, seen = _main_with(monkeypatch, capsys, ls, ran)
-    assert ran == ["integration-2027-01-01-b"], "the readable batch is still closed out"
-    assert code == 1
-    assert "integration-2027-01-01.rc1" in seen.err and "skipped" in seen.err
+    assert ran == ["integration-2027-01-01-b"] and code == 0
+    assert "skipped origin/integration-2027-01-01.rc1" in seen.err
 
 
-def test_main_exits_0_when_every_integration_name_is_a_batch(monkeypatch, capsys):
+def test_main_is_silent_on_stderr_when_every_integration_name_is_a_batch(monkeypatch, capsys):
     ran = []
     ls = "a\trefs/heads/integration-2027-01-01-b\nb\trefs/heads/plaktoz/integration-route-in-force\n"
     code, seen = _main_with(monkeypatch, capsys, ls, ran)
@@ -1085,20 +1088,6 @@ def test_main_reads_the_remote_once_so_a_second_request_cannot_fail_the_run(monk
     assert len(calls) == 1
 
 
-def test_an_explicit_branch_the_pattern_does_not_read_fails_and_is_named(monkeypatch, capsys):
-    """#574 re-review: `--branch` with a name the pattern does not read printed "no batch" and exited 0, so #565's
-    silent success was reachable through the documented flag."""
-    ran = []
-    ls = "a\trefs/heads/integration-2027-01-01.rc1\n"
-    monkeypatch.setattr(cb, "_owner", lambda gh=None: OWNER)
-    monkeypatch.setattr(cb, "_repo", lambda: "github.com/plaktoz/factory")
-    monkeypatch.setattr(cb, "_run", lambda args: (ls, None))
-    monkeypatch.setattr(cb, "run", lambda branch, tip, **kw: ran.append(branch) or 0)
-    code = cb.main(["--branch", "integration-2027-01-01.rc1"])
-    seen = capsys.readouterr()
-    assert code == 1 and ran == [] and "integration-2027-01-01.rc1" in seen.err
-
-
 def test_the_real_remote_listing_yields_every_batch_and_no_nested_branch():
     """Plan step 4: a real `git ls-remote --heads origin 'integration-*'` captured 2027-01-02 (tips blanked): four
     dated batches and two nested branches that are not batches. The hyphenated name (#565) was already merged and
@@ -1107,4 +1096,4 @@ def test_the_real_remote_listing_yields_every_batch_and_no_nested_branch():
     names = [b for b, _ in cb.integration_branches(listing)]
     assert names == ["integration-2026-12-28", "integration-2026-12-31", "integration-2027-01-01",
                      "integration-2027-01-02"]
-    assert cb.unmatched_batch_names(listing) == []
+    assert cb.skipped_integration_refs(listing) == []

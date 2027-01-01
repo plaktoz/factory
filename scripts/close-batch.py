@@ -251,29 +251,30 @@ def _repo() -> str:
     return repo_of(out)
 
 
-def integration_branches(ls_remote: str, *, only: str | None = None) -> list[tuple[str, str]]:
-    """(branch, tip) for each `integration-<date>` branch at the top level of `git ls-remote --heads` output. The
-    remote pattern `integration-*` also matches `plaktoz/integration-route-in-force`, which is not a batch."""
-    found = []
+BATCH_NAME = re.compile(r"integration-\d{4}-\d{2}-\d{2}(?:-?[a-z])?")  # the second batch of a day: `...-01-01b` or `...-01-01-b`
+
+
+def _top_level_integration_refs(ls_remote: str) -> list[tuple[str, str]]:
+    """(name, tip) for each `integration-*` ref at the top level. The remote pattern `integration-*` also matches
+    `plaktoz/integration-route-in-force`, which has a slash and is not a batch."""
+    refs = []
     for line in ls_remote.splitlines():
         tip, _, ref = line.partition("\t")
         name = ref.removeprefix("refs/heads/")
-        # The letter suffix is `b` or `-b` (#565: the second batch of a day was named integration-<date>-b).
-        if re.fullmatch(r"integration-\d{4}-\d{2}-\d{2}(?:-?[a-z])?", name) and only in (None, name):
-            found.append((name, tip))
-    return found
+        if name.startswith("integration-") and "/" not in name:
+            refs.append((name, tip))
+    return refs
 
 
-def unmatched_batch_names(ls_remote: str) -> list[str]:
-    """Top-level `integration-*` branches that the batch pattern does not take. A batch the script cannot read must be
-    named, not skipped silently: #565 listed nothing and exited 0 for a batch it had dropped."""
-    names = []
-    for line in ls_remote.splitlines():
-        name = line.partition("\t")[2].removeprefix("refs/heads/")
-        if "/" not in name and name.startswith("integration-") and name not in {
-                b for b, _ in integration_branches(ls_remote)}:
-            names.append(name)
-    return names
+def integration_branches(ls_remote: str, *, only: str | None = None) -> list[tuple[str, str]]:
+    """(branch, tip) for each `integration-<date>` branch (or `-<date>b`, `-<date>-b`) at the top level of
+    `git ls-remote --heads` output."""
+    return [(n, t) for n, t in _top_level_integration_refs(ls_remote) if BATCH_NAME.fullmatch(n) and only in (None, n)]
+
+
+def skipped_integration_refs(ls_remote: str) -> list[str]:
+    """Top-level `integration-*` refs that are not batch names. A silent skip hid a merged batch (#565)."""
+    return [n for n, _ in _top_level_integration_refs(ls_remote) if not BATCH_NAME.fullmatch(n)]
 
 
 def remote_integration_heads() -> str:
@@ -282,7 +283,13 @@ def remote_integration_heads() -> str:
     out, why = _run(["git", "ls-remote", "--heads", "origin", "integration-*"])
     if why:
         raise RuntimeError(why)
+    for name in skipped_integration_refs(out):
+        print(f"close-batch: skipped origin/{name}: not an `integration-<date>[-][a-z]` name", file=sys.stderr)
     return out
+
+
+def batches(only: str | None) -> list[tuple[str, str]]:
+    return integration_branches(remote_integration_heads(), only=only)
 
 
 READ_VERBS = {("pr", "view"), ("pr", "list"), ("issue", "view"), ("issue", "list")}
@@ -411,23 +418,12 @@ def main(argv: list[str]) -> int:
     try:
         owner = _owner()
         repo = _repo()
-        heads = remote_integration_heads()
-        found = integration_branches(heads, only=args.branch)
+        found = batches(args.branch)
         if not found:
             print("no integration-* branch on origin")
         code = 0
         for branch, tip in found:
             code = max(code, run(branch, tip, owner=owner, repo=repo))
-        # #565: a batch the pattern does not read is named and fails the run, so nothing is left out unseen. An explicit
-        # --branch that the pattern does not read is the same case: it names a branch this script will not close (#574).
-        unread = unmatched_batch_names(heads)
-        if args.branch is not None and args.branch in unread:
-            print(f"close-batch: {args.branch} is not a batch name this script reads; it was skipped", file=sys.stderr)
-            return 1
-        if args.branch is None:
-            for name in unread:
-                print(f"close-batch: {name} is not a batch name this script reads; it was skipped", file=sys.stderr)
-                code = max(code, 1)
     except RuntimeError as e:  # a failed gh or git call decides nothing
         print(f"close-batch: {e}", file=sys.stderr)
         return 2
