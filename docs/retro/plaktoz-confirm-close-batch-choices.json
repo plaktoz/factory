@@ -1,0 +1,51 @@
+{
+  "task": "confirm-close-batch-choices",
+  "branch": "plaktoz/confirm-close-batch-choices",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 3,
+    "process": 2
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "close-batch-2027-01-01"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2027-01-01-close-batch-choices",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "14c14281c"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {},
+  "reply_gaps": {},
+  "question_wait_s": [],
+  "commands": {},
+  "gh_repeat_reads": {
+    "n": 0,
+    "s": 0
+  },
+  "notify_gaps": {},
+  "no_session": true
+}
