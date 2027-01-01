@@ -785,7 +785,8 @@ def test_every_printed_gh_command_in_the_output_names_the_same_repository(capsys
 def test_the_skill_tells_a_session_to_read_every_comment_for_a_revert_and_to_run_commands_as_printed():
     skill = (Path(__file__).resolve().parent.parent / ".claude/skills/close-batch/SKILL.md").read_text()
     assert "revert" in skill and "Read every item comment" in skill
-    assert "exactly as printed" in skill and "--repo" in skill
+    assert "Run only the read commands now" in skill and "--repo" in skill, "step 2 must not tell a session to run every close"
+    assert "run a close only after step 3 confirms" in skill
 
 
 # --- findings of the eleventh adversarial review: the host is pinned, and a later revert on main is checked ---
@@ -988,3 +989,26 @@ def test_a_file_url_with_a_github_host_is_the_local_repository_not_github(tmp_pa
     """git reads file://github.com/o/r.git as the local path /o/r.git. The host means nothing to it."""
     with pytest.raises(RuntimeError, match="origin"):
         cb.repo_of("file://github.com/o/r.git")
+
+
+def test_only_the_reads_named_in_the_design_start_a_process():
+    """The skill says the script's source is read to confirm it starts no process beyond its reads. This is that check:
+    every subprocess call is in _run (gh and git reads) or in a function named for a git read. A new write call fails it."""
+    import ast
+    tree = ast.parse(Path(__file__).with_name("close-batch.py").read_text())
+    allowed = {"_run", "git_is_ancestor", "is_reverted", "batch_base", "_repo"}
+    starters = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef):
+            for call in ast.walk(node):
+                if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr in (
+                        "run", "Popen", "call", "check_output", "check_call"):
+                    starters.add(node.name)
+    assert starters <= allowed, starters - allowed
+
+
+def test_no_line_of_the_output_is_a_git_push_of_any_kind(capsys):
+    gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r", base_of=lambda m: "abc")
+    out = capsys.readouterr().out
+    assert "git push" not in out and "--delete" not in out, out

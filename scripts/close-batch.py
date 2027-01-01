@@ -379,8 +379,8 @@ def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancest
         print(f"  close #{n}: finished by item #{item}. Read its comment, then run: gh issue close {n}{flag} --comment "
               f"\"Closed by hand at the close-out of batch #{batch['number']} ({branch}): finished by item #{item}.\"")
     if repo:  # no delete line is printed: a git config or env key can move a push, and no list of them is complete
-        print(f"  Delete the branch by hand once the owner agrees: it is not in this list, because no check can show "
-              f"where `git push --delete {branch}` would land.")
+        print("  Delete the branch by hand once the owner agrees: it is not in this list, because no check can show "
+              "where a delete would land.")
     for label, ns in (("already closed", plan.already), ("kiv, left open", plan.kept), ("no such issue", plan.missing)):
         if ns:
             print(f"  {label}: " + ", ".join(f"#{n}" for n in sorted(ns)))

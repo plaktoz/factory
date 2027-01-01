@@ -10,7 +10,7 @@ An item that merges into an `integration-*` branch writes `Refs #n`, and GitHub 
 ## Steps
 
 1. **Fetch.** Run `git fetch -q --prune origin`. Done when it exits 0.
-2. **List.** Run `python3 -I scripts/close-batch.py`. Run every command it prints exactly as printed: each names `--repo`, so a `GH_REPO` in your environment cannot point it at another repository. It lists each top-level `integration-<date>` branch, says whether it is a merged batch, and prints one `close #n` line per issue with the exact close command. Done when you have read every line.
+2. **List.** Run `python3 -I scripts/close-batch.py`. The commands it prints each name `--repo`, so a `GH_REPO` in your environment cannot point them at another repository. Run only the read commands now; run a close only after step 3 confirms its issue. It lists each top-level `integration-<date>` branch, says whether it is a merged batch, and prints one `close #n` line per issue with the exact close command. Done when you have read every line.
    - A branch that is not a merged batch is left alone. A batch is merged only when a merged pull request into `main` has the branch's tip as its head commit.
    - An item that closes nothing is named with the reason: not merged into the branch, merge commit not in `origin/main`, or late (it merged after the batch). A late item goes back to `main`, and you list it under what waits on the owner.
    - Only the owner's account counts. A `kiv` issue is listed as kept and is never a `close` line.
