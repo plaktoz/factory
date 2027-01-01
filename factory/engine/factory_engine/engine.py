@@ -1366,10 +1366,26 @@ class Engine:
             ts.status = "failed" if stage.blocking else "done"
             state.append_event(run_dir, "task_gate_failed", task_id=spec.id, attempt=ts.attempt, code=CHECK_FAILED,
                                exit_code=outcome.exit_code, gate=self._check_name(spec), stage=ts.stage)
-        elif rework.classify(outcome) == "task_retry" and rework.may_retry(ts.attempt, spec.retries):
+        elif rework.classify(outcome) == "task_retry" and rework.may_retry(self._visit_attempt(run_dir, ts), spec.retries):
             ts.status = "pending"
         else:
             ts.status = "failed"
+
+    @staticmethod
+    def _visit_attempt(run_dir: Path, ts: TaskState) -> int:
+        """The number of the task's current attempt within this visit: 1 for the first attempt since the task was
+        (re)created. `ts.attempt` counts every attempt of the run, because a question or rework resets the task and the
+        usage ledger keeps counting, so the retry limit and the feedback record's `loop` use this number (#513). The
+        visit's first attempt is the first `attempt_started` event after the task's last `task_created` event."""
+        first = None
+        for e in state.read_events(run_dir):
+            if e.data.get("task_id") != ts.task_id:
+                continue
+            if e.type == "task_created":
+                first = None
+            elif e.type == "attempt_started" and first is None:
+                first = e.data.get("attempt")
+        return ts.attempt - first + 1 if isinstance(first, int) and first <= ts.attempt else ts.attempt
 
     def _check_name(self, spec: TaskSpec) -> str:
         return gates.gate_name(GateSpec("cmd", self._command_of(spec), None, None, {}))
@@ -1628,17 +1644,18 @@ class Engine:
         `_after_tasks` blocks the run. The bad artifact goes, so the next attempt cannot pass on a stale file."""
         spec = next(s for s in self._specs(stage, run_dir, run) if s.id == task_id)
         ts = state.read_task(run_dir, task_id)
-        doc = rework.feedback_doc(from_stage=stage.id, to_stage=stage.id, result=failed, loop=ts.attempt,
+        tried = self._visit_attempt(run_dir, ts)
+        doc = rework.feedback_doc(from_stage=stage.id, to_stage=stage.id, result=failed, loop=tried,
                                   max_loops=spec.retries + 1)
         self._write_feedback(run_dir, doc, [task_id], spec.retries + 1)
         self._reset_to_checkpoint(run_dir, ts, task_id)
         (run_dir / "tasks" / task_id / "work" / (spec.out or "artifact.json")).unlink(missing_ok=True)
-        ts.status = "pending" if rework.may_retry(ts.attempt, spec.retries) else "failed"
+        ts.status = "pending" if rework.may_retry(tried, spec.retries) else "failed"
         state.write_task(run_dir, ts, lock=lock)
         if ts.status == "failed":
             routing = rework.route(run, wf, stage, "human")
             routing.reason = run.attention.summary = (
-                f"{task_id} failed its {failed.gate} gate on every attempt ({ts.attempt}): {failed.output_tail[:200]}")
+                f"{task_id} failed its {failed.gate} gate on every attempt ({tried}): {failed.output_tail[:200]}")
             return self._apply(run, run_dir, lock, wf, stage, routing, result)
         state.write_run(run_dir, run, lock=lock)
         return result
