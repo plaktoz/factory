@@ -42,7 +42,7 @@ The fix that held (pull request #260 in the kb repo) moved the folder to `.scrat
 
 ## 5. Things to check on the machine
 
-- **The installed `factory` follows the checkout it was installed from.** It is an editable install, so that checkout (find it with `"$(head -1 "$(command -v factory)" | cut -c3-)" -c "import factory_launcher; print(factory_launcher.__file__)"`) must be at a commit that has the jobs step, or the tick ignores `jobs.yaml`. After you update it, run `factory tick` and read `tick.json`.
+- **The scheduler runs the `factory` that `schedule install` recorded, and it follows the checkout it was installed from.** Start from the entry, not from your shell's `PATH`, because two installs can differ. It is an editable install, so that checkout must be at a commit that has the jobs step, or the tick ignores `jobs.yaml`. Find it with: `E=$(plutil -extract ProgramArguments.0 raw -o - ~/Library/LaunchAgents/com.factory.tick.plist); "$(head -1 "$E" | cut -c3-)" -c "import factory_launcher; print(factory_launcher.__file__)"`. After you update that checkout, run `factory tick` and read `tick.json`.
 - **The tick itself can fail before it reports.** A repo folder that was deleted made the sync raise and stopped the tick, and a missing `gh` does the same (issue #539). The first is fixed on the branch `plaktoz/jobs-cron-when`, which is not merged yet. The jobs pass runs before the sync, so a tick that crashes in the sync has still started its jobs, and leaves `tick.json` at the old time. A stale `last_tick` therefore means the tick did not finish, not that no job ran. Check the job's own state file (`last_started`) and its log before you start the job again.
 - **`launchctl` shows the exit code of the last tick, not of your job.** A tick that exits 1 has failed in its own code.
 - **A loaded entry keeps its old `PATH`.** After `factory schedule install`, run `launchctl bootout` and `bootstrap`, or the tick keeps the old environment.
@@ -51,7 +51,7 @@ The fix that held (pull request #260 in the kb repo) moved the folder to `.scrat
 ## 6. Leave the job in a state you can trust
 
 - **Reset the test slot.** The job stays on the last `when` you wrote. After the test passes, set the real time, or it runs on the test slot the next day.
-- **Clean up a stalled run.** It leaves a branch and untracked files in the repo. The next run stops on untracked files in its own output paths, and deleting the branch does not remove them (a checked-out branch cannot be deleted at all). Switch to the main branch, copy out anything you want to keep, then remove the files (`git stash push -u` keeps them, including untracked ones; a plain `git stash` does not), and delete the branch.
+- **Clean up a stalled run.** It leaves a branch and untracked files in the repo. The next run stops on untracked files in its own output paths, and deleting the branch does not remove them (a checked-out branch cannot be deleted at all). Save the files first, with `git stash push -u` (a plain `git stash` skips untracked files), because switching to the main branch can be refused while the branch has changes that would be overwritten. Then switch to the main branch, delete the stalled branch, and drop the stash when you no longer need what is in it.
 - **Keep a backup of `jobs.yaml`.** It is not in git. Copy it before you edit it. A proper backup is issue #545.
 
 ## A checklist for the next job
