@@ -309,7 +309,7 @@ Path(sys.argv[sys.argv.index("-o") + 1]).write_text(os.environ.get("STUB_REVIEW"
 STUB_GH = r'''#!/bin/sh
 printf '%s\n' "$*" >>"$STUB_GH_LOG"
 [ "$1 $2" = "pr create" ] && echo "https://github.com/o/r/pull/77"
-[ "$1 $2" = "pr list" ] && { [ -n "${STUB_GH_FAIL:-}" ] && exit 1; printf '%s' "${STUB_OPEN_PRS:-}"; }
+[ "$1 $2" = "pr list" ] && { [ -n "${STUB_GH_FAIL:-}" ] && exit 1; printf '%s\n' "$*" >"$STUB_GH_LOG.prlist"; printf '%s' "${STUB_OPEN_PRS:-}" | grep -v '^fork:'; }
 exit 0
 '''
 
@@ -444,6 +444,33 @@ class DailyTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertEqual(self.judge_call()["open_files"],
                          {"insights/2026-12-23/2026-12-23-a lesson with spaces.md": "Spaces in a name.\n"})
+
+    def test_a_pull_request_from_a_fork_is_left_out_by_the_query_itself(self):  # #519, review
+        # The gh stub runs no jq, so the test reads what the script asked for: the head repository's kind, and a filter on it.
+        self.open_branch()
+        self.spool("- first insight")
+        r = self.daily()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        asked = (self.tmp / "gh.log.prlist").read_text()
+        self.assertIn("isCrossRepository", asked)
+        self.assertIn("select(.isCrossRepository | not)", asked)
+
+    def test_the_listing_of_open_pull_requests_is_not_cut_at_gh_default_of_thirty(self):  # #519, review
+        self.open_branch()
+        self.spool("- first insight")
+        r = self.daily()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertRegex((self.tmp / "gh.log.prlist").read_text(), r"--limit \d{3,}")
+
+    def test_a_file_name_with_a_newline_and_one_with_readme_inside_it_reach_the_judge_whole(self):  # #519, review
+        self.open_branch(name="2026-12-23-a\nb.md", body="Newline in a name.\n")
+        self.open_branch(date="2026-12-22", name="2026-12-22-README-notes.md", body="README inside the name.\n")
+        self.spool("- first insight")
+        r = self.daily()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        files = self.judge_call()["open_files"]
+        self.assertEqual(files.get("insights/2026-12-23/2026-12-23-a\nb.md"), "Newline in a name.\n")
+        self.assertEqual(files.get("insights/2026-12-22/2026-12-22-README-notes.md"), "README inside the name.\n")
 
     def test_an_open_branch_that_cannot_be_fetched_is_skipped_and_named(self):  # #519
         self.open_branch()

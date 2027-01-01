@@ -38,13 +38,13 @@ handback() { python3 -I "$HOOK" back "$wt" ${1:+"$1"} || say "could not hand the
 # The insights on open `insights/*` pull requests (#519). Until the owner merges one, origin/main does not hold it, so two
 # sessions that wrote the same lesson in different words would both be kept. The branches are the head branches of OPEN
 # pull requests, asked of GitHub: the repository keeps a merged or closed pull request's branch, and a closed one's lessons
-# will never reach main. Each such branch's docs/insights/*.md is copied to a folder OUTSIDE the worktree ($1), so the
+# will never reach main; a pull request from a fork is left out, because its branch is not on origin. Each such branch's docs/insights/*.md is copied to a folder OUTSIDE the worktree ($1), so the
 # stray-file check and the push never see it. A branch that cannot be read is skipped and named on stderr, and when `gh`
 # fails nothing is shown and that is said: an outage must not drop a lesson. It prints how many files it copied.
 open_insights() {
   local dest="$1" name f n=0 heads
   mkdir -p "$dest"
-  heads="$(cd "$REPO" && gh pr list --state open --search 'head:insights/' --json headRefName --jq '.[].headRefName' 2>/dev/null)" || {
+  heads="$(cd "$REPO" && gh pr list --state open --limit 1000 --search 'head:insights/' --json headRefName,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .headRefName' 2>/dev/null)" || {
     echo "insights-daily: could not ask GitHub for the open pull requests; the judge sees none of them" >&2; echo 0; return 0; }
   while IFS= read -r name; do
     case "$name" in insights/*) ;; *) continue;; esac
@@ -56,7 +56,7 @@ open_insights() {
     while IFS= read -r -d '' f; do
       mkdir -p "$dest/$name"
       git -C "$REPO" show "refs/insights-open/$name:$f" >"$dest/$name/$(basename "$f")" 2>/dev/null && n=$((n + 1))
-    done < <(git -C "$REPO" ls-tree -z --name-only "refs/insights-open/$name" -- docs/insights/ 2>/dev/null | tr '\0' '\n' | grep '\.md$' | grep -v README | tr '\n' '\0')
+    done < <(git -C "$REPO" ls-tree -z --name-only "refs/insights-open/$name" -- docs/insights/ 2>/dev/null | grep -z '\.md$' | grep -zv '/README\.md$')
     git -C "$REPO" update-ref -d "refs/insights-open/$name" 2>/dev/null || echo "insights-daily: could not remove refs/insights-open/$name" >&2
   done <<<"$heads"
   echo "$n"
