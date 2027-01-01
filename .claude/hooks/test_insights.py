@@ -269,8 +269,15 @@ class HookTest(unittest.TestCase):
 STUB_CLAUDE = r'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
+import re
+seen = {}
+m = re.search(r"(\S+/open-insights)", sys.argv[-1])
+if m:
+    for f in sorted(Path(m.group(1)).rglob("*.md")):
+        seen[str(f.relative_to(m.group(1)))] = f.read_text()
 Path(os.environ["STUB_LOG"]).open("a").write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(),
-                                                        "judge": os.environ.get("INSIGHTS_JUDGE")}) + "\n")
+                                                        "judge": os.environ.get("INSIGHTS_JUDGE"),
+                                                        "open_folder": m.group(1) if m else None, "open_files": seen}) + "\n")
 mode = os.environ.get("STUB_MODE", "ok")
 if mode == "fail":
     sys.exit(3)
@@ -302,6 +309,7 @@ Path(sys.argv[sys.argv.index("-o") + 1]).write_text(os.environ.get("STUB_REVIEW"
 STUB_GH = r'''#!/bin/sh
 printf '%s\n' "$*" >>"$STUB_GH_LOG"
 [ "$1 $2" = "pr create" ] && echo "https://github.com/o/r/pull/77"
+[ "$1 $2" = "pr list" ] && { [ -n "${STUB_GH_FAIL:-}" ] && exit 1; printf '%s' "${STUB_OPEN_PRS:-}"; }
 exit 0
 '''
 
@@ -357,11 +365,14 @@ class DailyTest(unittest.TestCase):
                 f.write(json.dumps({"hash": f"h{abs(hash(t))}", "session_id": "s1", "branch": "main", "text": t}) + "\n")
         return spool / "spool.jsonl"
 
+    open_prs = ()
+
     def daily(self, mode="ok", *args, **extra):
         env = {**extra, **CLEAN_ENV, "HOME": str(self.home), "PATH": f"{self.bin}:{os.environ['PATH']}",
                "INSIGHTS_REPO": str(self.repo), "INSIGHTS_OUT": str(self.out), "INSIGHTS_DATE": "2026-12-24",
                "STUB_MODE": mode, "STUB_LOG": str(self.tmp / "claude.log"), "STUB_GH_LOG": str(self.tmp / "gh.log"),
                "STUB_CODEX_LOG": str(self.tmp / "codex.log"),
+               "STUB_OPEN_PRS": "\n".join(self.open_prs),
                "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
         return subprocess.run(["bash", str(DAILY), *(args or ("run",))], capture_output=True, text=True, env=env)
 
@@ -377,39 +388,62 @@ class DailyTest(unittest.TestCase):
     def messages(self):
         return self.sent.read_text().splitlines() if self.sent.exists() else []
 
-    def open_branch(self, date="2026-12-23", name="2026-12-23-earlier.md", body="An earlier lesson.\n"):
-        """An `insights/<date>` branch on the remote that is not merged: one file under docs/insights/."""
+    def open_branch(self, date="2026-12-23", name="2026-12-23-earlier.md", body="An earlier lesson.\n", pr=True):
+        """An `insights/<date>` branch on the remote with one file under docs/insights/. With `pr`, it is the head of an
+        open pull request (the gh stub lists it); without, it is a branch a merged or closed pull request left."""
         work = self.tmp / f"open-{date}"
         subprocess.run(["git", "clone", "-q", str(self.remote), str(work)], check=True)
         git(work, "switch", "-q", "-c", f"insights/{date}")
         (work / "docs/insights" / name).write_text(body)
         git(work, "add", "-A")
-        git(work, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "an open insights pull request")
+        git(work, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "an insights pull request")
         git(work, "push", "-q", "origin", f"insights/{date}")
+        if pr:
+            self.open_prs = (*self.open_prs, f"insights/{date}")
 
-    def judge_prompt(self):
-        return json.loads((self.tmp / "claude.log").read_text().splitlines()[0])["argv"][-1]
+    def judge_call(self):
+        return json.loads((self.tmp / "claude.log").read_text().splitlines()[0])
 
-    def test_the_judge_is_told_where_the_insights_of_open_pull_requests_are_and_they_are_not_pushed_again(self):  # #519
-        self.open_branch()
+    def open_refs(self):
+        return git(self.repo, "for-each-ref", "--format=%(refname)", "refs/insights-open/").split()
+
+    def test_the_judge_reads_the_exact_insights_of_an_open_pull_request_from_outside_the_worktree(self):  # #519
+        self.open_branch(body="An earlier lesson.\n")
         self.spool("- first insight")
         r = self.daily()
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
-        prompt = self.judge_prompt()
-        self.assertIn("open-insights", prompt)
-        folder = re.search(r"(\S+/open-insights)", prompt).group(1)
-        self.assertIn("already on open pull requests", prompt)
-        # The folder is outside the worktree and is gone with the run; the branch pushed today holds only today's files.
-        self.assertFalse(Path(folder).exists())
+        call = self.judge_call()
+        self.assertEqual(call["open_files"], {"insights/2026-12-23/2026-12-23-earlier.md": "An earlier lesson.\n"})
+        self.assertFalse(Path(call["open_folder"]).is_relative_to(call["cwd"]))  # outside the judge's worktree
+        self.assertIn("already on open pull requests", call["argv"][-1])
+        self.assertFalse(Path(call["open_folder"]).exists())  # gone with the run
         files = self.remote_files()
         self.assertIn("docs/insights/2026-12-24-first.md", files)
-        self.assertNotIn("docs/insights/2026-12-23-earlier.md", files)
+        self.assertNotIn("docs/insights/2026-12-23-earlier.md", files)  # not pushed again with today's
+        self.assertEqual(self.open_refs(), [])
 
     def test_with_no_open_insights_pull_request_the_judge_prompt_is_unchanged(self):  # #519
         self.spool("- first insight")
         r = self.daily()
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
-        self.assertNotIn("open-insights", self.judge_prompt())
+        call = self.judge_call()
+        self.assertIsNone(call["open_folder"])
+        self.assertNotIn("open-insights", call["argv"][-1])
+
+    def test_a_branch_left_by_a_merged_or_closed_pull_request_is_not_shown_to_the_judge(self):  # #519, review
+        self.open_branch(pr=False)  # the branch is on the remote, but no open pull request has it as its head
+        self.spool("- first insight")
+        r = self.daily()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIsNone(self.judge_call()["open_folder"])
+
+    def test_a_file_name_with_spaces_reaches_the_judge_whole(self):  # #519, review
+        self.open_branch(name="2026-12-23-a lesson with spaces.md", body="Spaces in a name.\n")
+        self.spool("- first insight")
+        r = self.daily()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self.judge_call()["open_files"],
+                         {"insights/2026-12-23/2026-12-23-a lesson with spaces.md": "Spaces in a name.\n"})
 
     def test_an_open_branch_that_cannot_be_fetched_is_skipped_and_named(self):  # #519
         self.open_branch()
@@ -422,7 +456,16 @@ class DailyTest(unittest.TestCase):
         r = self.daily()
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertIn("could not fetch insights/2026-12-23", r.stderr)
-        self.assertNotIn("open-insights", self.judge_prompt())
+        self.assertIsNone(self.judge_call()["open_folder"])
+        self.assertIn("docs/insights/2026-12-24-first.md", self.remote_files())
+
+    def test_when_gh_cannot_list_the_pull_requests_nothing_is_shown_and_no_lesson_is_dropped(self):  # #519
+        self.open_branch()
+        self.spool("- first insight")
+        r = self.daily(STUB_GH_FAIL="1")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("could not ask GitHub for the open pull requests", r.stderr)
+        self.assertIsNone(self.judge_call()["open_folder"])
         self.assertIn("docs/insights/2026-12-24-first.md", self.remote_files())
 
     def test_kept_insights_go_out_as_one_file_each_on_a_reviewed_pr_with_auto_merge_off(self):  # AC-3, AC-5, AC-7
@@ -507,7 +550,7 @@ class DailyTest(unittest.TestCase):
         r = self.daily()
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertIsNone(self.remote_files())
-        self.assertEqual(self.gh(), "")
+        self.assertNotIn("pr create", self.gh())  # the run opened no pull request (it may read the open ones)
         self.assertFalse((self.tmp / "codex.log").exists())
         self.assertIn("e-mail address", spool.read_text())
         self.assertIn("refused 2026-12-24-leaky.md", self.messages()[0])
@@ -517,7 +560,7 @@ class DailyTest(unittest.TestCase):
         r = self.daily("stray")
         self.assertNotEqual(r.returncode, 0)
         self.assertIsNone(self.remote_files())
-        self.assertEqual(self.gh(), "")
+        self.assertNotIn("pr create", self.gh())  # the run opened no pull request (it may read the open ones)
         self.assertEqual(len(spool.read_text().splitlines()), 1)
         self.assertIn("AGENTS.md", self.messages()[0])
 
