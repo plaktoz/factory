@@ -69,10 +69,12 @@ jobs:
           # pass a push that deleted tests: it is judged against the commit the push replaced (#574 review).
           if [ -n "$BASE" ]; then
             base=$(git merge-base HEAD "origin/$BASE") || { echo "test guard: no merge base with origin/$BASE"; exit 1; }
-          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+          elif [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "test guard: no base to compare against (a new branch or a tag push)"; exit 0
+          elif [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]]; then
             base="$BEFORE"
           else
-            echo "test guard: no base to compare against (a new branch or a tag push)"; exit 0
+            echo "test guard: the push event gave no usable before commit ('$BEFORE'); failing closed"; exit 1
           fi
           # GitHub runs this under `bash -eo pipefail`, so a bare `out=$(...)` that exits 1 would end the step
           # before the waiver check. `|| rc=$?` keeps the status. The output goes to a file, not a pipe, so a long
@@ -91,17 +93,22 @@ jobs:
           [ -n "$BASE" ] || { echo "test guard: a push lost tests or assertions; only a pull request can carry a reason"; exit 1; }
           # Only `docs/retro/<name>.json` directly in that folder can waive: a reason in any other file, or another
           # folder, is not a cost file that task-record.py wrote.
-          files=$(git diff --name-only --diff-filter=AM "$base" HEAD -- 'docs/retro/*.json' | grep -E '^docs/retro/[^/]+\.json$' || true)
-          waived=$(python3 -I - $files <<'PY' || true
-          import json, sys
+          # One path per line, read without word splitting: an unquoted list split `a.json b.json` into two paths, and
+          # the second one (outside the folder) could then supply the reason (#574 review). A name with a space is not a
+          # cost file, so it is refused rather than split.
+          files=$(git diff -z --name-only --diff-filter=AM "$base" HEAD -- 'docs/retro/*.json' | tr '\0' '\n' \
+                  | grep -E '^docs/retro/[^/]+\.json$' | grep -v ' ' || true)
+          # The list goes in through the environment, never spliced into the Python source.
+          waived=$(FILES="$files" python3 -I - <<'PY' || true
+          import json, os
           def reason(path):
               try:
                   r = json.load(open(path)).get("test_loss_allowed")
               except Exception:
                   return ""
               return r.strip() if isinstance(r, str) else ""
-          hit = [p for p in sys.argv[1:] if reason(p)]
-          print("\n".join(hit))
+          paths = [p for p in os.environ.get("FILES", "").split("\n") if p]
+          print("\n".join(p for p in paths if reason(p)))
           PY
           )
           if [ -n "$waived" ]; then

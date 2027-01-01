@@ -213,3 +213,33 @@ def test_a_cost_file_in_a_nested_folder_cannot_waive_a_loss(tmp_path):
     _git(tree, "add", "-A")
     _git(tree, "commit", "-q", "-m", "nested")
     assert _run_step(tree).returncode == 1
+
+
+def test_a_name_with_a_space_cannot_smuggle_a_second_path_into_the_waiver(tmp_path):
+    """The #574 re-review's high finding: an unquoted list split `docs/retro/x.json outside.json`, so a file outside
+    the folder supplied the reason. The name with a space is refused, and the outside file is never read."""
+    tree = _repo(tmp_path, LOSS)
+    (tree / "outside.json").write_text('{"test_loss_allowed": "smuggled from outside the folder"}', encoding="utf-8")
+    (tree / "docs" / "retro" / "placeholder.json outside.json").write_text("{}", encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "smuggle")
+    r = _run_step(tree)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "smuggled" not in r.stdout
+
+
+def test_a_name_with_a_quote_cannot_inject_code_into_the_waiver_check(tmp_path):
+    """The reader receives the list through the environment, so a quote in a name is data, not Python source."""
+    tree = _repo(tmp_path, LOSS)
+    (tree / "docs" / "retro" / "x'.json").write_text("{}", encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "quote")
+    r = _run_step(tree)
+    assert r.returncode == 1 and "SyntaxError" not in r.stderr and "Traceback" not in r.stderr
+
+
+def test_a_push_with_an_empty_before_fails_closed_and_does_not_pass_a_loss(tmp_path):
+    """The #574 re-review's medium finding: an empty before is not the all-zero 'no base' case and must not pass."""
+    tree = _repo(tmp_path, LOSS)
+    r = _push(tree, "")
+    assert r.returncode == 1 and "failing closed" in r.stdout
