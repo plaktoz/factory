@@ -89,6 +89,15 @@ PARENT_INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
 PARENT_RULES_DIR = ".claude/rules"
 
 
+def _rules_files(rules: Path) -> list[Path]:
+    """Every `.md` file under a `.claude/rules` folder, following symlinked folders (`Path.rglob` does not descend into
+    one, so a rules file behind a link would escape the exclusion)."""
+    found = []
+    for folder, _, names in os.walk(rules, followlinks=True):
+        found += [Path(folder) / n for n in names if n.endswith(".md")]
+    return sorted(found)
+
+
 def parent_instruction_files(worktree: Path) -> list[str]:
     """Every instruction file in each folder above the worktree, as `claudeMdExcludes` entries: the folder's `CLAUDE.md`,
     `CLAUDE.local.md`, `.claude/CLAUDE.md` and each `.md` under `.claude/rules`. Each is listed by the unresolved path
@@ -100,7 +109,7 @@ def parent_instruction_files(worktree: Path) -> list[str]:
             paths = [folder / name for name in PARENT_INSTRUCTION_NAMES]
             rules = folder / PARENT_RULES_DIR
             if rules.is_dir():
-                paths += sorted(rules.rglob("*.md"))
+                paths += _rules_files(rules)
             found += [str(p) for p in paths]
             found += [str(p.resolve()) for p in paths]
     return list(dict.fromkeys(found))

@@ -669,3 +669,17 @@ def test_a_symlinked_parent_config_folder_is_excluded_by_its_resolved_files_too(
     assert str(home / ".claude" / "CLAUDE.md") in listed
     assert str((shared / "CLAUDE.md").resolve()) in listed
 
+
+def test_a_rules_file_behind_a_symlinked_folder_is_excluded(tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "policy.md").write_text("x")
+    home = tmp_path / "home"
+    (home / ".claude" / "rules").mkdir(parents=True)
+    (home / ".claude" / "rules" / "shared").symlink_to(shared, target_is_directory=True)
+    worktree = home / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    listed = C.parent_instruction_files(worktree)
+    assert str(home / ".claude" / "rules" / "shared" / "policy.md") in listed
+    assert str((shared / "policy.md").resolve()) in listed
+
