@@ -398,3 +398,19 @@ def test_a_cron_slot_in_the_first_pass_of_a_repeated_hour_is_still_due_on_the_se
     now = _ny(2027, 11, 7, 1, 10, fold=1)
     assert jobs.decide(cron, None, now, tz=NY) == Due(_ny(2027, 11, 7, 1, 30, fold=0))
     assert jobs.decide(cron, None, now, tz=NY) == jobs.decide(at, None, now, tz=NY)
+
+
+@pytest.mark.parametrize("expr", ["r * * * *", "h * * * *", "0 r * * *", "R(0-59) * * * *"])
+def test_a_lowercase_or_ranged_random_or_hashed_field_is_refused_too(tmp_path, expr):
+    err = _refused(tmp_path, _cron_yaml(expr))
+    assert "R or H" in err.message
+
+
+def test_a_cron_search_stays_bounded_for_every_minute():
+    # `* * * * *` matches every minute. The search must not walk all eight days of matches.
+    import time as _t
+    job = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("* * * * *"), timeout_minutes=90)
+    started = _t.perf_counter()
+    for _ in range(20):
+        jobs.decide(job, None, _ny(2027, 1, 4, 12, 0), tz=NY)
+    assert (_t.perf_counter() - started) / 20 < 0.01
