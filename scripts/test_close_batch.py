@@ -284,15 +284,18 @@ class FakeGitHub:
     """Answers the `gh` calls run() makes. A number in `fail` answers with a rate limit; one in `absent` with 'could
     not resolve'. `closes` records each `gh issue close`."""
 
-    def __init__(self, comments, *, fail=(), absent=(), issue_state="OPEN", labels=()):
-        self.comments, self.fail, self.absent = comments, set(fail), set(absent)
+    def __init__(self, comments, *, fail=(), absent=(), issue_state="OPEN", labels=(), batch_merge=None):
+        self.comments, self.fail, self.absent, self.batch_merge = comments, set(fail), set(absent), batch_merge
         self.issue_state, self.labels, self.closes, self.looked_up = issue_state, labels, [], []
 
     def __call__(self, args):
         kind, verb = args[1], args[2]
         n = int(args[3]) if len(args) > 3 and args[3].isdigit() else None
         if kind == "pr" and verb == "list":
-            return '[{"number": 9, "headRefOid": "tip", "mergedAt": "2026-12-31T10:00:00Z"}]', None
+            pr = {"number": 9, "headRefOid": "tip", "mergedAt": "2026-12-31T10:00:00Z"}
+            if self.batch_merge:
+                pr["mergeCommit"] = {"oid": self.batch_merge}
+            return json_dumps([pr]), None
         if kind == "pr" and n == 9:
             return json_dumps({"comments": self.comments}), None
         self.looked_up.append((kind, n))
@@ -730,8 +733,9 @@ def test_the_script_source_has_no_write_verb_next_to_gh_or_a_subprocess():
                 and any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr in ("run", "Popen", "call", "check_output")
                         for c in ast.walk(n))}
     assert starters <= {"_run", "git_is_ancestor", "is_reverted"}, starters
-    for bad in ("requests", "urllib", "http.client", "socket"):
-        assert bad not in src, bad
+    imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | \
+        {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+    assert not imported & {"requests", "urllib", "http", "socket", "httpx", "aiohttp", "ftplib", "smtplib"}, imported
 
 
 def test_the_output_gives_a_session_the_exact_command_to_run(capsys):
@@ -884,3 +888,38 @@ def test_a_batch_that_stands_still_lists_its_items():
 def test_the_skill_says_a_hand_written_revert_message_is_not_found_by_the_script():
     skill = (Path(__file__).resolve().parent.parent / ".claude/skills/close-batch/SKILL.md").read_text()
     assert "This reverts commit" in skill and "hand-written" in skill
+
+
+# --- findings of the thirteenth adversarial review: the skill's own commands, and the history a session reads ---
+
+def test_the_output_prints_the_exact_history_range_from_the_batch_merge_to_main(capsys):
+    """A fixed `-20` can push a hand-written revert out of view on a busy branch. The range is exact."""
+    gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")], batch_merge="batchabc123456789")
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r")
+    out = capsys.readouterr().out
+    assert "git log --oneline batchabc1234..origin/main" in out, out
+
+
+def test_a_batch_with_no_merge_commit_says_the_range_cannot_be_printed(capsys):
+    """A skipped check that prints nothing is a check nobody notices is missing."""
+    gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r")
+    out = capsys.readouterr().out
+    assert "Check history:" in out and "cannot be printed" in out, out
+
+
+def test_the_output_prints_the_cleanup_commands_bound_to_the_repository(capsys):
+    gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r")
+    out = capsys.readouterr().out
+    assert "gh pr list --base integration-x --repo github.com/o/r" in out, out
+
+
+def test_no_gh_command_in_the_skill_is_unbound():
+    """The skill names no bare `gh` command: the script prints every command a session runs, each with --repo, so a
+    GH_REPO in the environment cannot redirect a write. The skill may name the script's own command."""
+    import re
+    skill = (Path(__file__).resolve().parent.parent / ".claude/skills/close-batch/SKILL.md").read_text()
+    bare = [cmd for cmd in re.findall(r"`(gh [^`]+)`", skill) if "--repo" not in cmd]
+    assert bare == [], bare
+    assert "--oneline -20" not in skill and "-n 20" not in skill, "an arbitrary history length can hide a revert"

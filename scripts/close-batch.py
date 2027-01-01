@@ -337,6 +337,15 @@ def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancest
     print(f"{branch}: merged batch #{batch['number']}")
     flag = f" --repo {flag_repo(repo)}" if repo else ""  # the commands a session runs name the repository the script checked
     print(f"  Read with: gh pr view {batch['number']}{flag} --comments")
+    merge = (batch.get("mergeCommit") or {}).get("oid")
+    if merge:  # the whole history a revert could sit in, from the batch's own merge to now
+        print(f"  Check history: git log --oneline {merge[:12]}..origin/main")
+    else:  # say so: a skipped check that prints nothing is a check nobody notices is missing
+        print("  Check history: the batch pull request has no merge commit, so the range cannot be printed; "
+              "read `git log origin/main` since the batch merged")
+    print(f"  Open pull requests on the branch: gh pr list --base {branch}{flag}")
+    print(f"  For each one, turn auto-merge off then move it to main: gh pr merge <n>{flag} --disable-auto; "
+          f"gh pr edit <n>{flag} --base main")
     for n, item in sorted(plan.close.items()):
         print(f"  close #{n}: finished by item #{item}. Read its comment, then run: gh issue close {n}{flag} --comment "
               f"\"Closed by hand at the close-out of batch #{batch['number']} ({branch}): finished by item #{item}.\"")
