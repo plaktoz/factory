@@ -5,39 +5,39 @@
   "sessions": [
     "65d0d37c-f42e-4933-b679-86ebe8bb94cb"
   ],
-  "commits": 3,
+  "commits": 5,
   "lines": {
     "product": 0,
-    "spec": 0,
-    "process": 59
+    "spec": 5,
+    "process": 0
   },
-  "adrs_added": 1,
+  "adrs_added": 0,
   "agent_runs": [
     "prompt-workflow-2027-01-01"
   ],
   "time": {
-    "wall_s": 3511.4,
+    "wall_s": 18503.9,
     "buckets": {
-      "think_reply": 521.9,
-      "github": 36.0,
-      "investigate": 27.3,
+      "think_reply": 731.1,
+      "github": 46.9,
+      "investigate": 64.4,
       "ask_owner": 3.7,
       "wait_question": 280.4,
-      "away": 2458.2,
+      "away": 17145.0,
       "wait_reply": 115.8,
-      "records_checks": 1.0,
+      "records_checks": 29.9,
       "write_adr": 24.7,
       "commit_hooks": 7.8,
-      "mixed_shell": 12.6,
+      "mixed_shell": 32.2,
       "wait_machine": 22.0
     }
   },
   "tokens": {
     "main": {
-      "input": 74,
-      "output": 56430,
-      "cache_creation": 390069,
-      "cache_read": 2946981
+      "input": 112,
+      "output": 77755,
+      "cache_creation": 673803,
+      "cache_read": 5336100
     },
     "subagent": {
       "input": 0,
@@ -47,24 +47,24 @@
     },
     "by_activity": {
       "github": {
-        "new": 44876,
-        "reread": 418575
+        "new": 49683,
+        "reread": 683093
       },
       "investigate": {
-        "new": 271319,
-        "reread": 1309377
+        "new": 551461,
+        "reread": 2435856
       },
       "ask_owner": {
         "new": 5405,
         "reread": 76261
       },
       "think_reply": {
-        "new": 16247,
-        "reread": 479436
+        "new": 19706,
+        "reread": 721074
       },
       "records_checks": {
-        "new": 4903,
-        "reread": 91129
+        "new": 20664,
+        "reread": 688942
       },
       "write_adr": {
         "new": 95467,
@@ -75,14 +75,14 @@
         "reread": 106263
       },
       "mixed_shell": {
-        "new": 4374,
-        "reread": 225959
+        "new": 5302,
+        "reread": 384630
       }
     }
   },
   "prompts": {
     "handoff": 1,
-    "instruction": 2,
+    "instruction": 3,
     "steer": 1,
     "harness": 1
   },
@@ -105,6 +105,12 @@
       "id": "2027-01-01-scheduled-jobs-in-the-launcher",
       "importance": "high",
       "category": "spec and design",
+      "commit": "2ea9fcdc6"
+    },
+    {
+      "id": "2027-01-01-scheduled-jobs-in-the-launcher",
+      "importance": "high",
+      "category": "spec and design",
       "commit": "c6ae4d26c"
     },
     {
@@ -115,9 +121,9 @@
     }
   ],
   "friction": {
-    "tool_errors": 0,
+    "tool_errors": 1,
     "interrupts": 0,
-    "secret_scans": 2,
+    "secret_scans": 3,
     "slow": [
       [
         280,
@@ -127,10 +133,11 @@
   },
   "hooks": {
     "SessionStart": 0.4,
-    "PreToolUse": 3.9,
-    "PostToolUse": 3.0,
-    "PostToolBatch": 2.2,
-    "Stop": 1.4
+    "PreToolUse": 5.8,
+    "PostToolUse": 4.0,
+    "PostToolBatch": 3.2,
+    "Stop": 2.3,
+    "PostToolUseFailure": 0.1
   },
   "reply_gaps": {
     "asked": {
@@ -143,10 +150,10 @@
   ],
   "commands": {
     "gh": {
-      "calls": 6,
-      "s": 10.1,
-      "pure_calls": 0,
-      "pure_s": 0.0
+      "calls": 9,
+      "s": 31.3,
+      "pure_calls": 1,
+      "pure_s": 3.7
     },
     "gh issue list": {
       "calls": 2,
@@ -161,16 +168,16 @@
       "pure_s": 0.0
     },
     "gh issue view": {
-      "calls": 1,
-      "s": 0.8,
+      "calls": 2,
+      "s": 17.0,
       "pure_calls": 0,
       "pure_s": 0.0
     },
     "records": {
-      "calls": 2,
-      "s": 4.3,
-      "pure_calls": 0,
-      "pure_s": 0.0
+      "calls": 7,
+      "s": 25.6,
+      "pure_calls": 1,
+      "pure_s": 0.3
     },
     "gh issue create": {
       "calls": 1,
@@ -179,8 +186,26 @@
       "pure_s": 0.0
     },
     "git commit": {
-      "calls": 2,
-      "s": 10.0,
+      "calls": 3,
+      "s": 26.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 1,
+      "s": 16.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 1,
+      "s": 3.7,
+      "pure_calls": 1,
+      "pure_s": 3.7
+    },
+    "gh pr list": {
+      "calls": 1,
+      "s": 1.3,
       "pure_calls": 0,
       "pure_s": 0.0
     }
