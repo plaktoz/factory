@@ -187,9 +187,15 @@ def test_the_word_finishes_inside_the_item_description_is_not_a_finishes_sentenc
     assert cb.parse_item("Item: #5 (finishes #9 later). Finishes no issue.") == (5, [])
 
 
-def test_a_version_number_inside_the_finishes_sentence_does_not_end_it():
-    assert cb.parse_item("Item: #5 (x). Finishes #1 with version 2.4.1.") == (5, [1])
-    assert cb.parse_item("Item: #5 (x). Finishes #1 and #2 on Python 3.13.0. Refs #3.") == (5, [1, 2])
+def test_a_version_number_before_the_finishes_sentence_does_not_hide_it():
+    assert cb.parse_item("Item: #5 (pin 2.4.1). Finishes #1 and #2.") == (5, [1, 2])
+    assert cb.parse_item("Item: #5 (x, on Python 3.13.0). Finishes #1. Refs #3.") == (5, [1])
+
+
+def test_a_finishes_sentence_with_words_after_its_list_closes_nothing():
+    """The real comments end the list with a full stop or a colon. Words after it, even a version number, mean the
+    comment is not the plain list, so nothing closes and a person closes the issue."""
+    assert cb.parse_item("Item: #5 (x). Finishes #1 with version 2.4.1.") == (5, [])
 
 
 def test_finishes_after_a_colon_does_not_count():
@@ -220,7 +226,7 @@ def test_a_colon_inside_the_item_description_does_not_start_a_finishes_sentence(
 
 
 def test_an_issue_the_sentence_says_stays_open_is_not_finished():
-    assert cb.parse_item("Item: #5 (x). Finishes #1, while #2 stays open.") == (5, [1])
+    assert cb.parse_item("Item: #5 (x). Finishes #1, while #2 stays open.") == (5, [])
 
 
 def test_an_issue_in_the_explanation_after_a_colon_is_not_finished():
@@ -233,8 +239,8 @@ def test_a_list_joined_by_commas_and_and_is_all_finished():
     assert cb.parse_item("Item: #5 (x). Finishes #1, #2 and #3: the reason, and #9 is a reference.") == (5, [1, 2, 3])
 
 
-def test_a_finishes_sentence_with_an_and_then_words_stops_at_the_words():
-    assert cb.parse_item("Item: #5 (x). Finishes #1 and the docs for #2.") == (5, [1])
+def test_a_finishes_sentence_with_an_and_then_words_closes_nothing():
+    assert cb.parse_item("Item: #5 (x). Finishes #1 and the docs for #2.") == (5, [])
 
 
 # --- run(): the paths that call gh and git, with fakes for both ---
@@ -315,3 +321,39 @@ def test_an_issue_github_says_does_not_exist_is_reported_not_fatal(capsys):
     gh = FakeGitHub([c("Item: #5 (x). Finishes #1 and #99.")], absent=(99,))
     assert go(gh) == 0 and gh.closes == [1]
     assert "no such issue: #99" in capsys.readouterr().out
+
+
+# --- findings of the third adversarial review ---
+
+def test_a_list_followed_by_a_clause_is_not_a_finishes_list():
+    """A Finishes list ends its sentence. Any words after the last number mean the comment is not the plain list the
+    real comments use, so nothing closes (the issue stays open for a person)."""
+    assert cb.parse_item("Item: #5 (x). Finishes #1, and #2 stays open.") == (5, [])
+    assert cb.parse_item("Item: #5 (x). Finishes #1, #2 does not finish until the live run.") == (5, [])
+    assert cb.parse_item("Item: #5 (x). Finishes #1 while #2 stays open.") == (5, [])
+
+
+def test_a_closing_bracket_does_not_start_a_finishes_sentence():
+    assert cb.parse_item("Item: #5 (follow-up (docs) finishes #9 only after the live run). Finishes no issue.") == (5, [])
+
+
+def test_a_full_stop_inside_a_nested_description_does_not_start_one():
+    body = "Item: #5 (follow-up (still pending). Finishes #2 only after the live run). Finishes no issue."
+    assert cb.parse_item(body) == (5, [])
+
+
+def test_a_list_that_ends_at_a_colon_or_the_end_of_the_comment_is_read():
+    assert cb.parse_item("Item: #5 (x). Finishes #1 and #2: the reason.") == (5, [1, 2])
+    assert cb.parse_item("Item: #5 (x). Finishes #1 and #2") == (5, [1, 2])
+
+
+def test_no_invented_comment_closes_an_issue_it_says_stays_open():
+    """40 comments built from five descriptions and eight endings, each of which puts #9 outside the finished list."""
+    descs = ["(x)", "(follow-up: finishes #9 later)", "(a (b) finishes #9)", "(a (b). Finishes #9 later)",
+             "(see 2.4.1. finishes #9)"]
+    tails = ["Finishes no issue.", "Refs #9, which stays open.", "Finishes #1, and #9 stays open.",
+             "Finishes #1 while #9 stays open.", "Finishes #1: #9 stays open.", "Finishes #1, #9 does not finish yet.",
+             "Finishes #1 and the docs for #9.", "Refs #1. Finishes #1."]
+    for d in descs:
+        for t in tails:
+            assert 9 not in cb.parse_item(f"Item: #5 {d}. {t}")[1], f"Item: #5 {d}. {t}"

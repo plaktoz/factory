@@ -21,24 +21,36 @@ import subprocess
 import sys
 
 REPO_ITEM = re.compile(r"Item:?\s+(?:https://github\.com/[^/\s]+/[^/\s]+/pull/|#)(\d+)")
-# A `Finishes` sentence starts at the start of the comment or after a full stop or a closing bracket and a space. It
-# does not start after a colon: the real comments never do that, and a colon inside the item's description ("(follow-up:
-# finishes #9 later)") would start one. The issues it finishes are the list right after the word: `#a`, `#b` and `#c`,
-# joined by commas and "and". The first word that is not part of that list ends it, so an explanation ("while #2 stays
-# open", ": removes the blocker for #2") is never read.
-FINISHES = re.compile(r"(?:\A|(?<=[.)])\s+)Finishes\s+((?:#\d+(?:\s*,\s*(?:and\s+)?|\s+and\s+)?)+)", re.IGNORECASE)
+# A `Finishes` sentence starts at the start of the comment or after a full stop and a space, at bracket depth zero: a
+# full stop inside the item's description ("(follow-up (x). Finishes #2 later)") is not a sentence boundary, and nor is
+# a closing bracket. The issues it finishes are the list right after the word, `#a`, `#b` and `#c`, joined by commas
+# and "and", and the list must END the sentence (a full stop, a colon or the end of the comment follows the last
+# number). Words after it ("and #2 stays open", "#2 does not finish") mean the comment is not the plain list the real
+# comments use, so the whole sentence closes nothing: a missed finish leaves an issue open for a person, and a false
+# one closes it wrongly. All six real positive comments of 2026-12-20 to 2026-12-31 fit this shape.
+FINISHES = re.compile(r"(?:\A|(?<=\.)\s+)Finishes\s+((?:#\d+(?:\s*,\s*(?:and\s+)?|\s+and\s+)?)+)(?=[.:](?:\s|$)|\s*$)", re.IGNORECASE)
+
+
+def _depth(text: str) -> int:
+    """How many brackets are still open at the end of `text`."""
+    depth = 0
+    for ch in text:
+        depth += (ch in "([{") - (ch in ")]}")
+    return max(depth, 0)
 
 
 def parse_item(body: str) -> tuple[int | None, list[int]]:
     """(the item's pull request number or None, the issues its `Finishes` sentence names).
 
-    Only the list of `#n` right after `Finishes` counts. A `Refs` sentence, a `finishes` inside another sentence or the
-    item's description, an explanation after the list, and "Finishes no issue" each name nothing."""
+    Only a list of `#n` that starts a sentence at bracket depth zero and ends it counts (see FINISHES). A `Refs`
+    sentence, a `finishes` inside another sentence or the item's description, a list followed by a clause, and
+    "Finishes no issue" each name nothing."""
     m = REPO_ITEM.search(body)
     item = int(m.group(1)) if m else None
     issues: list[int] = []
     for s in FINISHES.finditer(body):
-        issues += [int(n) for n in re.findall(r"#(\d+)", s.group(1))]
+        if _depth(body[:s.start()]) == 0:
+            issues += [int(n) for n in re.findall(r"#(\d+)", s.group(1))]
     return item, list(dict.fromkeys(issues))
 
 
