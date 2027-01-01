@@ -1780,8 +1780,8 @@ class Engine:
         pass writes the saved record and applies the saved route without running the check again: a gate, join,
         pre-push or red-CI rework is not dropped when that check would now pass (`_resume_route`). A human rework
         saves nothing, because its answer is in the decision file and the next pass reads it again. A save that
-        itself fails with an OSError is not fatal: the run waits as it did before the file existed, and the next pass
-        works the route out again."""
+        itself fails with an OSError waits the same way, before any record is written, so the next pass works the route
+        out again and writes its record for the first time."""
         if not save_route:
             # A human rework saves no route, so a file a gate route left in the folder must not be applied to its wait.
             rework.clear_pending_route(run_dir, lock=lock)
@@ -1789,14 +1789,18 @@ class Engine:
             doc = make_feedback()
             tasks = owners if owners is not None else self._tasks_of(wf, routing.goto, run_dir, run)
             try:
+                if save_route:
+                    # Saved before the first record is written (#514): a save that fails leaves no record behind, so the
+                    # next pass, which runs the check again and may build a different record, cannot write a second one.
+                    self._save_route(run_dir, lock, stage, routing, doc, tasks)
                 self._write_feedback(run_dir, doc, tasks, routing.max)
             except FactoryError as e:
                 if e.code != "git.network":
                     raise  # a schema failure (config.invalid) is not an infrastructure error
-                if save_route:
-                    self._save_route(run_dir, lock, stage, routing, doc, tasks)
                 # route() changed `run` in memory; the run on disk still has the state before the routing.
                 return self._wait_on_feedback(state.read_run(run_dir), run_dir, lock, operation, e, result)
+            if save_route:
+                rework.clear_pending_route(run_dir, lock=lock)  # written: nothing is left to repeat
         return self._apply(run, run_dir, lock, wf, stage, routing, result, owners=owners)
 
     def _write_feedback(self, run_dir: Path, doc: dict, tasks: list[str], max_loops: int) -> None:
@@ -1811,15 +1815,21 @@ class Engine:
 
         self._with_backoff(attempt)
 
-    @staticmethod
-    def _save_route(run_dir: Path, lock: Lock, stage: Stage, routing: rework.Routing, doc: dict, tasks: list[str]) -> None:
+    def _save_route(self, run_dir: Path, lock: Lock, stage: Stage, routing: rework.Routing, doc: dict,
+                    tasks: list[str]) -> None:
+        """Save the pending route with the same three tries as the record write. An OSError is an infrastructure error
+        (`git.network`): the caller waits, and no record has been written yet."""
         route = rework.PendingRoute(from_stage=stage.id, goto=routing.goto, reset=list(routing.reset), loop=routing.loop,
                                     max=routing.max, loop_key=routing.key, reason=routing.reason, code=routing.code,
                                     tasks=tasks, feedback=doc)
-        try:
-            rework.save_pending_route(run_dir, route, lock=lock)
-        except OSError:
-            pass  # the disk that refused the record refuses this too: the next pass works the route out again
+
+        def attempt() -> None:
+            try:
+                rework.save_pending_route(run_dir, route, lock=lock)
+            except OSError as e:
+                raise FactoryError("git.network", str(e)) from e
+
+        self._with_backoff(attempt)
 
     def _wait_on_feedback(self, run: Run, run_dir: Path, lock: Lock, operation: str, error: FactoryError,
                           result: TickResult) -> TickResult:

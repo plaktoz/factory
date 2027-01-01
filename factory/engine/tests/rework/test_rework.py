@@ -582,3 +582,54 @@ def test_a_join_conflict_with_no_on_conflict_edge_blocks_the_run(tmp_path):
     _, run, wf = make_run(tmp_path)
     routing = route_conflict(run, wf, stage("fix"))
     assert routing.action == "blocked", routing
+
+
+def test_a_feedback_write_whose_route_save_also_fails_is_not_written_twice_when_the_check_is_rebuilt(tmp_path, monkeypatch):
+    """#514, owner decision 2026-11-24: no record is written twice. Pass 1 fails the route save and the write to task b,
+    so the run waits. Pass 2 runs the check again, which gives a record whose output differs (a new time, a new temp
+    path). Task a must hold one record, not one from each pass. The route save comes before any record is written, so
+    a failed save leaves no record behind for the rebuilt one to repeat."""
+    import errno
+
+    from factory_engine.config import Config
+    from factory_engine.engine import Engine, TickResult
+
+    monkeypatch.setenv("FACTORY_HOME", str(tmp_path / "home"))
+    run_dir, run, wf = make_run(tmp_path)
+    for t in ("a", "b"):
+        (run_dir / "tasks" / t).mkdir(parents=True, exist_ok=True)
+    lock = acquire_lock(run_dir, "engine-1")
+    state.write_run(run_dir, run, lock=lock)
+    eng = Engine(tmp_path / "repo", Config(machine={}, repo={"repo_key": "local/repo"}), workers={}, tracker=None,
+                 prs=None, clock=FakeClock())
+    verify = by_id(wf, "verify")
+    down = {"save": True, "task_b": True}
+    real_write, real_save = rework.write_json_atomic, rework.save_pending_route
+
+    def write(path, doc):
+        if down["task_b"] and Path(path).parent.parent.name == "b":
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_write(path, doc)
+
+    def save(path_dir, route, *, lock):
+        if down["save"]:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_save(path_dir, route, lock=lock)
+
+    monkeypatch.setattr(rework, "write_json_atomic", write)
+    monkeypatch.setattr(rework, "save_pending_route", save)
+
+    def pass_(output_tail: str) -> str:
+        current = state.read_run(run_dir)
+        routing = route(current, wf, verify, "rework")
+        doc = rework.feedback_doc(from_stage="verify", to_stage="fix", result=gate_result(output_tail=output_tail),
+                                  loop=routing.loop, max_loops=routing.max)
+        eng._route_back(current, run_dir, lock, wf, verify, routing, TickResult(), lambda: doc, owners=["a", "b"])
+        return state.read_run(run_dir).status
+
+    assert pass_("ran at 12:00:01 in /tmp/check-1") == "retrying"
+    down["save"] = False  # pass 2: the save works, task b still cannot be written
+    assert pass_("ran at 12:00:09 in /tmp/check-2") == "retrying"
+    release(lock)
+
+    assert len(list((run_dir / "tasks" / "a" / "feedback").glob("*.json"))) == 1
