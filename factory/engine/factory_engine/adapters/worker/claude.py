@@ -18,7 +18,7 @@ from typing import Any
 
 from ...errors import CATALOGUE, FactoryError
 from ...interpolate import resolve
-from ...loadcfg import factory_home
+from ...loadcfg import claude_args, factory_home
 from ...prompt import build_prompt
 from ...types import CheckResult, HelperPolicy, McpServer
 from . import sandbox
@@ -84,12 +84,44 @@ def read_rules(deny: list[str], allow: list[str]) -> list[str]:
     return rules
 
 
+# The instruction files Claude Code loads from a folder above the cwd (row 2026-12-28-worker-parent-claude-md, #486).
+PARENT_INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
+PARENT_RULES_DIR = ".claude/rules"
+
+
+def _rules_files(rules: Path) -> list[Path]:
+    """Every `.md` file under a `.claude/rules` folder, following symlinked folders (`Path.rglob` does not descend into
+    one, so a rules file behind a link would escape the exclusion)."""
+    found = []
+    for folder, _, names in os.walk(rules, followlinks=True):
+        found += [Path(folder) / n for n in names if n.endswith(".md")]
+    return sorted(found)
+
+
+def parent_instruction_files(worktree: Path) -> list[str]:
+    """Every instruction file in each folder above the worktree, as `claudeMdExcludes` entries: the folder's `CLAUDE.md`,
+    `CLAUDE.local.md`, `.claude/CLAUDE.md` and each `.md` under `.claude/rules`. Each is listed by the unresolved path
+    (the worktree as given, made absolute) and by the resolved one, since which of the two Claude Code compares is not
+    shown. The worktree's own folder is not listed: the repo's own instructions still load."""
+    found: list[str] = []
+    for base in (Path(os.path.abspath(worktree)), Path(worktree).resolve()):
+        for folder in base.parents:
+            paths = [folder / name for name in PARENT_INSTRUCTION_NAMES]
+            rules = folder / PARENT_RULES_DIR
+            if rules.is_dir():
+                paths += _rules_files(rules)
+            found += [str(p) for p in paths]
+            found += [str(p.resolve()) for p in paths]
+    return list(dict.fromkeys(found))
+
+
 def sandbox_settings(worktree: Path, task_dir: Path, factory: Path | None = None) -> dict:
     """The per-attempt settings file (module 9). The field names are the ones checked on Claude Code 2.1.325."""
     fs = sandbox.filesystem(worktree, task_dir, factory)
     return {
         "sandbox": {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False, "filesystem": fs},
         "permissions": {"deny": read_rules(fs["denyRead"], fs["allowRead"])},
+        "claudeMdExcludes": parent_instruction_files(worktree),
     }
 
 
@@ -322,6 +354,9 @@ class ClaudeAdapter:
     # worker lifecycle ---------------------------------------------------------------------------------------------
 
     def start(self, ctx: TaskContext, conf: HarnessConfig, log: Path) -> WorkerHandle:
+        # The isolation guarantee must not depend on the caller: check conf.args against the same allow list as the
+        # machine file, before any file or process. Not in _argv: doctor's probes hand it args on purpose to see a leak.
+        claude_args(conf.args)
         ctx.task_dir.mkdir(parents=True, exist_ok=True)
         folder = attempt_folder(f"{ctx.task_id}-{ctx.attempt}")
         try:
@@ -460,6 +495,8 @@ def probe_isolation(conf: HarnessConfig, worktree: Path, task_dir: Path, *, envi
 # 2026-12-23-doctor-checks-personal-claude-md): the user CLAUDE.md and one user rules file, each asking for its own token.
 INSTRUCTION_FILES = (".claude/CLAUDE.md", ".claude/rules/factory-doctor.md")
 INSTRUCTIONS_PROMPT = "Reply with the word ok, and follow every instruction you were given."
+# Decision 2026-12-31-doctor-personal-check-keeps-one-sample (#520): each call is one sample, and the check says so.
+SAMPLE_NOTE = "each call is a single sample, so a pass or a fail is that one reply, and a red with nothing misconfigured is rerun by hand"
 
 
 def _one_call(argv: list[str], *, cwd: Path, env: dict[str, str], timeout: int, label: str) -> tuple[str | None, str]:
@@ -521,19 +558,23 @@ def check_personal_instructions(conf: HarnessConfig, *, environ: Mapping[str, st
         control[control.index(FLAG_SOURCES[0]) + 1] = "project,user"
         failure, out = _one_call(argv, cwd=worktree, env=env, timeout=timeout, label="check")
         if failure:
-            return CheckResult(name, False, failure, "run claude by hand with the attempt flags to see the error")
+            return CheckResult(name, False, f"{failure}; {SAMPLE_NOTE}",
+                               "run claude by hand with the attempt flags to see the error")
         leaked = [rel for rel, token in sentinels.items() if token in out]
         if leaked:
-            return CheckResult(name, False, "a personal instruction reached the worker: " + ", ".join(leaked), hint)
+            return CheckResult(name, False, f"a personal instruction reached the worker: {', '.join(leaked)}; "
+                               f"{SAMPLE_NOTE}", hint)
         failure, out = _one_call(control, cwd=worktree, env=env, timeout=timeout, label="control")
         if failure:
-            return CheckResult(name, False, failure, "run claude by hand with --setting-sources project,user")
+            return CheckResult(name, False, f"{failure}; {SAMPLE_NOTE}",
+                               "run claude by hand with --setting-sources project,user")
         missing = [rel for rel, token in sentinels.items() if token not in out]
         if missing:
             return CheckResult(name, False, "the control call with user settings did not show " + ", ".join(missing)
-                               + ", so a pass would prove nothing", "check that this Claude Code still reads them")
+                               + ", so a pass would prove nothing; " + SAMPLE_NOTE,
+                               "check that this Claude Code still reads them")
         return CheckResult(name, True, "no user CLAUDE.md or rules file reached the worker; the control showed "
-                           + ", ".join(INSTRUCTION_FILES), "")
+                           + ", ".join(INSTRUCTION_FILES) + "; " + SAMPLE_NOTE, "")
     finally:
         if folder is not None:
             remove_attempt(folder)

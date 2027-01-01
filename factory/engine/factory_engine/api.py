@@ -40,7 +40,11 @@ from .usage import UsageReport
 def _gh_runner(repo: Path) -> Callable[[list[str]], subprocess.CompletedProcess]:
     """gh finds the GitHub repo from its working folder, so every call runs in the repo the driver was given."""
     def run(args: list[str]) -> subprocess.CompletedProcess:
-        return subprocess.run(["gh", *args], capture_output=True, text=True, cwd=repo)
+        try:
+            return subprocess.run(["gh", *args], capture_output=True, text=True, cwd=repo)
+        except FileNotFoundError as e:
+            raise FactoryError("gate.command_missing", f"gh: {e}",
+                               hint="gh is not on PATH: install the GitHub CLI and run gh auth login") from e
     return run
 
 
