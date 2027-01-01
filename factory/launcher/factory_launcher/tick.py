@@ -212,6 +212,30 @@ def _remind(ref: state.RunRef, now: datetime, tracker_for: Callable, report: Tic
         report.errors.append(f"{ref.run_id}: could not tell {channel}: {why}")
 
 
+def _tick_run(ref: state.RunRef, when: datetime, report: TickReport, spawn: Callable,
+              prs_for: Callable[[Path], PullRequests], tracker_for: Callable[[Path], object]) -> None:
+    """What the tick does for one run. An OS error (a repo folder or a config the tick cannot read) is the caller's to
+    report, so it cannot end the pass for the runs after this one."""
+    repo_exists = _is_dir(ref.repo)
+    status, lock_state = _status_and_lock(ref)
+    waiting = repo_exists and status == "awaiting_approval" and lock_state == "free"
+    blocked = repo_exists and status == "blocked" and lock_state == "free"
+    action = decide(status, lock_state, repo_exists,
+                    answered=(waiting and _answered(ref)) or (blocked and _blocked_answered(ref, report)),
+                    pr_changed=waiting and _pr_changed(ref, prs_for, report))
+    if action == MISSING:
+        report.repo_missing.append(ref.run_id)
+        return
+    if action == NOTHING:
+        if repo_exists and status in ("awaiting_approval", "blocked") and lock_state == "free":
+            _remind(ref, when, tracker_for, report)
+        return
+    try:
+        _start_or_resume(ref, action, report, spawn)
+    except FactoryError as e:
+        report.errors.append(f"{ref.run_id}: {e.code}: {e.message}")
+
+
 def tick(cfg: Config, *, repos: list[Path], home: Path | None = None, spawn: Callable | None = None,
          now: datetime | None = None, prs_for: Callable[[Path], PullRequests] | None = None,
          tracker_for: Callable[[Path], object] | None = None, start_job: Callable | None = None) -> TickReport:
@@ -233,24 +257,10 @@ def tick(cfg: Config, *, repos: list[Path], home: Path | None = None, spawn: Cal
         _start_due_jobs(home, when, report, start_job)
         _sync_repos([Path(r) for r in repos], report)
         for ref in state.list_runs(home):
-            repo_exists = _is_dir(ref.repo)
-            status, lock_state = _status_and_lock(ref)
-            waiting = repo_exists and status == "awaiting_approval" and lock_state == "free"
-            blocked = repo_exists and status == "blocked" and lock_state == "free"
-            action = decide(status, lock_state, repo_exists,
-                            answered=(waiting and _answered(ref)) or (blocked and _blocked_answered(ref, report)),
-                            pr_changed=waiting and _pr_changed(ref, prs_for, report))
-            if action == MISSING:
-                report.repo_missing.append(ref.run_id)
-                continue
-            if action == NOTHING:
-                if repo_exists and status in ("awaiting_approval", "blocked") and lock_state == "free":
-                    _remind(ref, when, tracker_for, report)
-                continue
             try:
-                _start_or_resume(ref, action, report, spawn)
-            except FactoryError as e:
-                report.errors.append(f"{ref.run_id}: {e.code}: {e.message}")
+                _tick_run(ref, when, report, spawn, prs_for, tracker_for)
+            except OSError as e:  # one run whose files cannot be read must not stop the tick for the others
+                report.errors.append(f"{ref.run_id}: {type(e).__name__}: {e}")
         _write_tick_json(home, report, when)
         _log(home, "tick", started=report.started, resumed=report.resumed, skipped=report.skipped,
              reminded=report.reminded, jobs_started=report.jobs_started)

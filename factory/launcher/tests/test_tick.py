@@ -606,9 +606,9 @@ def test_a_full_tick_goes_on_when_a_run_sits_under_an_unreadable_folder(home, tm
     # first as missing, start the second, and write its report.
     locked = tmp_path / "locked" / "repo"
     locked.mkdir(parents=True)
-    _run(home, "locked-aaaaa", locked, "pending", key="local/locked")
+    _run(home, "locked-aaaaa", locked, "pending", key="local/a-locked")
     good = _repo(tmp_path)
-    _run(home, "bump-q1w2e", good, "pending", key="local/good")
+    _run(home, "bump-q1w2e", good, "pending", key="local/z-good")
     real_is_dir = Path.is_dir
 
     def is_dir(self):
@@ -639,3 +639,21 @@ def test_a_reminder_for_a_repo_whose_config_cannot_be_read_is_reported_and_does_
     tick_mod._remind(ref, tick_mod.SystemClock().now(), lambda r: None, report)  # must not raise
     assert any("waiting-bbbbb" in e and "PermissionError" in e for e in report.errors), report.errors
     assert run_dir.is_dir()
+
+
+def test_a_pull_request_read_that_cannot_open_the_repo_config_does_not_stop_the_tick(waiting, home, tmp_path):
+    # The run waits at its merge review, so the tick asks for its pull request; reading the repo's config there raises
+    # PermissionError, which the pull request check does not catch. A healthy run that sorts after it must still start.
+    ref, prs, pr = waiting
+    good = _repo(tmp_path, "zgood")
+    _run(home, "zz-healthy-ccccc", good, "pending", key="zzz/good")
+
+    def prs_for(repo):
+        raise PermissionError(13, "Permission denied", str(repo))
+
+    started: list[str] = []
+    report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home,
+                           spawn=lambda r, rid: started.append(rid) or 1, prs_for=prs_for)
+    assert started == ["zz-healthy-ccccc"]
+    assert any(ref.run_id in e and "PermissionError" in e for e in report.errors), report.errors
+    assert (home / "tick.json").is_file()
