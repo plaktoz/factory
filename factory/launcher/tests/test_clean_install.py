@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -294,11 +295,55 @@ def test_a_launcher_that_prints_usage_and_exits_nonzero_is_not_a_working_venv(bo
     assert not old.exists()
 
 
-def test_a_launcher_that_hangs_does_not_stop_the_repair(box):
-    old = _leave_good_old_beside_launcher(box, '#!/bin/sh\nsleep 300\n')
-    r = box.run(STUB_UV_FAIL_PIP="1", CLEAN_INSTALL_PROBE_SECONDS="1")
-    assert r.returncode == 1
-    assert (box.venv / "GOOD").exists() and not old.exists()
+def _alive(marker):
+    return subprocess.run(["pgrep", "-f", marker], capture_output=True, text=True).stdout.split()
+
+
+def test_a_launcher_that_hangs_does_not_stop_the_repair_and_leaves_no_child_running(box):
+    marker = f"sleep 3{os.getpid() % 1000:03d}"  # a sleep no other test or session starts
+    old = _leave_good_old_beside_launcher(box, f'#!/bin/sh\n{marker} &\nwait\n')
+    try:
+        r = box.run(STUB_UV_FAIL_PIP="1", CLEAN_INSTALL_PROBE_SECONDS="1")
+        assert r.returncode == 1
+        assert (box.venv / "GOOD").exists() and not old.exists()
+        assert _alive(marker) == [], "the launcher's child was left running after the timeout"
+    finally:
+        subprocess.run(["pkill", "-f", marker])
+
+
+@pytest.mark.parametrize("secs", ["0", "-1", "nonsense", ""])
+def test_a_timeout_that_is_not_a_positive_whole_number_means_twenty_seconds_and_does_not_kill_a_healthy_command(box, secs):
+    old = Path(str(box.venv) + ".old")
+    box.venv.rename(old)
+    r = box.run(STUB_UV_FAIL_PIP="1", CLEAN_INSTALL_PROBE_SECONDS=secs)
+    assert r.returncode == 1 and "unbound variable" not in r.stderr
+    assert (box.venv / "OLD").exists(), "a healthy launcher was restored and not judged dead at once"
+
+
+def test_an_interrupted_probe_leaves_no_temp_file_and_no_child_behind(box):
+    marker = f"sleep 4{os.getpid() % 1000:03d}"
+    _leave_good_old_beside_launcher(box, f'#!/bin/sh\n{marker} &\nwait\n')
+    tmp = box.tmp / "tmpdir"
+    tmp.mkdir()
+    e = {"PATH": f"{box.tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(box.home), "STUB_LOG": str(box.log), "TMPDIR": str(tmp),
+         "CLEAN_INSTALL_PROBE_SECONDS": "60"}
+    p = subprocess.Popen(["bash", str(SCRIPT), "--repo", str(box.repo), "--venv", str(box.venv)], env=e,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        for _ in range(100):
+            if _alive(marker):
+                break
+            time.sleep(0.1)
+        assert _alive(marker), "the probe never started"
+        p.terminate()
+        p.wait(timeout=20)
+        time.sleep(0.5)
+        assert _alive(marker) == [], "the probe's child outlived the interrupted script"
+        assert list(tmp.iterdir()) == [], "the probe's temp file was left behind"
+    finally:
+        subprocess.run(["pkill", "-f", marker])
+        if p.poll() is None:
+            p.kill()
 
 
 def test_the_probe_writes_nothing_and_a_dry_run_stays_read_only_even_with_an_old_venv_beside(box):

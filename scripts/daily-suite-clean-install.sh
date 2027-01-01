@@ -40,20 +40,34 @@ OLD="$VENV.old"
 is_venv() { [ -f "$1/pyvenv.cfg" ]; }
 # A venv that works: its command exits 0 and prints its usage. The swap decides by this, not by a folder merely existing,
 # because a killed run can leave <venv> half built next to a good <venv>.old. The probe must change nothing, so it is run with
-# PYTHONDONTWRITEBYTECODE=1 (an editable install would otherwise write .pyc files into the checkout, also under --dry-run),
-# and it is given 20 seconds (CLEAN_INSTALL_PROBE_SECONDS, for the tests) and then killed, so a command that hangs cannot stop a repair. It looks at the exit status and at
-# the text: `(echo usage: factory; exit 42)` is not a working command.
+# PYTHONDONTWRITEBYTECODE=1 (an editable install would otherwise write .pyc files into the checkout, also under --dry-run).
+# It is given 20 seconds (CLEAN_INSTALL_PROBE_SECONDS, for the tests; a value that is not a whole number of seconds from 1 up
+# is 20) and then its whole process group is killed, so a launcher that starts a child and waits cannot leave one behind, and
+# a command that hangs cannot stop a repair. It looks at the exit status and at the text: `(echo usage: factory; exit 42)` is not
+# a working command. The probe's group and temp file are also removed if the script is interrupted (probe_cleanup).
+PROBE_PID=""; PROBE_OUT=""
+probe_cleanup() {
+  [ -n "$PROBE_PID" ] && { kill -9 -- "-$PROBE_PID" 2>/dev/null; kill -9 "$PROBE_PID" 2>/dev/null; wait "$PROBE_PID" 2>/dev/null; }
+  [ -n "$PROBE_OUT" ] && rm -f "$PROBE_OUT"
+  PROBE_PID=""; PROBE_OUT=""
+}
+trap 'probe_cleanup; exit 130' INT TERM HUP
+trap probe_cleanup EXIT
 works() {
   is_venv "$1" && [ -x "$1/bin/factory" ] || return 1
-  local out rc pid n
-  out="$(mktemp)" || return 1
-  PYTHONDONTWRITEBYTECODE=1 "$1/bin/factory" --help >"$out" 2>&1 &
-  pid=$!
-  for n in $(seq 1 $(( ${CLEAN_INSTALL_PROBE_SECONDS:-20} * 2 ))); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
-  if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; rm -f "$out"; return 1; fi
-  wait "$pid"; rc=$?
-  [ "$rc" = 0 ] && grep -q '^usage: factory' "$out"; rc=$?
-  rm -f "$out"
+  local rc n secs="${CLEAN_INSTALL_PROBE_SECONDS:-20}"
+  case "$secs" in ''|*[!0-9]*|0) secs=20;; esac
+  PROBE_OUT="$(mktemp)" || return 1
+  set -m   # the job gets its own process group, so the whole group can be killed
+  PYTHONDONTWRITEBYTECODE=1 "$1/bin/factory" --help >"$PROBE_OUT" 2>&1 &
+  PROBE_PID=$!
+  set +m
+  for n in $(seq 1 $(( secs * 2 ))); do kill -0 "$PROBE_PID" 2>/dev/null || break; sleep 0.5; done
+  if kill -0 "$PROBE_PID" 2>/dev/null; then probe_cleanup; return 1; fi
+  wait "$PROBE_PID"; rc=$?
+  PROBE_PID=""
+  [ "$rc" = 0 ] && grep -q '^usage: factory' "$PROBE_OUT"; rc=$?
+  rm -f "$PROBE_OUT"; PROBE_OUT=""
   return "$rc"
 }
 for d in "$VENV" "$NEW" "$OLD"; do
