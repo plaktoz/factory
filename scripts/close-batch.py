@@ -21,33 +21,21 @@ import subprocess
 import sys
 
 REPO_ITEM = re.compile(r"Item:?\s+(?:https://github\.com/([^/\s]+/[^/\s]+)/pull/|#)(\d+)")
-FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,}).*?^[ \t]{0,3}\1[`~]*[ \t]*$", re.DOTALL | re.MULTILINE)
-SPAN = re.compile(r"(`+)[^`].*?(?<!`)\1(?!`)|(`+)`\2", re.DOTALL)
-LINE_MARKUP = re.compile(r"^(?:[ \t]*>.*|(?: {4}|\t).*)$", re.MULTILINE)  # a quote line, an indented code line
-
-
-# Block-level markup can hide a line from a reader: a fence, an HTML tag or comment, a quote line, an indented block.
-# A comment that has any of it is ambiguous and closes nothing: a session closes its issues by hand. Inline code in
-# prose is normal (four of the twelve real comments quote a commit or a path) and is only removed by `plain`.
+# The comment is read exactly as written, and nothing is removed from it: removing a code span can erase a qualifier or
+# create a directive, and a construct can hide a line from a reader. So anything a reader might not see as plain text
+# makes the comment AMBIGUOUS, and an ambiguous comment closes nothing (a session closes its issues by hand):
+#   a fence, an HTML tag or comment, a quote line, an indented block, a reference definition,
+#   or a line with an odd number of backticks (a code span that crosses a line break leaves one on each line it touches).
+# A complete code span inside the item's description is normal (four of the twelve real comments quote a commit or a
+# path); it is harmless because a directive is read only from a part of the text that has no backtick (see below).
 BLOCK_MARKUP = re.compile(r"^[ \t]{0,3}(?:`{3,}|~{3,})|<(?:[A-Za-z][A-Za-z0-9-]*[\s/>]|/[A-Za-z]|!--)|^[ \t]*>"
                           r"|^(?: {4}|\t)|^[ \t]{0,3}\[[^\]\n]+\]:", re.MULTILINE)
 
 
 def has_markup(body: str) -> bool:
-    """True when the comment holds a fence, an HTML tag or comment, a quote line or an indented block."""
-    return bool(BLOCK_MARKUP.search(body))
+    """True when the comment is ambiguous: block markup, or a line with an odd number of backticks."""
+    return bool(BLOCK_MARKUP.search(body)) or any(line.count("`") % 2 for line in body.split("\n"))
 
-
-def plain(body: str) -> str:
-    """The comment's own words: fenced code, code spans of any backtick length, blockquote lines and indented code
-    lines removed. Text inside them is quoted or an example, not the item's status, and a bracket inside a code span
-    would move the description's bracket depth. A fence runs to a closing fence of the same character and at least as
-    long, or to the end of the comment if it is never closed; the line rules never cross a line, so a quote cannot
-    swallow a later `Closes:` line."""
-    body = FENCE.sub(" ", body)
-    body = re.sub(r"^[ \t]{0,3}(`{3,}|~{3,}).*\Z", " ", body, flags=re.DOTALL | re.MULTILINE)  # an unclosed fence
-    body = SPAN.sub(" ", body)
-    return LINE_MARKUP.sub(" ", body)
 
 # A `Finishes` sentence starts at the start of the comment or after a full stop and a space, at bracket depth zero: a
 # full stop inside the item's description ("(follow-up (x). Finishes #2 later)") is not a sentence boundary, and nor is
@@ -68,10 +56,8 @@ CLOSES_LIST = re.compile(r"#\d+(?:(?:[ \t]*,[ \t]*|[ \t]+)#\d+)*")
 
 
 def _closes_lines(text: str) -> list[int] | None:
-    """The issues on the `Closes:` lines of `text`, or None when it has no such line. `text` is the comment as written,
-    never the output of `plain`: removing a code span from a line could erase a qualifier the author wrote on it
-    ("Closes: #9" then a code span saying "only after the live run") or the words before it, and leave a clean
-    directive."""
+    """The issues on the `Closes:` lines of `text`, or None when it has no such line. The comment as written: a code
+    span on the line is a word on it, so `CLOSES_LIST` does not match and the line names nothing."""
     found = CLOSES.findall(text)
     if not found:
         return None
@@ -91,26 +77,32 @@ def _depth(text: str) -> int:
 
 
 def parse_item(body: str, repo: str | None = None) -> tuple[int | None, list[int]]:
-    """(the item's pull request number or None, the issues its `Finishes` sentence names).
+    """(the item's pull request number or None, the issues it finishes), read from the comment exactly as written.
 
-    Only a list of `#n` that starts a sentence at bracket depth zero and ends it counts (see FINISHES). A `Refs`
-    sentence, a `finishes` inside another sentence or the item's description, a list followed by a clause, quoted or
-    code text, and "Finishes no issue" each name nothing. An item link to another repository (`repo` is this one,
+    The item is named on the first line. The issues come from a `Closes: #a #b` line if there is one, else from a
+    `Finishes #a, #b.` sentence (see FINISHES). Nothing is rewritten before reading. An ambiguous comment (see
+    `has_markup`) names no issue, and a directive line or sentence with a backtick on it names none either, so a code
+    span can neither hold a qualifier nor create a boundary. An item link to another repository (`repo` is this one,
     as `owner/name`) names no item, because its number is not a pull request here."""
-    original, ambiguous = body, has_markup(body)
-    body = plain(body)
-    m = REPO_ITEM.search(body)
+    first = body.split("\n", 1)[0]
+    m = REPO_ITEM.search(first) if "`" not in first.split("(", 1)[0] else None
     item = int(m.group(2)) if m else None
     if m and m.group(1) and repo and m.group(1).lower() != repo.lower():
         item = None
-    if ambiguous:
+    if has_markup(body):
         return item, []
-    issues = _closes_lines(original)
+    issues = _closes_lines(body)
     if issues is None:
         issues = []
-        for s in FINISHES.finditer(body):
-            if _depth(body[:s.start()]) == 0:
-                issues += [int(n) for n in re.findall(r"#(\d+)", s.group(1))]
+        for sentence in FINISHES.finditer(body):
+            line_start = body.rfind("\n", 0, sentence.start()) + 1
+            line_end = body.find("\n", sentence.end())
+            line = body[line_start:line_end if line_end >= 0 else len(body)]
+            head = line[:sentence.start() - line_start]
+            # a backtick after the description means a span could hold a qualifier or create a boundary
+            if _depth(body[:sentence.start()]) == 0 and "`" not in line[sentence.start() - line_start:] \
+                    and "`" not in head.rsplit(")", 1)[-1]:
+                issues += [int(n) for n in re.findall(r"#(\d+)", sentence.group(1))]
     return item, list(dict.fromkeys(issues))
 
 

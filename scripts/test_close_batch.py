@@ -417,7 +417,9 @@ def test_a_blockquote_is_ignored():
 def test_a_bracket_inside_inline_code_does_not_move_the_description_depth():
     assert cb.parse_item("Item: #5 (handle `)` in input. Finishes #9. Not yet; #9 stays open). Finishes no issue.") \
         == (5, [])
-    assert cb.parse_item("Item: #5 (support the `[` token). Finishes #1.") == (5, [1])
+    # Nothing is removed any more, so a literal bracket in a span is an open bracket: the comment closes nothing and a
+    # person closes the issue. None of the twelve real comments has one. It is the safe direction.
+    assert cb.parse_item("Item: #5 (support the `[` token). Finishes #1.") == (5, [])
 
 
 def test_an_item_link_to_another_repository_names_no_item():
@@ -614,3 +616,52 @@ def test_removing_a_code_span_never_creates_or_cleans_a_closes_line():
     for sp in spans:
         for body in (f"Item: #5 (x).\nCloses: #9 {sp}", f"Item: #5 (x).\n{sp} Closes: #9", f"Item: #5 (x).\nCloses: {sp} #9"):
             assert cb.parse_item(body)[1] == [], repr(body)
+
+
+# --- findings of the eighth adversarial review: read the text as written, and refuse what a code span could hide ---
+
+def test_a_span_after_the_finishes_list_closes_nothing():
+    assert cb.parse_item("Item: #5 (x). Finishes #9 `only after the live run`") == (5, [])
+    assert cb.parse_item("Item: #5 (x). Finishes #1 `only after the live run` ") == (5, [])
+
+
+def test_a_span_before_a_finishes_sentence_on_the_same_line_cannot_create_a_boundary():
+    assert cb.parse_item("Item: #5 (x). `Do not act on this example:` Finishes #9.") == (5, [])
+    assert cb.parse_item("Item: #5 (x). `Example only; do not close:` Finishes #9.") == (5, [])
+
+
+def test_a_code_span_that_encloses_a_line_break_makes_the_comment_ambiguous():
+    assert cb.parse_item("Item: #5 (x). Example: `old wording\nCloses: #1\n`\nFinishes no issue.") == (5, [])
+    assert cb.parse_item("Item: #5 (x). Previous wording: `\nCloses: #9\n`\nFinishes no issue.") == (5, [])
+
+
+def test_an_unbalanced_backtick_makes_the_comment_ambiguous():
+    assert cb.parse_item("Item: #5 (x) `oops.\nCloses: #9") == (5, [])
+
+
+def test_a_span_in_the_description_before_the_directive_is_still_fine():
+    assert cb.parse_item("Item: #472 (merged as `d9c6049`). Finishes #468.") == (472, [468])
+    assert cb.parse_item("Item: #5 (`scripts/` and `x.py`).\nCloses: #9") == (5, [9])
+
+
+def test_the_item_link_in_a_span_is_not_read():
+    assert cb.parse_item("Item: `#5` (x).\nCloses: #9")[0] is None
+
+
+def test_a_code_span_or_stray_backtick_next_to_a_directive_never_lets_it_close():
+    """A span or stray backtick before, inside or after a directive, on its line or the line before or after. The text
+    is read as written, so a directive is read only when its own line has no backtick and the comment has none odd."""
+    spans = ["`only after the live run`", "`do not close:`", "``x``", "`", "``", "`a\nb`", "`#8`", "`not yet"]
+    for d in ["Closes: #9", "Finishes #9."]:
+        for sp in spans:
+            variants = [f"{sp} {d}", f"{d} {sp}", f"{d.split()[0]} {sp} {' '.join(d.split()[1:])}", f"x. {sp} {d}",
+                        f"{sp}{d}"]
+            for v in variants:
+                body = f"Item: #5 (x).\n{v}" if d.startswith("Closes") else f"Item: #5 (x). {v}"
+                assert cb.parse_item(body)[1] == [], (body, cb.parse_item(body))
+    # A complete span on a line of its own, away from the directive's line, is harmless: the directive is plain.
+    for sp in ["`only after the live run`", "``x``", "`#8`"]:
+        assert cb.parse_item(f"Item: #5 (x).\n{sp}\nCloses: #9") == (5, [9]), sp
+        assert cb.parse_item(f"Item: #5 (x).\nCloses: #9\n{sp}") == (5, [9]), sp
+    # A span that crosses a line break leaves an odd backtick count on each line, so the comment is ambiguous.
+    assert cb.parse_item("Item: #5 (x).\n`a\nb`\nCloses: #9") == (5, [])
