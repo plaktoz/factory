@@ -713,3 +713,22 @@ def test_two_links_to_one_rules_folder_are_both_excluded(tmp_path):
     assert str(rules / "a" / "policy.md") in listed and str(rules / "b" / "policy.md") in listed
     assert str((shared / "policy.md").resolve()) in listed
 
+
+def test_a_deep_rules_tree_is_walked_without_running_out_of_stack(tmp_path):
+    home = tmp_path / "home"
+    folder = home / ".claude" / "rules"
+    for _ in range(60):
+        folder = folder / "d"
+    folder.mkdir(parents=True)
+    (folder / "deep.md").write_text("x")
+    worktree = home / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    import sys
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(60)  # a recursive walk of 60 levels needs more than this; an iterative one does not
+    try:
+        listed = C.parent_instruction_files(worktree)
+    finally:
+        sys.setrecursionlimit(limit)
+    assert str(folder / "deep.md") in listed
+
