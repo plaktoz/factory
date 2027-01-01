@@ -127,7 +127,8 @@ VIRTUAL_ENV="$NEW" uv pip install -q -e "$REPO/factory/launcher" || { rm -rf "$N
 # Smoke test: the command runs, both packages import, and the editable install points at --repo.
 works "$NEW" || { rm -rf "$NEW"; fail "the new venv's factory --help failed"; }
 "$NEW/bin/python" -c "import factory_engine, factory_launcher" 2>/dev/null || { rm -rf "$NEW"; fail "the new venv cannot import factory_engine and factory_launcher"; }
-targets="$(cat "$NEW"/lib/python*/site-packages/*.pth 2>/dev/null)"
+# uv writes one .pth file per package, with no trailing newline, so `cat` would join two paths into one line.
+targets="$(for f in "$NEW"/lib/python*/site-packages/*.pth; do [ -f "$f" ] && { cat "$f"; echo; }; done 2>/dev/null)"
 for pkg in engine launcher; do
   printf '%s\n' "$targets" | grep -qxF "$REPO/factory/$pkg" || { rm -rf "$NEW"; fail "the new venv's editable target for $pkg is not $REPO/factory/$pkg"; }
 done

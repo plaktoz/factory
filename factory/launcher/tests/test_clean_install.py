@@ -34,7 +34,10 @@ case "$1" in
     for a in "$@"; do last="$a"; done
     base="${last%/factory/launcher}"
     [ -n "${STUB_EDITABLE_BASE:-}" ] && base="$STUB_EDITABLE_BASE"   # as if pip had installed from another checkout
-    printf '%s\n%s\n' "$base/factory/engine${STUB_EDITABLE_SUFFIX:-}" "$base/factory/launcher${STUB_EDITABLE_SUFFIX:-}" >"$VIRTUAL_ENV/lib/python3.13/site-packages/_editable.pth";;
+    # as real uv does: one .pth file per package, and no newline after the path
+    sp="$VIRTUAL_ENV/lib/python3.13/site-packages"
+    printf '%s' "$base/factory/engine${STUB_EDITABLE_SUFFIX:-}" >"$sp/_editable_impl_factory_engine.pth"
+    printf '%s' "$base/factory/launcher${STUB_EDITABLE_SUFFIX:-}" >"$sp/_editable_impl_factory_launcher.pth";;
 esac
 exit 0
 '''
@@ -146,8 +149,9 @@ def test_the_script_never_calls_launchctl(box):
 
 def test_the_new_venvs_editable_targets_are_the_repo_path(box):
     assert box.run().returncode == 0
-    pth = (box.venv / "lib/python3.13/site-packages/_editable.pth").read_text()
-    assert f"{box.repo}/factory/engine" in pth and f"{box.repo}/factory/launcher" in pth
+    site = box.venv / "lib/python3.13/site-packages"
+    assert (site / "_editable_impl_factory_engine.pth").read_text() == f"{box.repo}/factory/engine"
+    assert (site / "_editable_impl_factory_launcher.pth").read_text() == f"{box.repo}/factory/launcher"
 
 
 def test_an_editable_target_that_is_not_the_repo_fails_the_smoke_test_and_keeps_the_old_venv(box):
