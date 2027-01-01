@@ -231,7 +231,8 @@ def _write_records(run_dir: Path, doc: dict, task_ids: list[str], *, max_loops: 
     for task_id in task_ids:
         folder = task_dir(run_dir, task_id) / "feedback"
         folder.mkdir(exist_ok=True)
-        # A retry after a partial write skips a task that already holds this record, so no record is written twice
+        # A retry after a partial write skips a task that already holds this record. A crash in the gap before the reset
+        # can still write a second record for the same loop (decision `crash-gap-accepts-a-duplicate-feedback-record`).
         # (owner decision, 2026-11-24: a failed write is retried on the next tick). Any other record on the same route
         # and loop is a new answer, and it is written.
         same_write = [p for p in sorted(folder.glob(f"*-{from_stage}-to-{to_stage}.json"))
