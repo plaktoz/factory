@@ -601,10 +601,14 @@ def test_a_repo_under_an_unreadable_folder_is_reported_and_the_next_repo_still_s
     assert any("repo.missing" in e and str(locked) in e for e in report.errors)  # unreadable counts as missing
 
 
-def test_a_full_tick_goes_on_when_a_repo_with_a_run_is_under_an_unreadable_folder(tmp_path, monkeypatch):
-    # The run loop also checks the repo folder. One unreadable repo must not stop the tick or its tick.json report.
-    from factory_launcher import tick as tick_mod
+def test_a_full_tick_goes_on_when_a_run_sits_under_an_unreadable_folder(home, tmp_path, monkeypatch):
+    # One run's repo is under a folder that cannot be read; a healthy run waits behind it. The tick must report the
+    # first as missing, start the second, and write its report.
     locked = tmp_path / "locked" / "repo"
+    locked.mkdir(parents=True)
+    _run(home, "locked-aaaaa", locked, "pending", key="local/locked")
+    good = _repo(tmp_path)
+    _run(home, "bump-q1w2e", good, "pending", key="local/good")
     real_is_dir = Path.is_dir
 
     def is_dir(self):
@@ -613,5 +617,25 @@ def test_a_full_tick_goes_on_when_a_repo_with_a_run_is_under_an_unreadable_folde
         return real_is_dir(self)
 
     monkeypatch.setattr(Path, "is_dir", is_dir)
-    assert tick_mod._is_dir(locked) is False
-    assert tick_mod._is_dir(tmp_path) is True
+    started: list[str] = []
+    report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[],
+                           home=home, spawn=lambda r, rid: started.append(rid) or 1)
+    assert started == ["bump-q1w2e"]
+    assert report.repo_missing == ["locked-aaaaa"]
+    assert (home / "tick.json").is_file()
+
+
+def test_a_reminder_for_a_repo_whose_config_cannot_be_read_is_reported_and_does_not_raise(home, tmp_path, monkeypatch):
+    # is_dir succeeds, but reading the repo's config raises PermissionError while the tick reminds a waiting run.
+    repo = _repo(tmp_path, "waiting")
+    run_dir = _run(home, "waiting-bbbbb", repo, "pending", key="local/waiting")
+    ref = next(r for r in state.list_runs(home) if r.run_id == "waiting-bbbbb")
+
+    def boom(repo_path=None, *a, **k):
+        raise PermissionError(13, "Permission denied", str(repo_path))
+
+    monkeypatch.setattr(tick_mod, "load_config", boom)
+    report = tick_mod.TickReport()
+    tick_mod._remind(ref, tick_mod.SystemClock().now(), lambda r: None, report)  # must not raise
+    assert any("waiting-bbbbb" in e and "PermissionError" in e for e in report.errors), report.errors
+    assert run_dir.is_dir()
