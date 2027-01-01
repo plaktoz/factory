@@ -570,3 +570,96 @@ def test_an_unexpected_error_in_the_jobs_pass_does_not_stop_the_sync_and_run_pas
     report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home,
                            spawn=lambda r, rid: engines.append(rid) or 1)
     assert engines == ["bump-q1w2e"] and any("internal: TypeError" in e for e in report.errors)
+
+
+def test_a_missing_repo_folder_is_reported_and_does_not_stop_the_tick(tmp_path):
+    from factory_launcher import tick as tick_mod
+    report = tick_mod.TickReport()
+    tick_mod._sync_repos([tmp_path / "gone"], report)
+    assert report.errors and "repo.missing" in report.errors[0]
+
+
+def test_a_repo_under_an_unreadable_folder_is_reported_and_the_next_repo_still_syncs(tmp_path, monkeypatch):
+    # Path.is_dir raises PermissionError on Python before 3.14 when a parent cannot be read; the tick must go on.
+    from factory_launcher import tick as tick_mod
+    locked = tmp_path / "locked" / "repo"
+    good = tmp_path / "good"
+    good.mkdir()
+    real_is_dir = Path.is_dir
+
+    def is_dir(self):
+        if self == locked:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_is_dir(self)
+
+    synced = []
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    monkeypatch.setattr(tick_mod.api, "sync", lambda repo: (synced.append(repo), type("R", (), {"created": []})())[1])
+    report = tick_mod.TickReport()
+    tick_mod._sync_repos([locked, good], report)
+    assert synced == [good]
+    assert any("repo.missing" in e and str(locked) in e for e in report.errors)  # unreadable counts as missing
+
+
+def test_a_full_tick_goes_on_when_a_run_sits_under_an_unreadable_folder(home, tmp_path, monkeypatch):
+    # One run's repo is under a folder that cannot be read; a healthy run waits behind it. The tick must report the
+    # first as missing, start the second, and write its report.
+    locked = tmp_path / "locked" / "repo"
+    locked.mkdir(parents=True)
+    _run(home, "locked-aaaaa", locked, "pending", key="local/a-locked")
+    good = _repo(tmp_path)
+    _run(home, "bump-q1w2e", good, "pending", key="local/z-good")
+    real_is_dir = Path.is_dir
+
+    def is_dir(self):
+        if self == locked:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_is_dir(self)
+
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    started: list[str] = []
+    report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[],
+                           home=home, spawn=lambda r, rid: started.append(rid) or 1)
+    assert started == ["bump-q1w2e"]
+    assert report.repo_missing == ["locked-aaaaa"]
+    assert (home / "tick.json").is_file()
+
+
+def test_a_waiting_run_whose_repo_config_cannot_be_read_does_not_stop_the_tick(waiting, home, tmp_path, monkeypatch):
+    # The run waits at its merge review, its repo exists, and reading the repo's config raises PermissionError in the
+    # reminder. The tick reports it and starts the healthy run that sorts after it.
+    ref, prs, pr = waiting
+    good = _repo(tmp_path, "zgood2")
+    _run(home, "zz-healthy-ddddd", good, "pending", key="zzz/good2")
+
+    def boom(repo=None, *a, **k):
+        if repo == ref.repo:
+            raise PermissionError(13, "Permission denied", str(repo))
+        return load_config(repo, *a, **k)
+
+    cfg = load_config(None, env={"FACTORY_HOME": str(home)})
+    monkeypatch.setattr(tick_mod, "load_config", boom)
+    started: list[str] = []
+    report = tick_mod.tick(cfg, repos=[], home=home, spawn=lambda r, rid: started.append(rid) or 1,
+                           prs_for=lambda repo: prs)
+    assert started == ["zz-healthy-ddddd"]
+    assert any(ref.run_id in e and "PermissionError" in e for e in report.errors), report.errors
+    assert (home / "tick.json").is_file()
+
+
+def test_a_pull_request_read_that_cannot_open_the_repo_config_does_not_stop_the_tick(waiting, home, tmp_path):
+    # The run waits at its merge review, so the tick asks for its pull request; reading the repo's config there raises
+    # PermissionError, which the pull request check does not catch. A healthy run that sorts after it must still start.
+    ref, prs, pr = waiting
+    good = _repo(tmp_path, "zgood")
+    _run(home, "zz-healthy-ccccc", good, "pending", key="zzz/good")
+
+    def prs_for(repo):
+        raise PermissionError(13, "Permission denied", str(repo))
+
+    started: list[str] = []
+    report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home,
+                           spawn=lambda r, rid: started.append(rid) or 1, prs_for=prs_for)
+    assert started == ["zz-healthy-ccccc"]
+    assert any(ref.run_id in e and "PermissionError" in e for e in report.errors), report.errors
+    assert (home / "tick.json").is_file()

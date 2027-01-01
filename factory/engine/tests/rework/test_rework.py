@@ -582,3 +582,135 @@ def test_a_join_conflict_with_no_on_conflict_edge_blocks_the_run(tmp_path):
     _, run, wf = make_run(tmp_path)
     routing = route_conflict(run, wf, stage("fix"))
     assert routing.action == "blocked", routing
+
+
+def test_a_feedback_write_whose_route_save_also_fails_is_not_written_twice_when_the_check_is_rebuilt(tmp_path, monkeypatch):
+    """#514, owner decision 2026-11-24: no record is written twice. Pass 1 fails the route save and the write to task b,
+    so the run waits. Pass 2 runs the check again, which gives a record whose output differs (a new time, a new temp
+    path). Task a must hold one record, not one from each pass. The route save comes before any record is written, so
+    a failed save leaves no record behind for the rebuilt one to repeat."""
+    import errno
+
+    from factory_engine.config import Config
+    from factory_engine.engine import Engine, TickResult
+
+    monkeypatch.setenv("FACTORY_HOME", str(tmp_path / "home"))
+    run_dir, run, wf = make_run(tmp_path)
+    for t in ("a", "b"):
+        (run_dir / "tasks" / t).mkdir(parents=True, exist_ok=True)
+    lock = acquire_lock(run_dir, "engine-1")
+    state.write_run(run_dir, run, lock=lock)
+    eng = Engine(tmp_path / "repo", Config(machine={}, repo={"repo_key": "local/repo"}), workers={}, tracker=None,
+                 prs=None, clock=FakeClock())
+    verify = by_id(wf, "verify")
+    down = {"save": True, "task_b": True}
+    real_write, real_save = rework.write_json_atomic, rework.save_pending_route
+
+    def write(path, doc):
+        if down["task_b"] and Path(path).parent.parent.name == "b":
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_write(path, doc)
+
+    def save(path_dir, route, *, lock):
+        if down["save"]:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_save(path_dir, route, lock=lock)
+
+    monkeypatch.setattr(rework, "write_json_atomic", write)
+    monkeypatch.setattr(rework, "save_pending_route", save)
+
+    def pass_(output_tail: str) -> str:
+        current = state.read_run(run_dir)
+        routing = route(current, wf, verify, "rework")
+        doc = rework.feedback_doc(from_stage="verify", to_stage="fix", result=gate_result(output_tail=output_tail),
+                                  loop=routing.loop, max_loops=routing.max)
+        eng._route_back(current, run_dir, lock, wf, verify, routing, TickResult(), lambda: doc, owners=["a", "b"])
+        return state.read_run(run_dir).status
+
+    assert pass_("ran at 12:00:01 in /tmp/check-1") == "retrying"
+    down["save"] = False  # pass 2: the save works, task b still cannot be written
+    assert pass_("ran at 12:00:09 in /tmp/check-2") == "retrying"
+    release(lock)
+
+    assert len(list((run_dir / "tasks" / "a" / "feedback").glob("*.json"))) == 1
+
+
+# ---- #513: a retry counts this visit's attempts, not the run's ---------------------------------------------------
+
+def _architect_after_two_questions(tmp_path, monkeypatch):
+    """The architecture stop after two questions: the architect task was made afresh three times (visits 1, 2 and 3), and
+    the usage ledger kept counting, so its first attempt in visit 3 is attempt 3 of the run."""
+    import dataclasses
+
+    from factory_engine import usage
+    from factory_engine.config import Config
+    from factory_engine.engine import Engine
+    from factory_engine.types import HelperPolicy, TaskSpec, TaskState
+
+    monkeypatch.setenv("FACTORY_HOME", str(tmp_path / "home"))
+    run_dir, run, wf = make_run(tmp_path)
+    spec = TaskSpec(id="architect", skill="architect", cmd=None, run=None, scope=[], deny=[], needs=[],
+                    helpers=HelperPolicy("off", 0, [], None), out="packet.json", timeout_minutes=5, retries=2,
+                    model=None, when=None)
+    stage_ = dataclasses.replace(stage("fix"), tasks=[spec])
+    lock = acquire_lock(run_dir, "engine-1")
+    state.write_run(run_dir, run, lock=lock)
+    eng = Engine(tmp_path / "repo", Config(machine={}, repo={"repo_key": "local/repo"}), workers={}, tracker=None,
+                 prs=None, clock=FakeClock())
+
+    def start_visit() -> TaskState:
+        state.append_event(run_dir, "task_created", task_id="architect", stage="fix")  # a reset deleted task.json
+        ts = TaskState(task_id="architect", stage="fix", status="running", attempt=0, restarts=0, task_base=None,
+                       worktree=None, checkpoints=0)
+        ts.attempt = usage.start_attempt(run_dir, run, "architect", stage="fix", harness="fake", model_requested=None)
+        state.write_task(run_dir, ts, lock=lock)
+        return ts
+
+    for _ in range(2):                                   # visits 1 and 2: a good packet, then a question
+        start_visit()
+        usage.finish_attempt(run_dir, "architect", state.read_task(run_dir, "architect").attempt, exit="ok",
+                             input_tokens=1, output_tokens=1, models=[])
+    start_visit()                                        # visit 3: attempt 3 of the run, attempt 1 of the visit
+
+    def fail_the_packet() -> None:
+        ts = state.read_task(run_dir, "architect")
+        usage.finish_attempt(run_dir, "architect", ts.attempt, exit="ok", input_tokens=1, output_tokens=1, models=[])
+        bad = GateResult(passed=False, gate="decision-packet", code="gate.packet", output_tail="no why", details={})
+        eng._retry_after_gate(state.read_run(run_dir), run_dir, lock, wf, stage_, "architect", bad, mock_result())
+
+    return run_dir, run, lock, start_visit, fail_the_packet
+
+
+def mock_result():
+    from factory_engine.engine import TickResult
+    return TickResult()
+
+
+def test_a_bad_packet_in_the_third_visit_retries_after_two_questions_and_loop_stays_within_max(tmp_path, monkeypatch):
+    run_dir, run, lock, start_visit, fail_the_packet = _architect_after_two_questions(tmp_path, monkeypatch)
+    assert state.read_task(run_dir, "architect").attempt == 3
+
+    fail_the_packet()                                    # this visit's first failure: it retries
+    assert state.read_task(run_dir, "architect").status == "pending"
+    assert state.read_run(run_dir).status != "blocked"
+
+    start_visit_again = state.read_task(run_dir, "architect")
+    start_visit_again.status = "running"
+    from factory_engine import usage
+    start_visit_again.attempt = usage.start_attempt(run_dir, run, "architect", stage="fix", harness="fake",
+                                                    model_requested=None)
+    state.write_task(run_dir, start_visit_again, lock=lock)
+    fail_the_packet()                                    # the second: it retries
+    assert state.read_task(run_dir, "architect").status == "pending"
+
+    third = state.read_task(run_dir, "architect")
+    third.status = "running"
+    third.attempt = usage.start_attempt(run_dir, run, "architect", stage="fix", harness="fake", model_requested=None)
+    state.write_task(run_dir, third, lock=lock)
+    fail_the_packet()                                    # the third failure in this visit ends the task (retries is 2)
+    assert state.read_task(run_dir, "architect").status == "failed"
+    assert "on every attempt (3)" in state.read_run(run_dir).attention.summary
+
+    records = [json.loads(p.read_text()) for p in sorted((run_dir / "tasks" / "architect" / "feedback").glob("*.json"))]
+    assert [(r["loop"], r["max"]) for r in records] == [(1, 3), (2, 3), (3, 3)]
+    release(lock)

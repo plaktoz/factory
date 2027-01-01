@@ -25,21 +25,51 @@ say() { [ -x "$NOTIFY" ] && "$NOTIFY" "insights-daily: $1" >/dev/null 2>&1; echo
 
 cleanup() {
   rm -rf "$OUT/lock"
+  git -C "$REPO" for-each-ref --format='%(refname)' refs/insights-open/ 2>/dev/null | while read -r r; do git -C "$REPO" update-ref -d "$r" 2>/dev/null; done
   if [ -n "${tree:-}" ]; then
     git -C "$REPO" worktree remove --force "$tree/wt" 2>/dev/null; rm -rf "$tree"
     git -C "$REPO" branch -q -D "$BRANCH" 2>/dev/null
   fi
 }
 
-# Hand the batch back to the spool. With an outcome file, the entries it settles stay out.
-handback() { python3 -I "$HOOK" back "$wt" ${1:+"$1"} || say "could not hand the batch back to the spool"; }
+# Hand the batch back to the spool. With an outcome file, the entries it settles stay out. The judge's drops stay out only
+# with --finished, which a run passes once it judged and checked to the end (it may have had nothing to push); a run that
+# failed earlier hands the drops back with the rest (issue #522).
+handback() { python3 -I "$HOOK" back "$wt" "$@" || say "could not hand the batch back to the spool"; }
+
+# The insights on open `insights/*` pull requests (#519). Until the owner merges one, origin/main does not hold it, so two
+# sessions that wrote the same lesson in different words would both be kept. The branches are the head branches of OPEN
+# pull requests, asked of GitHub: the repository keeps a merged or closed pull request's branch, and a closed one's lessons
+# will never reach main; a pull request from a fork is left out, because its branch is not on origin. Each such branch's docs/insights/*.md is copied to a folder OUTSIDE the worktree ($1), so the
+# stray-file check and the push never see it. A branch that cannot be read is skipped and named on stderr, and when `gh`
+# fails nothing is shown and that is said: an outage must not drop a lesson. It prints how many files it copied.
+open_insights() {
+  local dest="$1" name f n=0 heads
+  mkdir -p "$dest"
+  heads="$(cd "$REPO" && gh pr list --state open --limit 1000 --search 'head:insights/' --json headRefName,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .headRefName' 2>/dev/null)" || {
+    echo "insights-daily: could not ask GitHub for the open pull requests; the judge sees none of them" >&2; echo 0; return 0; }
+  while IFS= read -r name; do
+    case "$name" in insights/*) ;; *) continue;; esac
+    [ "$name" = "$BRANCH" ] && continue
+    case "$name" in *[!A-Za-z0-9._/-]*) echo "insights-daily: skipped $name (an odd character in its name)" >&2; continue;; esac
+    if ! git -C "$REPO" fetch -q origin "+refs/heads/$name:refs/insights-open/$name" 2>/dev/null; then
+      echo "insights-daily: could not fetch $name; its insights are not shown to the judge" >&2; continue
+    fi
+    while IFS= read -r -d '' f; do
+      mkdir -p "$dest/$name"
+      git -C "$REPO" show "refs/insights-open/$name:$f" >"$dest/$name/$(basename "$f")" 2>/dev/null && n=$((n + 1))
+    done < <(git -C "$REPO" ls-tree -z --name-only "refs/insights-open/$name" -- docs/insights/ 2>/dev/null | grep -z '\.md$' | grep -zv '/README\.md$')
+    git -C "$REPO" update-ref -d "refs/insights-open/$name" 2>/dev/null || echo "insights-daily: could not remove refs/insights-open/$name" >&2
+  done <<<"$heads"
+  echo "$n"
+}
 
 judge_prompt() {
   cat <<EOF
 You judge the insights that coding sessions in this repository wrote while they worked. Read $BATCH: each line is one
 JSON entry {"hash", "session_id", "branch", "timestamp", "text"}. An entry with "refused" was written yesterday and
 refused by the check for the reason given; rewrite it without that, or drop it. Read docs/insights/ (the insights kept
-so far) and any file of the repository you need. Change nothing.
+so far) and any file of the repository you need. Change nothing.${OPEN_NOTE:-}
 
 For each entry decide:
 - Keep it only when it is specific to this repository or its agent harness, and no file in docs/insights/ says it.
@@ -96,6 +126,13 @@ run() {
   if [ "$n" = 0 ]; then handback; return 0; fi  # nothing spooled: no model call, no message
 
   local judged="$OUT/$DATE-judge.json"
+  local opened="$tree/open-insights" shown
+  shown="$(open_insights "$opened")"
+  OPEN_NOTE=""
+  if [ "${shown:-0}" -gt 0 ]; then
+    OPEN_NOTE="
+Insights already on open pull requests are in $opened, one folder per branch. Read them too: drop an entry whose lesson one of them already says."
+  fi
   # --setting-sources project and --strict-mcp-config keep the owner's user settings, plugins and MCP servers out of the
   # judge, which reads text copied from sessions (the same isolation the worker adapter uses; fourteenth review).
   local jrc=0
@@ -128,7 +165,7 @@ run() {
   done
   local note=""; [ ${#refused[@]} -gt 0 ] && note="; refused ${refused[*]} (kept in the spool with the reason)"
   if [ ${#passed[@]} -eq 0 ]; then
-    handback "$outcome"; [ -n "$note" ] && say "no insight passed the check$note"; return 0
+    handback --finished "$outcome"; [ -n "$note" ] && say "no insight passed the check$note"; return 0
   fi
 
   local run_id; run_id="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("session_id") or "unknown")' "$judged")"
@@ -148,7 +185,7 @@ run() {
     { handback "$outcome"; say "could not write the cost file; nothing was pushed"; return 1; }
   git -C "$wt" push -q origin "HEAD:refs/heads/$BRANCH" || { handback "$outcome"; say "push of $BRANCH failed"; return 1; }
   for f in "${passed[@]}"; do printf '%s\tok\n' "$f" >>"$outcome"; done
-  handback "$outcome"
+  handback --finished "$outcome"
 
   local body; body="$(pr_body "$rv" "$OUT/$DATE-review" "$wt")"
   local url; url="$(cd "$wt" && gh pr create --base main --head "$BRANCH" --title "Insights of $DATE" --body "$body")" || {

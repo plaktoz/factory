@@ -9,6 +9,7 @@ import pytest
 from factory_engine.adapters.worker import claude as C
 from factory_engine.adapters.worker.claude import ClaudeAdapter
 from factory_engine.errors import FactoryError
+from factory_engine.loadcfg import claude_args
 from factory_engine.types import HelperPolicy, McpServer
 
 from process_gone import gone_within
@@ -256,6 +257,24 @@ def test_every_attempt_has_a_settings_file_with_the_required_sandbox_rules(stub,
     assert set(fs["allowWrite"]) == {str(worktree.resolve()), str(task_dir.resolve())}
 
 
+def test_the_settings_list_each_parent_instruction_file_under_claude_md_excludes(tmp_path):
+    """#486, row 2026-12-28-worker-parent-claude-md: rendered, with no process started."""
+    parent = tmp_path / "home"
+    (parent / ".claude" / "rules").mkdir(parents=True)
+    (parent / ".claude" / "rules" / "s.md").write_text("x")
+    worktree = parent / ".factory" / "worktrees" / "repo" / "task"
+    worktree.mkdir(parents=True)
+    (worktree / "CLAUDE.md").write_text("the repo's own")
+    task_dir = tmp_path / "work"
+    task_dir.mkdir()
+    excludes = json.loads(C.render_settings(worktree, task_dir, parent / ".factory"))["claudeMdExcludes"]
+    for base in (tmp_path / "home", (tmp_path / "home").resolve()):
+        assert str(base / "CLAUDE.md") in excludes and str(base / ".claude" / "CLAUDE.md") in excludes
+        assert str(base / "CLAUDE.local.md") in excludes and str(base / ".claude" / "rules" / "s.md") in excludes
+    assert str(worktree / "CLAUDE.md") not in excludes and str(worktree.resolve() / "CLAUDE.md") not in excludes
+    assert len(excludes) == len(set(excludes))
+
+
 def test_the_settings_file_and_mcp_config_are_deleted_when_the_attempt_ends(stub, machine, make_ctx, tmp_path, factory_home):
     attempt(gateway_adapter(machine), make_ctx(), GW_CONF, tmp_path)
     assert (stub.record / "settings.json").is_file()  # the stub copied it while the worker ran
@@ -385,6 +404,28 @@ def test_allowed_config_args_follow_the_adapters_own_flags(stub, machine, make_c
     argv = stub.argv()
     assert argv.count("--output-format") == 1 and argv[argv.index("--output-format") + 1] == "stream-json"
     assert argv.index("--effort=high") > argv.index("--setting-sources")
+
+
+def test_start_refuses_a_config_arg_the_allow_list_does_not_allow_before_any_process(machine, make_ctx, tmp_path,
+                                                                                      monkeypatch):
+    spawned = []
+    monkeypatch.setattr(ClaudeAdapter, "_spawn", lambda self, *a, **k: spawned.append(a))
+    conf = harness("claude", GW_CONF.env, args=["--setting-sources", "project,user"])
+    with pytest.raises(FactoryError) as e:
+        gateway_adapter(machine).start(make_ctx(), conf, tmp_path / "worker.log")
+    with pytest.raises(FactoryError) as expected:
+        claude_args(conf.args)
+    assert (e.value.code, str(e.value)) == (expected.value.code, str(expected.value))
+    assert e.value.code == "config.invalid" and "--setting-sources" in str(e.value)
+    assert spawned == []
+
+
+def test_start_passes_an_allowed_config_arg_to_the_worker_argv(machine, make_ctx, tmp_path, monkeypatch):
+    spawned = []
+    monkeypatch.setattr(ClaudeAdapter, "_spawn", lambda self, argv, *a, **k: spawned.append(argv))
+    conf = harness("claude", GW_CONF.env, args=["--effort=high"])
+    gateway_adapter(machine).start(make_ctx(), conf, tmp_path / "worker.log")
+    assert len(spawned) == 1 and "--effort=high" in spawned[0]
 
 
 # ---- failure kinds, timeout and stop ------------------------------------------------------------------------------
@@ -528,6 +569,21 @@ def test_the_personal_instructions_check_passes_when_only_the_control_shows_the_
     assert check.ok is True, check.detail
 
 
+def test_the_pass_message_says_each_call_is_a_single_sample(stub, machine, factory_home):
+    stub.set(result=str(RECORDED / "stream.jsonl"))
+    check = _instructions(stub, machine, factory_home)
+    assert check.ok is True
+    assert "single sample" in check.detail
+    assert "rerun by hand" in check.detail
+
+
+def test_a_control_failure_says_a_single_sample_and_a_rerun_by_hand(stub, machine, factory_home):
+    stub.set(result=str(RECORDED / "stream.jsonl"), user_skip="rules")
+    check = _instructions(stub, machine, factory_home)
+    assert check.ok is False and "control" in check.detail
+    assert "single sample" in check.detail and "rerun by hand" in check.detail
+
+
 def test_the_check_fails_when_a_worker_loads_the_user_claude_md(stub, machine, factory_home):
     """#488's own case: a second --setting-sources after the adapter's wins, so user settings reach the worker."""
     stub.set(result=str(RECORDED / "stream.jsonl"))
@@ -586,3 +642,93 @@ def test_the_check_refuses_a_throwaway_home_under_a_denied_path(stub, machine, f
     check = _instructions(stub, machine, factory_home)
     assert check.ok is False and "denied" in check.detail
     assert not (stub.record / "argv.txt").exists()   # no model call was made
+
+
+def test_a_symlinked_parent_instruction_file_is_excluded_by_its_target_too(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "notes.md").write_text("x")
+    worktree = tmp_path / "home" / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    (tmp_path / "home" / "CLAUDE.md").symlink_to(real / "notes.md")
+    listed = C.parent_instruction_files(worktree)
+    assert str(tmp_path / "home" / "CLAUDE.md") in listed
+    assert str((real / "notes.md").resolve()) in listed
+
+
+def test_a_symlinked_parent_config_folder_is_excluded_by_its_resolved_files_too(tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "CLAUDE.md").write_text("x")
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".claude").symlink_to(shared, target_is_directory=True)
+    worktree = home / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    listed = C.parent_instruction_files(worktree)
+    assert str(home / ".claude" / "CLAUDE.md") in listed
+    assert str((shared / "CLAUDE.md").resolve()) in listed
+
+
+def test_a_rules_file_behind_a_symlinked_folder_is_excluded(tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "policy.md").write_text("x")
+    home = tmp_path / "home"
+    (home / ".claude" / "rules").mkdir(parents=True)
+    (home / ".claude" / "rules" / "shared").symlink_to(shared, target_is_directory=True)
+    worktree = home / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    listed = C.parent_instruction_files(worktree)
+    assert str(home / ".claude" / "rules" / "shared" / "policy.md") in listed
+    assert str((shared / "policy.md").resolve()) in listed
+
+
+def test_a_rules_folder_that_links_back_to_itself_ends_the_walk(tmp_path):
+    home = tmp_path / "home"
+    rules = home / ".claude" / "rules"
+    rules.mkdir(parents=True)
+    (rules / "r.md").write_text("x")
+    (rules / "a").symlink_to(rules, target_is_directory=True)
+    (rules / "b").symlink_to(rules, target_is_directory=True)
+    worktree = home / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    listed = C.parent_instruction_files(worktree)
+    assert str(rules / "r.md") in listed
+    assert len(listed) < 200
+
+
+def test_two_links_to_one_rules_folder_are_both_excluded(tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "policy.md").write_text("x")
+    home = tmp_path / "home"
+    rules = home / ".claude" / "rules"
+    rules.mkdir(parents=True)
+    (rules / "a").symlink_to(shared, target_is_directory=True)
+    (rules / "b").symlink_to(shared, target_is_directory=True)
+    worktree = home / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    listed = C.parent_instruction_files(worktree)
+    assert str(rules / "a" / "policy.md") in listed and str(rules / "b" / "policy.md") in listed
+    assert str((shared / "policy.md").resolve()) in listed
+
+
+def test_a_deep_rules_tree_is_walked_without_running_out_of_stack(tmp_path):
+    home = tmp_path / "home"
+    folder = home / ".claude" / "rules"
+    for _ in range(60):
+        folder = folder / "d"
+    folder.mkdir(parents=True)
+    (folder / "deep.md").write_text("x")
+    worktree = home / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    import sys
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(60)  # a recursive walk of 60 levels needs more than this; an iterative one does not
+    try:
+        listed = C.parent_instruction_files(worktree)
+    finally:
+        sys.setrecursionlimit(limit)
+    assert str(folder / "deep.md") in listed
+

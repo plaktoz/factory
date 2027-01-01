@@ -869,3 +869,29 @@ def test_the_facts_command_counts_sessions_from_the_sessions_root(tmp_path):
     f = json.loads(out.read_text())["facts"]
     assert f["sessions"] == {"unique": 1, "read_once": 1, "files_counted_as_written": 0}
     assert f["active_s"] == 80
+
+
+def test_a_question_that_is_a_plain_string_is_read_as_its_text():
+    """#533: a string question has no .get, so task-record write crashed and wrote no cost file."""
+    rec = tr._question_record("Which option?", "yes", "2027-01-01")
+    assert rec["question"] == "Which option?"
+    assert rec["source"] == "question" and rec["outcome"] != "unanswered"
+
+
+def test_a_session_with_string_or_odd_questions_is_read_without_raising(tmp_path):
+    ask = ("AskUserQuestion", {"questions": ["Which option?", None, 7, {"question": "Dict?", "header": "H"}]})
+    s = read(tmp_path, [
+        prompt(0, "go"),
+        asst(1, "a", "tool_use", [ask]), result(2, "a-0", answers={"Which option?": "yes", "7": "no"}),
+        asst(3, "b", "end_turn"),
+    ])
+    got = {d["question"]: d["outcome"] for d in s["owner_decisions"]}
+    assert set(got) == {"Which option?", "7", "Dict?"}
+    assert got["Dict?"] == "unanswered"
+
+
+def test_none_and_int_questions_do_not_crash():
+    assert tr._question_record(42, None)["question"] == "42"
+    assert tr._question_record(None, None)["question"] == ""
+    assert tr._questions(["a", None, 3, ["x"]]) == [{"question": "a"}, {"question": "3"}, {"question": "['x']"}]
+    assert tr._questions("not a list") == []
