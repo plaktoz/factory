@@ -5,23 +5,23 @@
   "sessions": [
     "35851f71-9a68-4d0f-aeda-0baa7b155762"
   ],
-  "commits": 38,
+  "commits": 40,
   "lines": {
     "product": 553,
     "spec": 10,
-    "process": 185
+    "process": 163
   },
   "adrs_added": 0,
   "agent_runs": [
     "plan-round-2027-01-01"
   ],
   "time": {
-    "wall_s": 16621.4,
+    "wall_s": 16679.1,
     "buckets": {
       "agent_think": 1.3,
-      "think_reply": 2067.7,
+      "think_reply": 2087.8,
       "github": 152.3,
-      "investigate": 777.6,
+      "investigate": 794.8,
       "wait_reply": 773.6,
       "decision_pages": 1.4,
       "run_tests": 1450.2,
@@ -30,18 +30,18 @@
       "commit_hooks": 149.3,
       "wait_machine": 2035.6,
       "away": 7947.1,
-      "deliver_chain": 179.2,
-      "mixed_shell": 759.5,
+      "deliver_chain": 188.4,
+      "mixed_shell": 770.6,
       "edit_records": 8.2,
       "delegate": 113.6
     }
   },
   "tokens": {
     "main": {
-      "input": 702,
-      "output": 271458,
-      "cache_creation": 3324991,
-      "cache_read": 83383153
+      "input": 710,
+      "output": 275413,
+      "cache_creation": 3329507,
+      "cache_read": 85171078
     },
     "subagent": {
       "input": 390,
@@ -55,8 +55,8 @@
         "reread": 3713752
       },
       "investigate": {
-        "new": 2428064,
-        "reread": 40921212
+        "new": 2434121,
+        "reread": 41812050
       },
       "think_reply": {
         "new": 124509,
@@ -87,8 +87,8 @@
         "reread": 2315370
       },
       "mixed_shell": {
-        "new": 71018,
-        "reread": 6970226
+        "new": 73440,
+        "reread": 7867313
       },
       "edit_records": {
         "new": 7286,
@@ -154,7 +154,7 @@
   "friction": {
     "tool_errors": 1,
     "interrupts": 0,
-    "secret_scans": 31,
+    "secret_scans": 33,
     "slow": [
       [
         120,
@@ -184,9 +184,9 @@
   },
   "hooks": {
     "SessionStart": 0.2,
-    "PreToolUse": 29.2,
-    "PostToolUse": 20.9,
-    "PostToolBatch": 21.0,
+    "PreToolUse": 29.7,
+    "PostToolUse": 21.1,
+    "PostToolBatch": 21.2,
     "Stop": 16.0,
     "PostToolUseFailure": 0.2
   },
@@ -243,20 +243,20 @@
       "pure_s": 40.1
     },
     "records": {
-      "calls": 35,
-      "s": 711.5,
+      "calls": 36,
+      "s": 719.0,
       "pure_calls": 1,
       "pure_s": 0.2
     },
     "git commit": {
-      "calls": 31,
-      "s": 465.9,
+      "calls": 33,
+      "s": 482.6,
       "pure_calls": 3,
       "pure_s": 4.0
     },
     "git push": {
-      "calls": 10,
-      "s": 168.1,
+      "calls": 12,
+      "s": 184.9,
       "pure_calls": 0,
       "pure_s": 0.0
     },
