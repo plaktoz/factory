@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -222,8 +223,10 @@ def dashboard_state(home: Path) -> tuple[str, dict | None]:
 
 def port_holder(port: int) -> str:
     """The program listening on 127.0.0.1:<port> as "name (pid N)", or "" when lsof is missing or finds none."""
+    # macOS keeps lsof in /usr/sbin, which a launchd job's PATH leaves out.
+    lsof = shutil.which("lsof") or "/usr/sbin/lsof"
     try:
-        out = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpc"],
+        out = subprocess.run([lsof, "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpc"],
                              capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
