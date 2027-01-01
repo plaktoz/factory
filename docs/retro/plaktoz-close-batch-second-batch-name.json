@@ -1,0 +1,218 @@
+{
+  "task": "close-batch-second-batch-name",
+  "branch": "plaktoz/close-batch-second-batch-name",
+  "base": "origin/main",
+  "sessions": [
+    "985dcd0d-bf12-4435-bcf5-0f43f89b90d5"
+  ],
+  "commits": 2,
+  "lines": {
+    "product": 0,
+    "spec": 1,
+    "process": 42
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "chore-pr-550-551"
+  ],
+  "time": {
+    "wall_s": 1124.0,
+    "buckets": {
+      "agent_think": 2.1,
+      "think_reply": 314.6,
+      "github": 67.3,
+      "records_checks": 26.5,
+      "mixed_shell": 243.7,
+      "investigate": 49.5,
+      "commit_hooks": 11.4,
+      "wait_machine": 76.6,
+      "wait_reply": 284.6,
+      "deliver_chain": 6.7,
+      "run_tests": 41.1
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 128,
+      "output": 33659,
+      "cache_creation": 146434,
+      "cache_read": 4759424
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 93615,
+        "reread": 730052
+      },
+      "records_checks": {
+        "new": 11731,
+        "reread": 476979
+      },
+      "mixed_shell": {
+        "new": 9802,
+        "reread": 601489
+      },
+      "investigate": {
+        "new": 49024,
+        "reread": 1946886
+      },
+      "commit_hooks": {
+        "new": 1198,
+        "reread": 70209
+      },
+      "think_reply": {
+        "new": 7137,
+        "reread": 467553
+      },
+      "deliver_chain": {
+        "new": 1194,
+        "reread": 83028
+      },
+      "run_tests": {
+        "new": 6520,
+        "reread": 383228
+      }
+    }
+  },
+  "prompts": {
+    "harness": 4,
+    "handoff": 1,
+    "deliver": 1,
+    "instruction": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "close-batch-reads-the-hyphenated-second-batch",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "154ec844b"
+    }
+  ],
+  "friction": {
+    "tool_errors": 3,
+    "interrupts": 0,
+    "secret_scans": 5,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.9,
+    "PreToolUse": 5.9,
+    "PostToolUse": 4.5,
+    "PostToolBatch": 4.8,
+    "PostToolUseFailure": 0.3,
+    "Stop": 3.3
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 1,
+      "s": 119.0
+    },
+    "asked": {
+      "n": 1,
+      "s": 165.6
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 17,
+      "s": 242.5,
+      "pure_calls": 2,
+      "pure_s": 19.8
+    },
+    "gh pr view": {
+      "calls": 5,
+      "s": 9.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 12,
+      "s": 54.5,
+      "pure_calls": 5,
+      "pure_s": 1.3
+    },
+    "gh pr edit": {
+      "calls": 1,
+      "s": 6.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 3,
+      "s": 184.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr checks": {
+      "calls": 3,
+      "s": 175.7,
+      "pure_calls": 1,
+      "pure_s": 16.9
+    },
+    "gh pr merge": {
+      "calls": 3,
+      "s": 34.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue close": {
+      "calls": 1,
+      "s": 4.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 5,
+      "s": 139.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 2,
+      "s": 5.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 3,
+      "s": 112.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 1,
+      "s": 2.9,
+      "pure_calls": 1,
+      "pure_s": 2.9
+    },
+    "gh pr list": {
+      "calls": 1,
+      "s": 2.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 4,
+      "s": 25.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 8,
+    "s": 154.3
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 1,
+      "s": 16.4
+    }
+  }
+}
