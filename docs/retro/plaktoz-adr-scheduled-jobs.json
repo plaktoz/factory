@@ -1,0 +1,234 @@
+{
+  "task": "adr-scheduled-jobs",
+  "branch": "plaktoz/adr-scheduled-jobs",
+  "base": "origin/main",
+  "sessions": [
+    "65d0d37c-f42e-4933-b679-86ebe8bb94cb"
+  ],
+  "commits": 7,
+  "lines": {
+    "product": 0,
+    "spec": 5,
+    "process": 0
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "prompt-workflow-2027-01-01"
+  ],
+  "time": {
+    "wall_s": 18580.9,
+    "buckets": {
+      "think_reply": 761.1,
+      "github": 46.9,
+      "investigate": 73.4,
+      "ask_owner": 3.7,
+      "wait_question": 280.4,
+      "away": 17145.0,
+      "wait_reply": 115.8,
+      "records_checks": 29.9,
+      "write_adr": 24.7,
+      "commit_hooks": 30.9,
+      "mixed_shell": 44.9,
+      "wait_machine": 22.0,
+      "push_hooks": 2.2
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 122,
+      "output": 82300,
+      "cache_creation": 679399,
+      "cache_read": 6141242
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 49683,
+        "reread": 683093
+      },
+      "investigate": {
+        "new": 554170,
+        "reread": 2597463
+      },
+      "ask_owner": {
+        "new": 5405,
+        "reread": 76261
+      },
+      "think_reply": {
+        "new": 19706,
+        "reread": 721074
+      },
+      "records_checks": {
+        "new": 20664,
+        "reread": 688942
+      },
+      "write_adr": {
+        "new": 95467,
+        "reread": 239981
+      },
+      "commit_hooks": {
+        "new": 8610,
+        "reread": 426652
+      },
+      "mixed_shell": {
+        "new": 6929,
+        "reread": 548709
+      },
+      "push_hooks": {
+        "new": 1187,
+        "reread": 159067
+      }
+    }
+  },
+  "prompts": {
+    "handoff": 1,
+    "instruction": 3,
+    "steer": 1,
+    "harness": 1
+  },
+  "owner_decisions": [
+    {
+      "source": "question",
+      "header": "Scope",
+      "question": "kb-daily-autocommit needs network, writes in ~/Developer/kb and a push plus PR, and a sandboxed factory worker allows none of these. How should I scope the scheduler work?",
+      "day": "2027-01-01",
+      "theme": "push, PR and merge approval",
+      "outcome": "custom",
+      "answer": "assess if this scheduling working should be a separate project or part of the factory scheduler? i exxpect with a single",
+      "category": "security and ops",
+      "importance": "medium",
+      "trigger": "changes-scope"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "2027-01-01-scheduled-jobs-in-the-launcher",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "6c6d38603"
+    },
+    {
+      "id": "2027-01-01-scheduled-jobs-in-the-launcher",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "2ea9fcdc6"
+    },
+    {
+      "id": "2027-01-01-scheduled-jobs-in-the-launcher",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "c6ae4d26c"
+    },
+    {
+      "id": "2027-01-01-scheduled-jobs-in-the-launcher",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "aa9c5533e"
+    }
+  ],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 6,
+    "slow": [
+      [
+        280,
+        "AskUserQuestion"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.4,
+    "PreToolUse": 6.4,
+    "PostToolUse": 4.3,
+    "PostToolBatch": 3.5,
+    "Stop": 2.3,
+    "PostToolUseFailure": 0.1
+  },
+  "reply_gaps": {
+    "asked": {
+      "n": 2,
+      "s": 115.8
+    }
+  },
+  "question_wait_s": [
+    280
+  ],
+  "commands": {
+    "gh": {
+      "calls": 9,
+      "s": 31.3,
+      "pure_calls": 1,
+      "pure_s": 3.7
+    },
+    "gh issue list": {
+      "calls": 2,
+      "s": 4.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh repo view": {
+      "calls": 2,
+      "s": 3.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 2,
+      "s": 17.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 8,
+      "s": 31.9,
+      "pure_calls": 1,
+      "pure_s": 0.3
+    },
+    "gh issue create": {
+      "calls": 1,
+      "s": 2.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 6,
+      "s": 36.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 2,
+      "s": 16.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 1,
+      "s": 3.7,
+      "pure_calls": 1,
+      "pure_s": 3.7
+    },
+    "gh pr list": {
+      "calls": 1,
+      "s": 1.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 1,
+    "s": 1.3
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 1,
+      "s": 22.0
+    }
+  }
+}
