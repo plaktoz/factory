@@ -381,7 +381,19 @@ def _count_command(commands, read_at, repeats, cmd, started, span):
             slot["pure_s"] += span
 
 
+def _as_question(q):
+    """One item of an AskUserQuestion `questions` list as a dict. Text is the question; None is no question."""
+    if isinstance(q, dict):
+        return q
+    return None if q is None else {"question": str(q)}
+
+
+def _questions(raw):
+    return [q for q in map(_as_question, raw if isinstance(raw, list) else []) if q is not None]
+
+
 def _question_record(q, answer, day=""):
+    q = _as_question(q) or {}
     rec = {"source": "question", "header": q.get("header") or q.get("question", ""),
            "question": q.get("question", ""), "day": day,
            "theme": question_theme((q.get("header") or "") + " " + q.get("question", "")),
@@ -490,7 +502,7 @@ def read_session(path, subagent_paths):
                     worked_since_end = True
                     open_tools[b["id"]] = (t, b["name"], b.get("input") or {})
                     if b["name"] == "AskUserQuestion":
-                        asked[b["id"]] = (b.get("input") or {}).get("questions", [])
+                        asked[b["id"]] = _questions((b.get("input") or {}).get("questions"))
             state = "tool" if open_tools else ("end" if m.get("stop_reason") == "end_turn" else "think")
         elif results:
             tur = e.get("toolUseResult") if isinstance(e.get("toolUseResult"), dict) else {}
