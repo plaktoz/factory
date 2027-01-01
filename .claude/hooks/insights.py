@@ -7,7 +7,10 @@
   python3 -I insights.py write <repo> <judge.json> <date>
                                                        write one docs/insights file per kept verdict of the judging
                                                        run (`claude -p --output-format json` output) into <repo>
-  python3 -I insights.py back <repo> [<outcome.tsv>]   put back every batch entry the run did not settle
+  python3 -I insights.py back <repo> [--finished] [<outcome.tsv>]
+                                                       put back every batch entry the run did not settle. The judge's
+                                                       drops count as settled only with --finished: the run judged and
+                                                       checked to the end (it may have had nothing to push)
 
 The spool sits in the common git folder (`git rev-parse --git-common-dir`)/factory-insights, so `git worktree remove`
 does not lose it: `spool.jsonl` (one entry per block), `seen` (the hash of every block ever spooled, so a block is
@@ -210,8 +213,10 @@ def write(repo, judge_out, date):
     return 0
 
 
-def back(repo, outcome=None):
-    """Put every batch entry the run did not settle back in the spool, and clear the batch."""
+def back(repo, outcome=None, finished=False):
+    """Put every batch entry the run did not settle back in the spool, and clear the batch. A judge's drop verdict is
+    settled only when `finished`: a run that failed, changed a file outside docs/insights/ or could not push hands the
+    drops back with the rest (issue #522, decision insights-drop-settles-only-on-a-finished-run)."""
     folder = spool_dir(repo)
     with Locked(folder):
         batch, vfile = folder / "batch.jsonl", folder / "verdicts.json"
@@ -226,8 +231,8 @@ def back(repo, outcome=None):
         keep = []
         for e in entries:
             v = judged.get(e["hash"])
-            if v is not None and not v.get("file"):
-                continue  # dropped by the judge: settled
+            if v is not None and not v.get("file") and finished:
+                continue  # dropped by the judge in a run that finished: settled
             if v is not None and v.get("error"):
                 # A verdict the write refused, even when another verdict's file of the same name went out (sixteenth
                 # review): it goes back with its reason.
@@ -274,8 +279,10 @@ if __name__ == "__main__":
         sys.exit(take(cmd[1], cmd[2]))
     if cmd[:1] == ["write"] and len(cmd) == 4:
         sys.exit(write(*cmd[1:]))
-    if cmd[:1] == ["back"] and len(cmd) in (2, 3):
-        sys.exit(back(*cmd[1:]))
+    if cmd[:1] == ["back"] and 2 <= len(cmd) <= 4 and cmd.count("--finished") <= 1:
+        rest = [a for a in cmd[1:] if a != "--finished"]
+        if len(rest) in (1, 2):
+            sys.exit(back(*rest, finished="--finished" in cmd))
     if cmd:
-        sys.exit("usage: insights.py | take <repo> <copy-to> | write <repo> <judge.json> <date> | back <repo> [<outcome>]")
+        sys.exit("usage: insights.py | take <repo> <copy-to> | write <repo> <judge.json> <date> | back <repo> [--finished] [<outcome>]")
     sys.exit(hook())
