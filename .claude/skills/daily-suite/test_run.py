@@ -134,22 +134,28 @@ class RunTest(unittest.TestCase):
             f'  [ $n -le {failures} ] && {{ echo "fatal: unable to access: Could not resolve host: github.com" >&2; exit 128; }};;\n'
             f'esac\nexec "{real}" "$@"\n')
         (shim / "git").chmod(0o755)
-        return f"{shim}:{os.environ['PATH']}", count
+        # A recording `sleep`, so a test sees the spacing between tries without waiting for it.
+        sleeps = self.box.tmp / "sleeps"
+        (shim / "sleep").write_text(f'#!/bin/sh\necho "$1" >> "{sleeps}"\n')
+        (shim / "sleep").chmod(0o755)
+        return f"{shim}:{os.environ['PATH']}", count, sleeps
 
     def test_a_fetch_that_fails_once_is_tried_again_and_the_run_goes_on(self):
         """launchd runs a missed 07:30 job at wake, before the network is up (#511)."""
-        path, count = self._flaky_git(failures=1)
-        r = self.box.run(PATH=path, FETCH_WAIT="0")
+        path, count, sleeps = self._flaky_git(failures=1)
+        r = self.box.run(PATH=path, FETCH_WAIT="7")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(count.read_text().strip(), "2")
+        self.assertEqual(sleeps.read_text().split(), ["7"], "one wait, of FETCH_WAIT seconds, between the two tries")
         self.assertRegex(self.box.messages()[0], r"^daily-suite: ok origin/main ")
         self.assertEqual(len(self.box.messages()), 1)
 
     def test_a_fetch_that_fails_every_try_sends_one_message_after_the_last_try(self):
-        path, count = self._flaky_git(failures=99)
-        r = self.box.run(PATH=path, FETCH_WAIT="0")
+        path, count, sleeps = self._flaky_git(failures=99)
+        r = self.box.run(PATH=path)
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(count.read_text().strip(), "3")
+        self.assertEqual(sleeps.read_text().split(), ["30", "30"], "30 s between tries by default, none after the last")
         self.assertEqual(len(self.box.messages()), 1, self.box.messages())
         self.assertIn("Could not resolve host", self.box.messages()[0])
 
