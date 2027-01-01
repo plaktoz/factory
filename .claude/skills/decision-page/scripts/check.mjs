@@ -1,7 +1,9 @@
 // Browser check for a rendered decision page.
 //   node check.mjs .scratch/<name>.html
-// Needs puppeteer: `npm i puppeteer` in a scratch folder, then run with NODE_PATH pointing at its node_modules,
-// or run this file from that folder. Exits 1 on any failed check.
+// Needs puppeteer, which the repo pins in its root package.json: run `npm ci` once at the repo root. It launches the
+// Chrome that puppeteer finds in ~/.cache/puppeteer; npm holds puppeteer's install script back (npm 11), so on a
+// machine with no cached Chrome run `npx puppeteer browsers install chrome` once. PUPPETEER_FROM names another folder
+// that holds node_modules. Exits 1 on any failed check.
 import { createRequire } from "module";
 import { pathToFileURL } from "url";
 import { resolve } from "path";

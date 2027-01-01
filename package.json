@@ -1,0 +1,9 @@
+{
+  "name": "factory-dev-tools",
+  "private": true,
+  "description": "Node tools for this repo's checks. Not part of the factory kit. The decision page check (.claude/skills/decision-page/scripts/check.mjs) needs puppeteer.",
+  "engines": { "node": ">=22.12.0" },
+  "devDependencies": {
+    "puppeteer": "26.3.0"
+  }
+}
