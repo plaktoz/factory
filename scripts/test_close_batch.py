@@ -348,12 +348,55 @@ def test_a_list_that_ends_at_a_colon_or_the_end_of_the_comment_is_read():
 
 
 def test_no_invented_comment_closes_an_issue_it_says_stays_open():
-    """40 comments built from five descriptions and eight endings, each of which puts #9 outside the finished list."""
+    """55 comments built from five descriptions and eleven endings, each of which puts #9 outside the finished list."""
     descs = ["(x)", "(follow-up: finishes #9 later)", "(a (b) finishes #9)", "(a (b). Finishes #9 later)",
              "(see 2.4.1. finishes #9)"]
     tails = ["Finishes no issue.", "Refs #9, which stays open.", "Finishes #1, and #9 stays open.",
              "Finishes #1 while #9 stays open.", "Finishes #1: #9 stays open.", "Finishes #1, #9 does not finish yet.",
-             "Finishes #1 and the docs for #9.", "Refs #1. Finishes #1."]
+             "Finishes #1 and the docs for #9.", "Refs #1. Finishes #1.",
+             "Old: `Finishes #9.` Wrong. Finishes no issue.", "Old:\n> Finishes #9.\nWrong. Finishes no issue.",
+             "Example:\n```\nFinishes #9.\n```\nFinishes no issue."]
     for d in descs:
         for t in tails:
             assert 9 not in cb.parse_item(f"Item: #5 {d}. {t}")[1], f"Item: #5 {d}. {t}"
+
+
+# --- findings of the fourth adversarial review: markup is not the comment's own statement ---
+
+def test_inline_code_quoting_an_old_comment_is_ignored():
+    body = ("Item: #5 (x). Previous wording: `Done. Finishes #9. Refs #2.` This wording is wrong; #9 stays open. "
+            "Finishes no issue.")
+    assert cb.parse_item(body) == (5, [])
+
+
+def test_a_fenced_code_block_is_ignored():
+    body = "Item: #5 (x). Example:\n```\nItem: #6 (future). Finishes #9.\n```\nFinishes no issue. #9 stays open."
+    assert cb.parse_item(body) == (5, [])
+
+
+def test_a_blockquote_is_ignored():
+    body = "Item: #5 (x). Previous report, now withdrawn:\n> Shipped. Finishes #9.\n#9 stays open. Finishes no issue."
+    assert cb.parse_item(body) == (5, [])
+
+
+def test_a_bracket_inside_inline_code_does_not_move_the_description_depth():
+    assert cb.parse_item("Item: #5 (handle `)` in input. Finishes #9. Not yet; #9 stays open). Finishes no issue.") \
+        == (5, [])
+    assert cb.parse_item("Item: #5 (support the `[` token). Finishes #1.") == (5, [1])
+
+
+def test_an_item_link_to_another_repository_names_no_item():
+    assert cb.parse_item("Item: https://github.com/another/project/pull/5 (upstream). Finishes #9.", repo="o/r") \
+        == (None, [9])
+    assert cb.parse_item("Item: https://github.com/o/r/pull/5 (here). Finishes #9.", repo="o/r") == (5, [9])
+
+
+def test_a_comment_with_no_markup_parses_as_before():
+    assert cb.parse_item("Item: #524 (round). Finishes #452, #458 and #515. #486 stays open.") == (524, [452, 458, 515])
+
+
+def test_run_does_not_look_up_an_item_linked_from_another_repository():
+    gh = FakeGitHub([c("Item: https://github.com/another/project/pull/5 (upstream). Finishes #9.")])
+    assert cb.run("integration-x", "tip", owner=OWNER, dry=False, gh=gh, is_ancestor=lambda oid: 0,
+                  repo="plaktoz/factory") == 0
+    assert gh.closes == [] and ("pr", 5) not in gh.looked_up

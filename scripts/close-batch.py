@@ -20,7 +20,15 @@ import re
 import subprocess
 import sys
 
-REPO_ITEM = re.compile(r"Item:?\s+(?:https://github\.com/[^/\s]+/[^/\s]+/pull/|#)(\d+)")
+REPO_ITEM = re.compile(r"Item:?\s+(?:https://github\.com/([^/\s]+/[^/\s]+)/pull/|#)(\d+)")
+MARKUP = re.compile(r"```.*?```|~~~.*?~~~|`[^`\n]*`|^[ \t]*>.*$", re.DOTALL | re.MULTILINE)
+
+
+def plain(body: str) -> str:
+    """The comment's own words: fenced code, inline code and blockquote lines removed. Text inside them is quoted or an
+    example, not the item's status, and a bracket inside inline code would move the description's bracket depth."""
+    return MARKUP.sub(" ", body)
+
 # A `Finishes` sentence starts at the start of the comment or after a full stop and a space, at bracket depth zero: a
 # full stop inside the item's description ("(follow-up (x). Finishes #2 later)") is not a sentence boundary, and nor is
 # a closing bracket. The issues it finishes are the list right after the word, `#a`, `#b` and `#c`, joined by commas
@@ -39,14 +47,18 @@ def _depth(text: str) -> int:
     return max(depth, 0)
 
 
-def parse_item(body: str) -> tuple[int | None, list[int]]:
+def parse_item(body: str, repo: str | None = None) -> tuple[int | None, list[int]]:
     """(the item's pull request number or None, the issues its `Finishes` sentence names).
 
     Only a list of `#n` that starts a sentence at bracket depth zero and ends it counts (see FINISHES). A `Refs`
-    sentence, a `finishes` inside another sentence or the item's description, a list followed by a clause, and
-    "Finishes no issue" each name nothing."""
+    sentence, a `finishes` inside another sentence or the item's description, a list followed by a clause, quoted or
+    code text, and "Finishes no issue" each name nothing. An item link to another repository (`repo` is this one,
+    as `owner/name`) names no item, because its number is not a pull request here."""
+    body = plain(body)
     m = REPO_ITEM.search(body)
-    item = int(m.group(1)) if m else None
+    item = int(m.group(2)) if m else None
+    if m and m.group(1) and repo and m.group(1).lower() != repo.lower():
+        item = None
     issues: list[int] = []
     for s in FINISHES.finditer(body):
         if _depth(body[:s.start()]) == 0:
@@ -73,14 +85,14 @@ def merged_batch(prs: list[dict], *, tip: str) -> dict | None:
 
 
 def plan_close(*, branch: str, batch_merged_at: str, comments: list[dict], owner: str, items: dict[int, dict],
-               in_main, issue_states: dict[int, str], kiv: set[int]) -> Plan:
+               in_main, issue_states: dict[int, str], kiv: set[int], repo: str | None = None) -> Plan:
     """Which issues to close. Only the owner's account counts. An item must be merged into `branch`, with its merge
     commit in `origin/main` (`in_main`), and before the batch did. A late item is sent back to `main`, not closed."""
     plan = Plan()
     for c in comments:
         if (c.get("author") or {}).get("login") != owner:
             continue
-        number, finished = parse_item(c.get("body") or "")
+        number, finished = parse_item(c.get("body") or "", repo)
         if number is None:
             if finished:
                 plan.refused.append(f"a comment names no item pull request: {(c.get('body') or '')[:60]!r}")
@@ -144,6 +156,13 @@ def _owner() -> str:
     return _json(["gh", "api", "user"])["login"]
 
 
+def _repo() -> str | None:
+    """`owner/name` of `origin`, so an item link to another repository is not read as a pull request here."""
+    out, why = _run(["git", "remote", "get-url", "origin"])
+    m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?\s*$", out or "")
+    return m.group(1) if m and not why else None
+
+
 def integration_branches(ls_remote: str, *, only: str | None = None) -> list[tuple[str, str]]:
     """(branch, tip) for each `integration-<date>` branch at the top level of `git ls-remote --heads` output. The
     remote pattern `integration-*` also matches `plaktoz/integration-route-in-force`, which is not a batch."""
@@ -168,7 +187,8 @@ def git_is_ancestor(oid: str) -> int:
     return subprocess.run(["git", "merge-base", "--is-ancestor", oid, "origin/main"], capture_output=True).returncode
 
 
-def run(branch: str, tip: str, *, owner: str, dry: bool, gh=None, is_ancestor=git_is_ancestor) -> int:
+def run(branch: str, tip: str, *, owner: str, dry: bool, gh=None, is_ancestor=git_is_ancestor,
+        repo: str | None = None) -> int:
     """Close out one branch. `gh` takes an argv and returns (stdout, None) or (None, why); `is_ancestor` takes a commit
     and returns git's exit code. Both default to the real calls, and the tests pass fakes."""
     gh = gh or _run
@@ -185,14 +205,14 @@ def run(branch: str, tip: str, *, owner: str, dry: bool, gh=None, is_ancestor=gi
     data = ask(["gh", "pr", "view", str(batch["number"]), "--json", "comments"])
     comments = data["comments"]
     mine = [c for c in comments if (c.get("author") or {}).get("login") == owner]  # only these can close anything
-    numbers = {parse_item(c.get("body") or "")[0] for c in mine}
+    numbers = {parse_item(c.get("body") or "", repo)[0] for c in mine}
     numbers.discard(None)
     items = {}
     for n in sorted(numbers):
         pr = ask(["gh", "pr", "view", str(n), "--json", "state,baseRefName,mergeCommit,mergedAt"])
         if pr is not None:
             items[n] = pr
-    wanted = {n for c in mine for n in parse_item(c.get("body") or "")[1]}
+    wanted = {n for c in mine for n in parse_item(c.get("body") or "", repo)[1]}
     states, kiv = {}, set()
     for n in sorted(wanted):
         d = ask(["gh", "issue", "view", str(n), "--json", "state,labels"])
@@ -210,7 +230,7 @@ def run(branch: str, tip: str, *, owner: str, dry: bool, gh=None, is_ancestor=gi
         return code == 0
 
     plan = plan_close(branch=branch, batch_merged_at=batch["mergedAt"], comments=comments, owner=owner, items=items,
-                      in_main=in_main, issue_states=states, kiv=kiv)
+                      in_main=in_main, issue_states=states, kiv=kiv, repo=repo)
     print(f"{branch}: merged batch #{batch['number']}")
     for n, item in sorted(plan.close.items()):
         print(f"  close #{n} (finished by item #{item})")
@@ -239,12 +259,13 @@ def main(argv: list[str]) -> int:
     args = ap.parse_args(argv)
     try:
         owner = _owner()
+        repo = _repo()
         found = batches(args.branch)
         if not found:
             print("no integration-* branch on origin")
         code = 0
         for branch, tip in found:
-            code = max(code, run(branch, tip, owner=owner, dry=args.dry_run))
+            code = max(code, run(branch, tip, owner=owner, dry=args.dry_run, repo=repo))
     except RuntimeError as e:  # a failed gh or git call decides nothing
         print(f"close-batch: {e}; nothing more was closed", file=sys.stderr)
         return 2
