@@ -52,6 +52,13 @@ jobs:
       - name: scripts tests
         run: python -m pytest scripts -q -p no:cacheprovider -n auto
 
+      # Issue #399: a branch that loses a test or an assertion fails here, not only in task-record.py write, which
+      # runs the guard only on the session that writes the cost file. Needs git history only (fetch-depth 0 above).
+      # A deliberate deletion fails this step, because the `--allow-test-loss` escape hatch is only in task-record.py
+      # write and CI does not run it (decision test-loss-needs-a-stated-reason).
+      - name: test guard
+        run: python3 -I scripts/test-guard.py
+
       # Every test file under .claude/skills and .claude/hooks, found by name, so a new skill's or hook's tests run
       # without a new line here.
       - name: skill tests

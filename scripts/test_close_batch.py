@@ -172,6 +172,17 @@ def test_a_branch_filter_keeps_only_that_branch():
     assert cb.integration_branches(LSREMOTE, only="integration-2026-12-31") == [("integration-2026-12-31", "ccc")]
 
 
+def test_a_second_batch_of_the_day_with_a_hyphen_before_its_suffix_is_a_batch():
+    """#565: the second batch of 2027-01-01 was named integration-2027-01-01-b and was silently skipped."""
+    ls = "eee\trefs/heads/integration-2027-01-01-b\nfff\trefs/heads/integration-2027-01-01\n"
+    assert cb.integration_branches(ls) == [("integration-2027-01-01-b", "eee"), ("integration-2027-01-01", "fff")]
+
+
+def test_both_suffix_forms_are_batches_and_other_suffixes_are_not():
+    ls = "a\trefs/heads/integration-2027-01-01b\nb\trefs/heads/integration-2027-01-01-ab\nc\trefs/heads/integration-2027-01-01-\n"
+    assert cb.integration_branches(ls) == [("integration-2027-01-01b", "a")]
+
+
 # --- the machine line: one `Closes:` line, read before any prose ---
 
 def test_a_closes_line_names_the_issues_and_nothing_else_does():

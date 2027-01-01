@@ -258,7 +258,8 @@ def integration_branches(ls_remote: str, *, only: str | None = None) -> list[tup
     for line in ls_remote.splitlines():
         tip, _, ref = line.partition("\t")
         name = ref.removeprefix("refs/heads/")
-        if re.fullmatch(r"integration-\d{4}-\d{2}-\d{2}[a-z]?", name) and only in (None, name):
+        # The letter suffix is `b` or `-b` (#565: the second batch of a day was named integration-<date>-b).
+        if re.fullmatch(r"integration-\d{4}-\d{2}-\d{2}(?:-?[a-z])?", name) and only in (None, name):
             found.append((name, tip))
     return found
 
