@@ -1,0 +1,235 @@
+{
+  "task": "review-bug",
+  "branch": "plaktoz/review-bug",
+  "base": "origin/main",
+  "sessions": [
+    "7f7fb31d-647b-4989-99ce-148eb5060b51"
+  ],
+  "commits": 20,
+  "lines": {
+    "product": 108,
+    "spec": 0,
+    "process": 716
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "issue-574-step1-7"
+  ],
+  "time": {
+    "wall_s": 5741.3,
+    "buckets": {
+      "think_reply": 1852.3,
+      "github": 192.8,
+      "investigate": 1199.7,
+      "wait_reply": 267.0,
+      "wait_machine": 308.6,
+      "records_checks": 4.2,
+      "mixed_shell": 623.6,
+      "run_tests": 1032.4,
+      "build_product": 119.9,
+      "commit_hooks": 136.5,
+      "delegate": 0.2,
+      "deliver_chain": 4.1
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 668,
+      "output": 271425,
+      "cache_creation": 2196457,
+      "cache_read": 76878952
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 268845,
+        "reread": 6721804
+      },
+      "investigate": {
+        "new": 930805,
+        "reread": 39443757
+      },
+      "think_reply": {
+        "new": 56567,
+        "reread": 3218507
+      },
+      "records_checks": {
+        "new": 13281,
+        "reread": 1208597
+      },
+      "mixed_shell": {
+        "new": 584159,
+        "reread": 5342224
+      },
+      "run_tests": {
+        "new": 304984,
+        "reread": 9967956
+      },
+      "build_product": {
+        "new": 80481,
+        "reread": 4847741
+      },
+      "commit_hooks": {
+        "new": 217832,
+        "reread": 5150557
+      },
+      "delegate": {
+        "new": 3006,
+        "reread": 183242
+      },
+      "wait_machine": {
+        "new": 4409,
+        "reread": 542878
+      },
+      "deliver_chain": {
+        "new": 4181,
+        "reread": 251689
+      }
+    }
+  },
+  "prompts": {
+    "instruction": 2,
+    "harness": 4
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 3,
+    "interrupts": 0,
+    "secret_scans": 31,
+    "slow": [
+      [
+        120,
+        "cp scripts/close-batch.py /tmp/cb-fixed.py && python3 - <<'E"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.3,
+    "PreToolUse": 32.5,
+    "PostToolUse": 22.3,
+    "PostToolBatch": 20.4,
+    "Stop": 5.5,
+    "PostToolUseFailure": 0.2
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 1,
+      "s": 267.0
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 29,
+      "s": 149.3,
+      "pure_calls": 6,
+      "pure_s": 9.9
+    },
+    "gh issue list": {
+      "calls": 4,
+      "s": 6.5,
+      "pure_calls": 2,
+      "pure_s": 3.1
+    },
+    "gh label list": {
+      "calls": 2,
+      "s": 3.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 2,
+      "s": 4.2,
+      "pure_calls": 2,
+      "pure_s": 4.2
+    },
+    "records": {
+      "calls": 22,
+      "s": 280.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 73,
+      "s": 1479.6,
+      "pure_calls": 11,
+      "pure_s": 61.2
+    },
+    "git commit": {
+      "calls": 32,
+      "s": 528.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 10,
+      "s": 50.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue close": {
+      "calls": 1,
+      "s": 2.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue comment": {
+      "calls": 2,
+      "s": 3.5,
+      "pure_calls": 1,
+      "pure_s": 1.5
+    },
+    "sleep": {
+      "calls": 2,
+      "s": 25.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 1,
+      "s": 2.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh auth status": {
+      "calls": 2,
+      "s": 62.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh api graphql": {
+      "calls": 3,
+      "s": 4.5,
+      "pure_calls": 1,
+      "pure_s": 1.1
+    },
+    "gh label create": {
+      "calls": 1,
+      "s": 9.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh api user": {
+      "calls": 1,
+      "s": 1.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 6,
+    "s": 53.0
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 2,
+      "s": 45.5
+    }
+  }
+}
