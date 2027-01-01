@@ -1,0 +1,149 @@
+{
+  "task": "paste-578-and-fix-572-wording",
+  "branch": "plaktoz/paste-578-and-fix-572-wording",
+  "base": "origin/main",
+  "sessions": [
+    "985dcd0d-bf12-4435-bcf5-0f43f89b90d5"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 3
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "chore-pr-550-551"
+  ],
+  "time": {
+    "wall_s": 366.0,
+    "buckets": {
+      "agent_think": 2.1,
+      "think_reply": 185.9,
+      "github": 36.4,
+      "records_checks": 22.8,
+      "mixed_shell": 100.3,
+      "investigate": 16.6,
+      "commit_hooks": 1.9
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 48,
+      "output": 14502,
+      "cache_creation": 47268,
+      "cache_read": 1380975
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 30237,
+        "reread": 314177
+      },
+      "records_checks": {
+        "new": 11064,
+        "reread": 382732
+      },
+      "mixed_shell": {
+        "new": 3957,
+        "reread": 166527
+      },
+      "investigate": {
+        "new": 15362,
+        "reread": 447330
+      },
+      "commit_hooks": {
+        "new": 1198,
+        "reread": 70209
+      }
+    }
+  },
+  "prompts": {
+    "harness": 1,
+    "handoff": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "crash-gap-accepts-a-duplicate-feedback-record",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "1f7bf90af"
+    }
+  ],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.9,
+    "PreToolUse": 2.0,
+    "PostToolUse": 1.6,
+    "PostToolBatch": 1.7,
+    "PostToolUseFailure": 0.1
+  },
+  "reply_gaps": {},
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 9,
+      "s": 127.0,
+      "pure_calls": 1,
+      "pure_s": 16.9
+    },
+    "gh pr view": {
+      "calls": 4,
+      "s": 7.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 8,
+      "s": 17.0,
+      "pure_calls": 4,
+      "pure_s": 1.0
+    },
+    "gh pr edit": {
+      "calls": 1,
+      "s": 6.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 2,
+      "s": 91.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr checks": {
+      "calls": 2,
+      "s": 82.6,
+      "pure_calls": 1,
+      "pure_s": 16.9
+    },
+    "gh pr merge": {
+      "calls": 1,
+      "s": 26.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue close": {
+      "calls": 1,
+      "s": 4.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 5,
+    "s": 53.2
+  },
+  "notify_gaps": {}
+}
