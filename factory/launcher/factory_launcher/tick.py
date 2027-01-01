@@ -202,9 +202,6 @@ def _remind(ref: state.RunRef, now: datetime, tracker_for: Callable, report: Tic
     except FactoryError as e:
         report.errors.append(f"{ref.run_id}: {e.code}: {e.message}")
         return
-    except OSError as e:  # a repo whose files cannot be read must not stop the tick for the other runs
-        report.errors.append(f"{ref.run_id}: {type(e).__name__}: {e}")
-        return
     if sent is None:
         return
     report.reminded.append(ref.run_id)

@@ -625,20 +625,26 @@ def test_a_full_tick_goes_on_when_a_run_sits_under_an_unreadable_folder(home, tm
     assert (home / "tick.json").is_file()
 
 
-def test_a_reminder_for_a_repo_whose_config_cannot_be_read_is_reported_and_does_not_raise(home, tmp_path, monkeypatch):
-    # is_dir succeeds, but reading the repo's config raises PermissionError while the tick reminds a waiting run.
-    repo = _repo(tmp_path, "waiting")
-    run_dir = _run(home, "waiting-bbbbb", repo, "pending", key="local/waiting")
-    ref = next(r for r in state.list_runs(home) if r.run_id == "waiting-bbbbb")
+def test_a_waiting_run_whose_repo_config_cannot_be_read_does_not_stop_the_tick(waiting, home, tmp_path, monkeypatch):
+    # The run waits at its merge review, its repo exists, and reading the repo's config raises PermissionError in the
+    # reminder. The tick reports it and starts the healthy run that sorts after it.
+    ref, prs, pr = waiting
+    good = _repo(tmp_path, "zgood2")
+    _run(home, "zz-healthy-ddddd", good, "pending", key="zzz/good2")
 
-    def boom(repo_path=None, *a, **k):
-        raise PermissionError(13, "Permission denied", str(repo_path))
+    def boom(repo=None, *a, **k):
+        if repo == ref.repo:
+            raise PermissionError(13, "Permission denied", str(repo))
+        return load_config(repo, *a, **k)
 
+    cfg = load_config(None, env={"FACTORY_HOME": str(home)})
     monkeypatch.setattr(tick_mod, "load_config", boom)
-    report = tick_mod.TickReport()
-    tick_mod._remind(ref, tick_mod.SystemClock().now(), lambda r: None, report)  # must not raise
-    assert any("waiting-bbbbb" in e and "PermissionError" in e for e in report.errors), report.errors
-    assert run_dir.is_dir()
+    started: list[str] = []
+    report = tick_mod.tick(cfg, repos=[], home=home, spawn=lambda r, rid: started.append(rid) or 1,
+                           prs_for=lambda repo: prs)
+    assert started == ["zz-healthy-ddddd"]
+    assert any(ref.run_id in e and "PermissionError" in e for e in report.errors), report.errors
+    assert (home / "tick.json").is_file()
 
 
 def test_a_pull_request_read_that_cannot_open_the_repo_config_does_not_stop_the_tick(waiting, home, tmp_path):
