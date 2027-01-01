@@ -20,4 +20,5 @@ An item that merges into an `integration-*` branch writes `Refs #n`, and GitHub 
 ## Rules
 
 - The script decides what closes. Do not close an issue by hand that the dry run did not list, and do not add one to the comment to make it close.
+- The owner is the account `gh` is logged in as, the same rule `scripts/open-work.py` uses for decision-sweep markers. Sessions and the owner share one account (`AGENTS.md`), so a second person who runs this script makes their own comments count. Run it only from the owner's login.
 - A comment is the record: the owner's account writes it when the item merges, so it is as true as the session that wrote it. Do not edit a batch comment to change what closes.

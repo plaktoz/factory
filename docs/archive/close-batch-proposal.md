@@ -1,6 +1,6 @@
 # Proposal: a `close-batch` skill that closes out a merged integration batch
 
-Status: proposed, 2026-12-31 (owner asked for it in chat). Not built.
+Status: built, 2027-01-01 (owner asked for it in chat on 2026-12-31). The skill is `.claude/skills/close-batch/SKILL.md` and the script is `scripts/close-batch.py`; where this text and those differ, they win.
 
 ## The gap
 

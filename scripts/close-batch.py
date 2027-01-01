@@ -21,14 +21,18 @@ import subprocess
 import sys
 
 REPO_ITEM = re.compile(r"Item:?\s+(?:https://github\.com/[^/\s]+/[^/\s]+/pull/|#)(\d+)")
-FINISHES = re.compile(r"\bFinishes\b(?! no issue)([^.]*?)(?:\.(?=\s|$)|:|$)", re.IGNORECASE)
+# A `Finishes` sentence starts where a sentence does: at the start of the comment, or after a full stop, a colon or a
+# closing bracket and a space. It ends at the first full stop that is followed by a space or the end, so `2.4.1` inside
+# it does not end it, and a `finishes` in the middle of a `Refs` sentence or in the item's description starts nothing.
+FINISHES = re.compile(r"(?:\A|(?<=[.:)])\s+)Finishes\b(?! no issue)((?:[^.]|\.(?!\s|$))*)(?:\.(?=\s|$)|$)", re.IGNORECASE)
 
 
 def parse_item(body: str) -> tuple[int | None, list[int]]:
     """(the item's pull request number or None, the issues its `Finishes` sentence names).
 
-    The sentence runs from `Finishes` to its first full stop or colon, so a later `Refs #3` is never read. A
-    sentence that starts `Finishes no issue` names none. The full stop must end a word, so `2.4.1` does not end it."""
+    The sentence starts at the start of the comment or after a full stop, colon or bracket, and runs to the first full
+    stop followed by a space, so a later `Refs #3`, a `finishes` inside another sentence and a `2.4.1` inside this one
+    are each read correctly. A sentence that starts `Finishes no issue` names none."""
     m = REPO_ITEM.search(body)
     item = int(m.group(1)) if m else None
     issues: list[int] = []
@@ -102,14 +106,25 @@ def _run(args: list[str]) -> tuple[str | None, str | None]:
         r = subprocess.run(args, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as e:
         return None, f"{args[0]} failed: {e}"
-    return (r.stdout, None) if r.returncode == 0 else (None, f"{' '.join(args[:3])} failed: {r.stderr.strip()[:200]}")
+    return (r.stdout, None) if r.returncode == 0 else (None, f"{' '.join(args[:3])} failed: {r.stderr.strip()[:400]}")
+
+
+NOT_FOUND = re.compile(r"Could not resolve to an? (?:issue|pull ?request|PullRequest|Issue)", re.IGNORECASE)
+
+
+def lookup(run_gh, args: list[str]):
+    """The JSON `gh` printed, None when GitHub says there is no such record, and a RuntimeError for any other failure
+    (a rate limit, a network error, a login problem), because a failed call decides nothing (process spec)."""
+    out, why = run_gh(args)
+    if why is None:
+        return json.loads(out or "null")
+    if NOT_FOUND.search(why):
+        return None
+    raise RuntimeError(why)
 
 
 def _json(args: list[str]):
-    out, why = _run(args)
-    if why:
-        raise RuntimeError(why)
-    return json.loads(out or "null")
+    return lookup(_run, args)
 
 
 def _owner() -> str:
@@ -148,21 +163,25 @@ def run(branch: str, tip: str, *, owner: str, dry: bool) -> int:
     numbers.discard(None)
     items = {}
     for n in sorted(numbers):
-        out, why = _run(["gh", "pr", "view", str(n), "--json", "state,baseRefName,mergeCommit,mergedAt"])
-        if not why:
-            items[n] = json.loads(out)
+        pr = _json(["gh", "pr", "view", str(n), "--json", "state,baseRefName,mergeCommit,mergedAt"])
+        if pr is not None:
+            items[n] = pr
     wanted = {n for c in comments for n in parse_item(c.get("body") or "")[1]}
     states, kiv = {}, set()
     for n in sorted(wanted):
-        out, why = _run(["gh", "issue", "view", str(n), "--json", "state,labels"])
-        if not why:
-            d = json.loads(out)
+        d = _json(["gh", "issue", "view", str(n), "--json", "state,labels"])
+        if d is not None:
             states[n] = d["state"]
             if any(label["name"] == "kiv" for label in d["labels"]):
                 kiv.add(n)
 
     def in_main(oid: str) -> bool:
-        return bool(oid) and subprocess.run(["git", "merge-base", "--is-ancestor", oid, "origin/main"]).returncode == 0
+        if not oid:
+            return False
+        code = subprocess.run(["git", "merge-base", "--is-ancestor", oid, "origin/main"], capture_output=True).returncode
+        if code not in (0, 1):  # 1 is "not an ancestor"; anything else is git failing, which decides nothing
+            raise RuntimeError(f"git merge-base failed for {oid[:7]} (exit {code}); run git fetch origin")
+        return code == 0
 
     plan = plan_close(branch=branch, batch_merged_at=batch["mergedAt"], comments=comments, owner=owner, items=items,
                       in_main=in_main, issue_states=states, kiv=kiv)
@@ -177,12 +196,14 @@ def run(branch: str, tip: str, *, owner: str, dry: bool) -> int:
     if dry:
         print("  dry run: nothing closed")
         return 0
+    failed = False
     for n, item in sorted(plan.close.items()):
         out, why = _run(["gh", "issue", "close", str(n), "--comment",
                          f"Closed by hand at the close-out of batch #{batch['number']} ({branch}): finished by item "
                          f"#{item}, merged into {branch} and in origin/main."])
         print(f"  closed #{n}" if not why else f"  could not close #{n}: {why}")
-    return 0
+        failed = failed or bool(why)
+    return 2 if failed else 0
 
 
 def main(argv: list[str]) -> int:
@@ -195,12 +216,13 @@ def main(argv: list[str]) -> int:
         found = batches(args.branch)
         if not found:
             print("no integration-* branch on origin")
+        code = 0
         for branch, tip in found:
-            run(branch, tip, owner=owner, dry=args.dry_run)
+            code = max(code, run(branch, tip, owner=owner, dry=args.dry_run))
     except RuntimeError as e:  # a failed gh or git call decides nothing
-        print(f"close-batch: {e}; nothing was closed", file=sys.stderr)
+        print(f"close-batch: {e}; nothing more was closed", file=sys.stderr)
         return 2
-    return 0
+    return code
 
 
 if __name__ == "__main__":

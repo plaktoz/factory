@@ -169,3 +169,42 @@ def test_only_top_level_integration_date_branches_are_batches():
 
 def test_a_branch_filter_keeps_only_that_branch():
     assert cb.integration_branches(LSREMOTE, only="integration-2026-12-31") == [("integration-2026-12-31", "ccc")]
+
+
+# --- findings of the first adversarial review ---
+
+def test_a_later_refs_sentence_that_says_finishes_closes_nothing():
+    body = "Item: #5 (x). Finishes #1. Refs #2, which finishes #3 later."
+    assert cb.parse_item(body) == (5, [1])
+
+
+def test_the_word_finishes_inside_a_refs_sentence_is_not_a_finishes_sentence():
+    body = "Item: #5 (x). Refs #1, which finishes #2 only after the live run. Finishes no issue."
+    assert cb.parse_item(body) == (5, [])
+
+
+def test_the_word_finishes_inside_the_item_description_is_not_a_finishes_sentence():
+    assert cb.parse_item("Item: #5 (finishes #9 later). Finishes no issue.") == (5, [])
+
+
+def test_a_version_number_inside_the_finishes_sentence_does_not_end_it():
+    assert cb.parse_item("Item: #5 (x). Finishes #1 with version 2.4.1.") == (5, [1])
+    assert cb.parse_item("Item: #5 (x). Finishes #1 and #2 on Python 3.13.0. Refs #3.") == (5, [1, 2])
+
+
+def test_finishes_after_a_colon_still_counts():
+    assert cb.parse_item("Item: #5 (x): Finishes #1.") == (5, [1])
+
+
+def test_a_lookup_that_fails_decides_nothing():
+    with pytest.raises(RuntimeError):
+        cb.lookup(lambda args: (None, "HTTP 503"), ["gh", "pr", "view", "5"])
+
+
+def test_a_lookup_that_finds_no_such_record_is_none():
+    assert cb.lookup(lambda args: (None, "GraphQL: Could not resolve to a PullRequest with the number of 5"),
+                     ["gh", "pr", "view", "5"]) is None
+
+
+def test_a_lookup_that_succeeds_is_the_json():
+    assert cb.lookup(lambda args: ('{"state": "OPEN"}', None), ["gh", "issue", "view", "5"]) == {"state": "OPEN"}
