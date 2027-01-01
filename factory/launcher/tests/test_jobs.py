@@ -414,3 +414,16 @@ def test_a_cron_search_stays_bounded_for_every_minute():
     for _ in range(20):
         jobs.decide(job, None, _ny(2027, 1, 4, 12, 0), tz=NY)
     assert (_t.perf_counter() - started) / 20 < 0.01
+
+
+def test_a_cron_slot_is_found_when_the_clock_went_back_three_hours():
+    # Antarctica/Casey moved from +11 to +08 on 2020-03-08: 02:30+11:00 happened, then the clock went back. At 00:10+08:00
+    # (second pass) the 02:30 slot is 40 minutes old and due, as an `at` job finds it.
+    casey = ZoneInfo("Antarctica/Casey")
+    cron = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("30 2 * * *"), timeout_minutes=90,
+               late_minutes=45)
+    at = _at(2, 30, late_minutes=45)
+    now = datetime(2020, 3, 8, 0, 10, tzinfo=casey, fold=1)
+    d = jobs.decide(cron, None, now, tz=casey)
+    assert isinstance(d, Due) and d.slot.utcoffset() == timedelta(hours=11)
+    assert d == jobs.decide(at, None, now, tz=casey)

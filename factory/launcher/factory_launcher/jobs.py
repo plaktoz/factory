@@ -223,24 +223,26 @@ def _slot_on(day: date, at: time, tz: tzinfo | None) -> datetime:
 def _latest_cron_slot(when: Cron, now: datetime, tz: tzinfo | None) -> datetime | None:
     """The latest slot at or before `now`. Matches are wall-clock minutes, found on naive times so a DST change never
     enters croniter; each is placed with `_slot_on`'s rule (a skipped time moves forward, a repeated one is its first
-    pass). A fall-back hour shows wall times twice, so a match later on the wall clock can be earlier in real time:
-    the walk covers the wall times up to two hours past `now` and picks the latest real instant that is not after it."""
-    wall = now.astimezone(tz).replace(tzinfo=None, second=0, microsecond=0)
+    pass). When the clock went back, a match later on the wall clock can be earlier in real time. `back` is the most the
+    zone's offset fell over the look-back window (an hour in New York, three in Antarctica/Casey in 2020), so the walk
+    starts that far past `now` and stops once a match is that much older than the best one found."""
+    local = now.astimezone(tz)
+    wall = local.replace(tzinfo=None, second=0, microsecond=0)
     floor = wall - timedelta(days=_LOOK_BACK_DAYS)
-    walk = croniter(when.expr, wall + timedelta(hours=2))  # a repeated hour shows a wall time up to an hour late
+    offsets = [(now - timedelta(days=k)).astimezone(tz).utcoffset() for k in range(_LOOK_BACK_DAYS + 1)]
+    back = max(max(offsets) - local.utcoffset(), timedelta(0)) + timedelta(hours=1)
+    walk = croniter(when.expr, wall + back)
     best: datetime | None = None
-    best_wall: datetime = wall
+    best_wall = wall
     while True:
         try:
             match = walk.get_prev(datetime)
         except (CroniterBadCronError, ValueError):
             break
-        if match < floor:
+        if match < floor or (best is not None and match < best_wall - back):
             break
         slot = _slot_on(match.date(), match.time(), tz)
         instant = slot.astimezone(timezone.utc)
-        if best is not None and match < best_wall - timedelta(hours=2):
-            break  # a fall-back hour repeats one hour, so a match two hours older than the best cannot beat it
         if instant <= now and (best is None or instant > best.astimezone(timezone.utc)):
             best, best_wall = slot, match
     return best
