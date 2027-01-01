@@ -453,9 +453,9 @@ def decision_packet(artifact: Path | None, stage: str) -> tuple[Packet | None, G
     """The packet a skill wrote (`packet.json`), as the engine will write it for a `decision` stop at `stage` (#476).
 
     It must be JSON, pass the packet schema once its sha is computed (the skill does not compute it, and its `stage` is
-    set to the stop's), pass the rules the schema cannot state, and be a decision of its own: a decision whose options
-    are the approval answers (approve, rework, reject) or the blocked ones would route the run as that stop does, so
-    it fails. A failure is an artifact gate's (`gate.no_artifact` or `gate.schema`): the task is retried, then blocked."""
+    set to the stop's), pass the rules the schema cannot state, and be a decision of its own: a decision that offers
+    any approval answer (approve, rework, reject) or any blocked one would route the run as that stop does, so it
+    fails. A failure is an artifact gate's (`gate.no_artifact` or `gate.schema`): the task is retried, then blocked."""
     def failed(code: str, why: str) -> tuple[None, GateResult]:
         return None, GateResult(passed=False, gate=DECISION_PACKET_GATE, code=code, output_tail=why, details={})
 
@@ -476,10 +476,10 @@ def decision_packet(artifact: Path | None, stage: str) -> tuple[Packet | None, G
         return failed("gate.schema", e.message)
     for d in packet["decisions"]:
         ids = {o["id"] for o in d["options"]}
-        if ids in (APPROVAL_OPTIONS, BLOCKED_OPTIONS):
-            kind = "approval" if ids == APPROVAL_OPTIONS else "blocked"
-            return failed("gate.schema", f"decision {d['id']} offers the {kind} answers ({', '.join(sorted(ids))}); "
-                          "a decision packet offers its own options")
+        for kind, answers in (("approval", APPROVAL_OPTIONS), ("blocked", BLOCKED_OPTIONS)):
+            if ids & answers:
+                return failed("gate.schema", f"decision {d['id']} offers the {kind} answers "
+                              f"({', '.join(sorted(ids & answers))}); a decision packet offers its own options")
     return packet, GateResult(passed=True, gate=DECISION_PACKET_GATE, code="ok", output_tail="",
                               details={"decisions": len(packet["decisions"])})
 
