@@ -261,7 +261,7 @@ def _top_level_integration_refs(ls_remote: str) -> list[tuple[str, str]]:
     for line in ls_remote.splitlines():
         tip, _, ref = line.partition("\t")
         name = ref.removeprefix("refs/heads/")
-        if name.startswith("integration-"):
+        if name.startswith("integration-") and "/" not in name:
             refs.append((name, tip))
     return refs
 
