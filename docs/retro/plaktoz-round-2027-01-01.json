@@ -5,9 +5,9 @@
   "sessions": [
     "35851f71-9a68-4d0f-aeda-0baa7b155762"
   ],
-  "commits": 40,
+  "commits": 42,
   "lines": {
-    "product": 553,
+    "product": 561,
     "spec": 10,
     "process": 163
   },
@@ -16,32 +16,32 @@
     "plan-round-2027-01-01"
   ],
   "time": {
-    "wall_s": 16679.1,
+    "wall_s": 16826.4,
     "buckets": {
       "agent_think": 1.3,
-      "think_reply": 2087.8,
-      "github": 152.3,
-      "investigate": 794.8,
+      "think_reply": 2129.4,
+      "github": 203.0,
+      "investigate": 796.1,
       "wait_reply": 773.6,
       "decision_pages": 1.4,
-      "run_tests": 1450.2,
+      "run_tests": 1480.7,
       "build_product": 25.5,
       "records_checks": 179.3,
       "commit_hooks": 149.3,
       "wait_machine": 2035.6,
       "away": 7947.1,
-      "deliver_chain": 188.4,
-      "mixed_shell": 770.6,
+      "deliver_chain": 196.3,
+      "mixed_shell": 785.9,
       "edit_records": 8.2,
       "delegate": 113.6
     }
   },
   "tokens": {
     "main": {
-      "input": 710,
-      "output": 275413,
-      "cache_creation": 3329507,
-      "cache_read": 85171078
+      "input": 726,
+      "output": 280033,
+      "cache_creation": 3337218,
+      "cache_read": 88793496
     },
     "subagent": {
       "input": 390,
@@ -51,12 +51,12 @@
     },
     "by_activity": {
       "github": {
-        "new": 216402,
-        "reread": 3713752
+        "new": 218143,
+        "reread": 4615243
       },
       "investigate": {
-        "new": 2434121,
-        "reread": 41812050
+        "new": 2436459,
+        "reread": 42263660
       },
       "think_reply": {
         "new": 124509,
@@ -67,8 +67,8 @@
         "reread": 0
       },
       "run_tests": {
-        "new": 1188010,
-        "reread": 16372584
+        "new": 1191742,
+        "reread": 17280479
       },
       "build_product": {
         "new": 43628,
@@ -83,12 +83,12 @@
         "reread": 3477738
       },
       "deliver_chain": {
-        "new": 297483,
-        "reread": 2315370
+        "new": 298860,
+        "reread": 2764940
       },
       "mixed_shell": {
-        "new": 73440,
-        "reread": 7867313
+        "new": 76599,
+        "reread": 8779165
       },
       "edit_records": {
         "new": 7286,
@@ -154,7 +154,7 @@
   "friction": {
     "tool_errors": 1,
     "interrupts": 0,
-    "secret_scans": 33,
+    "secret_scans": 35,
     "slow": [
       [
         120,
@@ -184,9 +184,9 @@
   },
   "hooks": {
     "SessionStart": 0.2,
-    "PreToolUse": 29.7,
-    "PostToolUse": 21.1,
-    "PostToolBatch": 21.2,
+    "PreToolUse": 30.6,
+    "PostToolUse": 21.7,
+    "PostToolBatch": 21.8,
     "Stop": 16.0,
     "PostToolUseFailure": 0.2
   },
@@ -207,10 +207,10 @@
   "question_wait_s": [],
   "commands": {
     "gh": {
-      "calls": 25,
-      "s": 223.4,
-      "pure_calls": 2,
-      "pure_s": 3.0
+      "calls": 28,
+      "s": 279.4,
+      "pure_calls": 3,
+      "pure_s": 7.2
     },
     "gh pr list": {
       "calls": 4,
@@ -237,38 +237,38 @@
       "pure_s": 0.0
     },
     "pytest": {
-      "calls": 61,
-      "s": 1961.9,
+      "calls": 64,
+      "s": 1987.5,
       "pure_calls": 2,
       "pure_s": 40.1
     },
     "records": {
-      "calls": 36,
-      "s": 719.0,
+      "calls": 37,
+      "s": 727.9,
       "pure_calls": 1,
       "pure_s": 0.2
     },
     "git commit": {
-      "calls": 33,
-      "s": 482.6,
+      "calls": 35,
+      "s": 493.4,
       "pure_calls": 3,
       "pure_s": 4.0
     },
     "git push": {
-      "calls": 12,
-      "s": 184.9,
+      "calls": 14,
+      "s": 200.8,
       "pure_calls": 0,
       "pure_s": 0.0
     },
     "gh pr create": {
-      "calls": 2,
-      "s": 12.6,
+      "calls": 3,
+      "s": 19.5,
       "pure_calls": 0,
       "pure_s": 0.0
     },
     "gh pr merge": {
-      "calls": 2,
-      "s": 152.9,
+      "calls": 3,
+      "s": 197.8,
       "pure_calls": 0,
       "pure_s": 0.0
     },
@@ -301,6 +301,12 @@
       "s": 2.1,
       "pure_calls": 1,
       "pure_s": 2.1
+    },
+    "gh run view": {
+      "calls": 1,
+      "s": 4.2,
+      "pure_calls": 1,
+      "pure_s": 4.2
     }
   },
   "gh_repeat_reads": {
