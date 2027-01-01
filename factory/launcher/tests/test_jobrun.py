@@ -230,3 +230,63 @@ def test_main_runs_the_job_named_on_the_command_line(tmp_path, monkeypatch):
     assert jobrun.main(["kb", datetime.now().astimezone().isoformat()]) == 0
     assert (repo / "ran").exists()
     assert jobrun.main([]) == 2
+
+
+def test_an_every_wrapper_refuses_a_slot_a_run_already_consumed(tmp_path):
+    home, _ = _setup(tmp_path, when="{every: 1m}")
+    slot = NOW.isoformat()
+    runs = []
+    first = FakeClock(NOW)
+    jobrun.run_job(home, "kb", slot, now=first.now, popen=_recording_popen(runs), notify=lambda *a: None)
+    later = FakeClock(NOW + timedelta(seconds=61))
+    jobrun.run_job(home, "kb", slot, now=later.now, popen=_recording_popen(runs), notify=lambda *a: None)
+    assert len(runs) == 1
+    fresh = (NOW + timedelta(seconds=61)).isoformat()
+    jobrun.run_job(home, "kb", fresh, now=later.now, popen=_recording_popen(runs), notify=lambda *a: None)
+    assert len(runs) == 2
+
+
+def _recording_popen(runs):
+    def popen(argv, **kw):
+        runs.append(argv)
+        return subprocess.Popen([sys.executable, "-c", "pass"], **{k: v for k, v in kw.items() if k != "pass_fds"})
+    return popen
+
+
+def test_a_launch_failure_of_any_kind_is_a_recorded_failure_and_notifies(tmp_path):
+    home, _ = _setup(tmp_path)
+
+    def popen(argv, **kw):
+        raise OSError(8, "Exec format error")
+
+    code, sent = _go(home, popen=popen)
+    st = jobs.read_state(home, "kb")
+    assert code == 0 and st.reason == "not_found" and st.last_finished is not None
+    assert len(sent) == 1
+
+
+def test_a_command_that_outlives_its_killed_wrapper_keeps_the_job_lock(tmp_path):
+    home, repo = _setup(tmp_path, _py("import time; time.sleep(30)"), when="{every: 1m}")
+    env = {**os.environ, "FACTORY_HOME": str(home), "PYTHONPATH": os.pathsep.join(sys.path)}
+    wrapper = subprocess.Popen([sys.executable, "-m", "factory_launcher.jobrun", "kb",
+                                datetime.now().astimezone().isoformat()], env=env,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            st = jobs.read_state(home, "kb")
+            if st and st.last_started and st.last_finished is None:
+                break
+            time.sleep(0.05)
+        else:
+            pytest.fail("the wrapper never started the command")
+        time.sleep(0.5)
+        wrapper.kill()
+        wrapper.wait()
+        fd = os.open(jobs.lock_path(home, "kb"), os.O_RDWR)
+        try:
+            assert filelock.try_lock(fd) is False
+        finally:
+            os.close(fd)
+    finally:
+        subprocess.run(["pkill", "-f", "time.sleep\\(30\\)"], check=False)

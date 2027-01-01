@@ -116,6 +116,9 @@ def load(home: Path) -> JobsFile:
         return JobsFile()
     try:
         doc = yaml.safe_load(path.read_text())
+    except (OSError, UnicodeDecodeError) as e:
+        raise FactoryError("config.invalid", f"{path}: cannot read it ({type(e).__name__})",
+                           hint="make the file readable UTF-8 text") from None
     except yaml.YAMLError as e:
         raise FactoryError("config.invalid", f"{path}: not YAML: {e}", hint="fix the YAML syntax") from None
     validate(doc, "jobs", file=str(path))
@@ -248,7 +251,9 @@ def read_state(home: Path, job_id: str) -> JobState | None:
         validate(doc, "job-state", file=str(path))
         st = JobState(**doc)
         for ts in (st.last_slot, st.last_started, st.last_finished):
-            _parse(ts)
+            parsed = _parse(ts)
+            if parsed is not None and parsed.utcoffset() is None:
+                return None
     except (OSError, ValueError, TypeError, FactoryError):
         return None
     return st

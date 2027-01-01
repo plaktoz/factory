@@ -234,6 +234,24 @@ The module SHALL meet the criterion named in the scenario below.
 - **THEN** `factory/launcher/tests/test_jobs.py::test_start_runs_the_wrapper_detached_and_the_wrapper_records_the_slot` passes
 - **Test:** factory/launcher/tests/test_jobs.py::test_start_runs_the_wrapper_detached_and_the_wrapper_records_the_slot
 
+### Requirement: A command that outlives its killed wrapper keeps the job lock, and an `every` slot a run consumed is refused
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: A command that outlives its killed wrapper keeps the job lock, and an `every` sl
+- **CRITERION:** A wrapper killed while its command runs leaves the job lock held until the command exits; an `every` wrapper that wakes after another run consumed its slot does nothing; a launch failure of any kind is a recorded failure and notifies. (test: factory/launcher/tests/test_jobrun.py::test_a_command_that_outlives_its_killed_wrapper_keeps_the_job_lock; factory/launcher/tests/test_jobrun.py::test_an_every_wrapper_refuses_a_slot_a_run_already_consumed; factory/launcher/tests/test_jobrun.py::test_a_launch_failure_of_any_kind_is_a_recorded_failure_and_notifies)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobrun.py::test_a_command_that_outlives_its_killed_wrapper_keeps_the_job_lock` passes
+- **Test:** factory/launcher/tests/test_jobrun.py::test_a_command_that_outlives_its_killed_wrapper_keeps_the_job_lock
+
+### Requirement: Damaged job input and an unexpected jobs-pass error never stop the rest of the tick, and the Linux service does not kill a started job
+The module SHALL meet the criterion named in the scenario below.
+
+#### Scenario: Damaged job input and an unexpected jobs-pass error never stop the rest of the t
+- **CRITERION:** A state timestamp with no offset reads as no state; a `jobs.yaml` that is not UTF-8 is `config.invalid`; an unexpected error in the jobs pass is reported and the sync and run passes still run; the systemd service sets `KillMode=process`. (test: factory/launcher/tests/test_jobs.py::test_a_state_timestamp_with_no_offset_reads_as_no_state; factory/launcher/tests/test_jobs.py::test_a_jobs_file_that_is_not_utf8_is_config_invalid_not_a_crash; factory/launcher/tests/test_tick.py::test_an_unexpected_error_in_the_jobs_pass_does_not_stop_the_sync_and_run_passes; factory/launcher/tests/test_schedule.py::test_the_linux_tick_service_does_not_kill_a_job_the_tick_started)
+- **WHEN** the module is built and its tests run
+- **THEN** `factory/launcher/tests/test_jobs.py::test_a_state_timestamp_with_no_offset_reads_as_no_state` passes
+- **Test:** factory/launcher/tests/test_jobs.py::test_a_state_timestamp_with_no_offset_reads_as_no_state
+
 ## Design
 
 # 16. Module: drivers
@@ -356,11 +374,11 @@ A machine file, `~/.factory/jobs.yaml` (schema `jobs.schema.json`), lists comman
 | `notify` | `on_failure` (default), `always` or `never`. The message goes to the top-level `notify_command` argv as its last argument; a failed notify is logged and never fails the job |
 | `enabled` | Default true |
 
-- **When a job is due.** For `at`: the latest slot at or before now on an allowed day (looking back at most 8 days) that is not the recorded `last_slot`, and at most `late_minutes` old. A machine asleep for three days runs the job once. For `every`: it has never started, or `every` has passed since `last_started`. A slot that ran and failed is not run again; the next slot runs as usual. Slots are local wall-clock times: a slot that a spring-forward change skips runs at the first valid time after it, and a fall-back change does not run a slot twice.
+- **When a job is due.** For `at`: the latest slot at or before now on an allowed day (looking back at most 8 days) that is not the recorded `last_slot`, and at most `late_minutes` old. A machine asleep for three days runs the job once. For `every`: it has never started, or `every` has passed since `last_started`; its wrapper keeps the slot the tick gave it and refuses it once a run has started at or after it. A slot that ran and failed is not run again; the next slot runs as usual. Slots are local wall-clock times: a slot that a spring-forward change skips runs at the first valid time after it, and a fall-back change does not run a slot twice.
 - **Start.** The tick spawns `python -m factory_launcher.jobrun <id> <slot>` in a new session and does not wait, so a long job never holds the tick lock. `TickReport.jobs_started` lists the ids it spawned a wrapper for. A second tick that runs before the first wrapper has written its state spawns another wrapper for the same slot, and that one exits at once under the lock, so the list can name a job whose command ran once.
-- **The wrapper.** It reads the file again, takes `~/.factory/jobs/<id>.lock` without blocking (a held lock exits at once), and checks that the same slot is still due. Only then does it write the state file, with the slot recorded before the command starts. So a second tick, a doubled spawn or a crash mid-run never runs one slot twice. It runs the command in its own process group with `cwd`, the environment above and `/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin` added to `PATH` when missing (a launchd `PATH` has none of them, #511), and appends its output to `~/.factory/logs/job-<id>.log`. Then it writes the result and notifies.
-- **State.** One file for each job, `~/.factory/jobs/<id>.json` (schema `job-state.schema.json`): `last_slot`, `last_started`, `last_finished` (null while running or after a crash), `last_exit` and `reason` (`exit`, `timeout`, `no_cwd`, `not_found`, or null on success). Only that job's wrapper writes it, under the job's lock; the tick only reads it. A state file that fails its schema counts as no state.
-- **Errors.** An invalid `jobs.yaml` (schema, duplicate id, bad `env_file` line) starts no job, is reported in `tick.json` `errors` as `config.invalid`, and the rest of the tick runs. With no `jobs.yaml`, the tick does what it did before.
+- **The wrapper.** It reads the file again, takes `~/.factory/jobs/<id>.lock` without blocking (a held lock exits at once), and checks that the same slot is still due. Only then does it write the state file, with the slot recorded before the command starts. So a second tick, a doubled spawn or a crash mid-run never runs one slot twice. It runs the command in its own process group with `cwd`, handing it the job's lock so a wrapper killed mid-run leaves the lock held until the command exits (so the next slot cannot overlap an orphan, though nothing then enforces the timeout), the environment above and `/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin` added to `PATH` when missing (a launchd `PATH` has none of them, #511), and appends its output to `~/.factory/logs/job-<id>.log`. Then it writes the result and notifies.
+- **State.** One file for each job, `~/.factory/jobs/<id>.json` (schema `job-state.schema.json`): `last_slot`, `last_started`, `last_finished` (null while running or after a crash), `last_exit` and `reason` (`exit`, `timeout`, `no_cwd`, `not_found`, or null on success). Only that job's wrapper writes it, under the job's lock; the tick only reads it. A state file that fails its schema, or holds a timestamp with no offset, counts as no state.
+- **Errors.** An invalid `jobs.yaml` (schema, duplicate id, bad `env_file` line) starts no job, is reported in `tick.json` `errors` as `config.invalid`, and the rest of the tick runs. A `jobs.yaml` that cannot be read or is not UTF-8 is the same error, and an unexpected error in the jobs pass is reported as `internal` and never stops the sync and run passes. A command that cannot be launched for any reason (not found, not executable, a script with no interpreter) is a failed run with reason `not_found`. On Linux the tick's systemd service sets `KillMode=process`, so the tick ending does not kill the jobs it started. With no `jobs.yaml`, the tick does what it did before.
 
 Acceptance criteria:
 

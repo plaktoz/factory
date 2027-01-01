@@ -292,6 +292,21 @@ def test_start_runs_the_wrapper_detached_and_the_wrapper_records_the_slot(tmp_pa
         if st and st.last_finished:
             break
         _time.sleep(0.1)
-    assert st == JobState(id=job.id, last_slot=st.last_started, last_started=st.last_started,
+    assert st == JobState(id=job.id, last_slot=slot.isoformat(), last_started=st.last_started,
                           last_finished=st.last_finished, last_exit=0, reason=None)
     assert "hello" in jobs.log_path(home, job.id).read_text()
+
+
+def test_a_state_timestamp_with_no_offset_reads_as_no_state(tmp_path):
+    (tmp_path / "jobs").mkdir()
+    (tmp_path / "jobs" / "a.json").write_text(json.dumps({
+        "schema_version": 1, "id": "a", "last_slot": "2027-01-01T07:30:00", "last_started": None,
+        "last_finished": None, "last_exit": None, "reason": None}))
+    assert jobs.read_state(tmp_path, "a") is None
+
+
+def test_a_jobs_file_that_is_not_utf8_is_config_invalid_not_a_crash(tmp_path):
+    (tmp_path / "jobs.yaml").write_bytes(b"\xff\xfe not text")
+    with pytest.raises(FactoryError) as e:
+        jobs.load(tmp_path)
+    assert e.value.code == "config.invalid"

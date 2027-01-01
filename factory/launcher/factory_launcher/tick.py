@@ -118,6 +118,9 @@ def _start_due_jobs(home: Path, now: datetime, report: TickReport, start_job: Ca
     except FactoryError as e:
         report.errors.append(f"jobs.yaml: {e.code}: {e.message}")
         return
+    except Exception as e:  # noqa: BLE001  the jobs pass must never stop the sync and run passes after it
+        report.errors.append(f"jobs.yaml: internal: {type(e).__name__}: {e}")
+        return
     for line in missed:
         _log(home, "job_missed", detail=line)
     for job, slot in due:

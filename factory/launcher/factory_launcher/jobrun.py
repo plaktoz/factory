@@ -60,8 +60,10 @@ def _kill_group(proc: subprocess.Popen, grace: float) -> None:
     proc.wait()
 
 
-def _execute(job: Job, home: Path, *, popen: Callable, timeout: float, grace: float) -> tuple[int | None, str | None]:
-    """(exit code, reason). The command's output goes to the job log; env values never do."""
+def _execute(job: Job, home: Path, *, popen: Callable, timeout: float, grace: float,
+             lock_fd: int) -> tuple[int | None, str | None]:
+    """(exit code, reason). The command's output goes to the job log; env values never do. The command inherits the
+    job's flock, so a wrapper killed mid-run leaves the lock held until the command itself exits."""
     if not job.cwd.is_dir():
         _log(home, job.id, f"cwd {job.cwd} is not a folder")
         return None, "no_cwd"
@@ -70,8 +72,8 @@ def _execute(job: Job, home: Path, *, popen: Callable, timeout: float, grace: fl
     with open(jobs.log_path(home, job.id), "ab") as out:
         try:
             proc = popen(list(job.command), cwd=str(job.cwd), env=env, stdin=subprocess.DEVNULL, stdout=out,
-                         stderr=subprocess.STDOUT, start_new_session=True)
-        except (FileNotFoundError, PermissionError) as e:
+                         stderr=subprocess.STDOUT, start_new_session=True, pass_fds=(lock_fd,))
+        except OSError as e:
             _log(home, job.id, f"cannot run {job.command[0]!r}: {e.strerror}")
             return None, "not_found"
         try:
@@ -102,6 +104,16 @@ def send_notify(home: Path, job: Job, command: tuple[str, ...] | None, message: 
         _log(home, job.id, f"notify_command failed: {type(e).__name__}: {e}")
 
 
+def _still_due(job: Job, prior: JobState | None, slot_iso: str, now: datetime) -> bool:
+    """True when the slot the tick passed is still the one to run. An `every` slot is consumed once a run started at or
+    after it, so a wrapper that wakes late for a slot another wrapper already ran does nothing."""
+    if isinstance(job.when, jobs.Every):
+        last = datetime.fromisoformat(prior.last_started) if prior and prior.last_started else None
+        return last is None or last < datetime.fromisoformat(slot_iso)
+    d = jobs.decide(job, prior, now)
+    return isinstance(d, Due) and d.slot.isoformat() == slot_iso
+
+
 def run_job(home: Path, job_id: str, slot_iso: str, *, now: Callable[[], datetime] = _now,
             popen: Callable = subprocess.Popen, notify: Callable = send_notify,
             timeout_seconds: float | None = None, grace_seconds: float = KILL_GRACE_SECONDS) -> int:
@@ -121,14 +133,14 @@ def run_job(home: Path, job_id: str, slot_iso: str, *, now: Callable[[], datetim
         if not filelock.try_lock(fd):
             return 0
         started = now()
-        d = jobs.decide(job, jobs.read_state(home, job_id), started)
-        if not isinstance(d, Due) or (not isinstance(job.when, jobs.Every) and d.slot.isoformat() != slot_iso):
+        prior = jobs.read_state(home, job_id)
+        if not _still_due(job, prior, slot_iso, started):
             return 0
-        slot = slot_iso if not isinstance(job.when, jobs.Every) else started.isoformat()
+        slot = slot_iso
         jobs.write_state(home, JobState(id=job_id, last_slot=slot, last_started=started.isoformat(),
                                         last_finished=None, last_exit=None, reason=None))
         timeout = timeout_seconds if timeout_seconds is not None else job.timeout_minutes * 60
-        code, reason = _execute(job, home, popen=popen, timeout=timeout, grace=grace_seconds)
+        code, reason = _execute(job, home, popen=popen, timeout=timeout, grace=grace_seconds, lock_fd=fd)
         finished = now()
         jobs.write_state(home, JobState(id=job_id, last_slot=slot, last_started=started.isoformat(),
                                         last_finished=finished.isoformat(), last_exit=code, reason=reason))

@@ -560,3 +560,13 @@ def test_a_job_starts_before_a_repo_sync_runs(home, tmp_path, monkeypatch):
     tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home, now=now,
                   start_job=lambda job, slot, home: order.append("job") or 1)
     assert order == ["job", "sync"]
+
+
+def test_an_unexpected_error_in_the_jobs_pass_does_not_stop_the_sync_and_run_passes(home, tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    _run(home, "bump-q1w2e", repo, "pending")
+    monkeypatch.setattr(tick_mod.jobs, "due_jobs", lambda *a, **k: (_ for _ in ()).throw(TypeError("boom")))
+    engines: list[str] = []
+    report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home,
+                           spawn=lambda r, rid: engines.append(rid) or 1)
+    assert engines == ["bump-q1w2e"] and any("internal: TypeError" in e for e in report.errors)
