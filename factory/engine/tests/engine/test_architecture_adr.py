@@ -5,7 +5,7 @@ decision, or one whose packet changed after the answer, gets none."""
 import json
 
 from engine_helpers import chore_script
-from test_architecture_stop import PACKET, RUN, STAGE
+from test_architecture_stop import PACKET, RUN, STAGE, _packet
 
 from factory_engine import decisions as D
 from factory_engine import state
@@ -74,3 +74,17 @@ def test_a_decision_edited_after_its_answer_writes_no_adr(new_run, engine):
     eng.run([RUN])
 
     assert _adr_files(state.read_run(run_dir)) == []
+
+
+def test_the_adr_is_written_from_the_highest_architecture_visit_not_the_last_in_file_order(new_run, engine):
+    # `architecture.9.yaml` sorts after `architecture.10.yaml` as text (#510): the newest visit is the tenth.
+    run_dir, eng, run = _deliver(new_run, engine)
+    for visit, title in ((9, "Old visit nine"), (10, "New visit ten")):
+        packet = _packet(title=title)
+        sha = D.request(run_dir, STAGE, visit, kind="decision", packet=packet)
+        D.record(run_dir, STAGE, visit, packet_sha=sha, choices={"D1": "opt-a"}, by="owner", channel="cli", notes="")
+    D.decision_path(run_dir, STAGE, 1).unlink()
+    from factory_engine import delivery
+    text = delivery.write_adr(run_dir, run.worktree).read_text()
+    assert "New visit ten" in text and "Old visit nine" not in text
+

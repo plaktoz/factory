@@ -136,7 +136,8 @@ def write_adr(run_dir: Path, worktree: Path) -> Path | None:
     if not approved:
         return None
     run = read_run(run_dir)
-    _, _, packet, dec = approved[-1]
+    # The newest visit by number: `answered_decisions` is in file order, and `architecture.9.yaml` sorts after `.10.`.
+    _, _, packet, dec = max(approved, key=lambda a: int(a[1]) if str(a[1]).isdigit() else 0)
     day = str(dec.get("at") or "")[:10] or datetime.now().astimezone().date().isoformat()
     rel = f"{ADR_DIR}/{day}-{run.run_id}.md"
     path = worktree / rel

@@ -683,3 +683,17 @@ def test_a_rules_file_behind_a_symlinked_folder_is_excluded(tmp_path):
     assert str(home / ".claude" / "rules" / "shared" / "policy.md") in listed
     assert str((shared / "policy.md").resolve()) in listed
 
+
+def test_a_rules_folder_that_links_back_to_itself_ends_the_walk(tmp_path):
+    home = tmp_path / "home"
+    rules = home / ".claude" / "rules"
+    rules.mkdir(parents=True)
+    (rules / "r.md").write_text("x")
+    (rules / "a").symlink_to(rules, target_is_directory=True)
+    (rules / "b").symlink_to(rules, target_is_directory=True)
+    worktree = home / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    listed = C.parent_instruction_files(worktree)
+    assert str(rules / "r.md") in listed
+    assert len(listed) < 200
+
