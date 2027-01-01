@@ -91,9 +91,16 @@ PARENT_RULES_DIR = ".claude/rules"
 
 def _rules_files(rules: Path) -> list[Path]:
     """Every `.md` file under a `.claude/rules` folder, following symlinked folders (`Path.rglob` does not descend into
-    one, so a rules file behind a link would escape the exclusion)."""
-    found = []
-    for folder, _, names in os.walk(rules, followlinks=True):
+    one, so a rules file behind a link would escape the exclusion). A folder already walked, by its real path, is not
+    walked again, so a link back to an ancestor ends the walk instead of repeating it."""
+    found: list[Path] = []
+    seen: set[str] = set()
+    for folder, subfolders, names in os.walk(rules, followlinks=True):
+        real = os.path.realpath(folder)
+        if real in seen:
+            subfolders.clear()
+            continue
+        seen.add(real)
         found += [Path(folder) / n for n in names if n.endswith(".md")]
     return sorted(found)
 
