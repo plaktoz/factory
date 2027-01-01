@@ -5,9 +5,9 @@
   "sessions": [
     "b282100d-47ec-4892-a761-35e87738521f"
   ],
-  "commits": 11,
+  "commits": 13,
   "lines": {
-    "product": 335,
+    "product": 339,
     "spec": 4,
     "process": 18
   },
@@ -16,16 +16,16 @@
     "prompt-workflow-2027-01-01"
   ],
   "time": {
-    "wall_s": 13497.8,
+    "wall_s": 13660.2,
     "buckets": {
       "agent_think": 35.3,
-      "think_reply": 2399.4,
+      "think_reply": 2427.9,
       "github": 478.2,
-      "investigate": 1114.5,
-      "wait_machine": 1652.5,
-      "run_tests": 640.2,
+      "investigate": 1126.7,
+      "wait_machine": 1698.3,
+      "run_tests": 713.0,
       "records_checks": 21.2,
-      "commit_hooks": 48.4,
+      "commit_hooks": 51.4,
       "wait_reply": 3749.7,
       "wait_permission": 36.8,
       "mixed_shell": 3230.4,
@@ -37,10 +37,10 @@
   },
   "tokens": {
     "main": {
-      "input": 936,
-      "output": 360480,
-      "cache_creation": 5973992,
-      "cache_read": 120134995
+      "input": 954,
+      "output": 364178,
+      "cache_creation": 5980533,
+      "cache_read": 124058971
     },
     "subagent": {
       "input": 0,
@@ -54,28 +54,28 @@
         "reread": 6081370
       },
       "investigate": {
-        "new": 2679237,
-        "reread": 62049305
+        "new": 2681043,
+        "reread": 63028047
       },
       "wait_machine": {
         "new": 14762,
         "reread": 3120832
       },
       "run_tests": {
-        "new": 364598,
-        "reread": 14667255
+        "new": 368820,
+        "reread": 15648987
       },
       "records_checks": {
         "new": 593012,
         "reread": 1305204
       },
       "commit_hooks": {
-        "new": 29688,
-        "reread": 4052509
+        "new": 31293,
+        "reread": 4545141
       },
       "think_reply": {
-        "new": 410496,
-        "reread": 13700935
+        "new": 413120,
+        "reread": 15171805
       },
       "mixed_shell": {
         "new": 797807,
@@ -100,7 +100,7 @@
     }
   },
   "prompts": {
-    "harness": 19,
+    "harness": 20,
     "handoff": 1,
     "steer": 2,
     "deliver": 5,
@@ -118,7 +118,7 @@
   "friction": {
     "tool_errors": 8,
     "interrupts": 0,
-    "secret_scans": 34,
+    "secret_scans": 35,
     "slow": [
       [
         120,
@@ -196,11 +196,11 @@
   },
   "hooks": {
     "SessionStart": 0.2,
-    "PreToolUse": 37.4,
-    "PostToolUse": 28.6,
-    "PostToolBatch": 28.1,
+    "PreToolUse": 37.8,
+    "PostToolUse": 28.8,
+    "PostToolBatch": 28.5,
     "PostToolUseFailure": 0.5,
-    "Stop": 27.0
+    "Stop": 27.8
   },
   "reply_gaps": {
     "status": {
@@ -243,8 +243,8 @@
       "pure_s": 0.0
     },
     "pytest": {
-      "calls": 64,
-      "s": 781.5,
+      "calls": 66,
+      "s": 845.4,
       "pure_calls": 5,
       "pure_s": 3.9
     },
@@ -255,8 +255,8 @@
       "pure_s": 0.0
     },
     "git commit": {
-      "calls": 35,
-      "s": 214.9,
+      "calls": 36,
+      "s": 215.1,
       "pure_calls": 2,
       "pure_s": 2.8
     },
@@ -321,8 +321,8 @@
   },
   "notify_gaps": {
     "idle": {
-      "n": 18,
-      "s": 586.7
+      "n": 19,
+      "s": 632.5
     }
   }
 }
