@@ -493,14 +493,14 @@ jobs:
   - id: kb-daily                      <span class="c"># names the lock, the log and the state file</span>
     cwd: ~/Developer/kb               <span class="c"># the command runs from here</span>
     command: [/opt/homebrew/bin/claude, -p, /kb-daily-autocommit]   <span class="c"># argv, no shell</span>
-    when: {at: "08:00"}               <span class="c"># or {at: "08:00", days: [mon, fri]}, or {every: 6h}</span>
+    when: {at: "08:00"}               <span class="c"># or {at: "08:00", days: [mon, fri]}, {every: 6h}, or {cron: "30 7 * * 1-5"}</span>
     timeout_minutes: 120
     env_file: ~/.factory/kb.env       <span class="c"># KEY=VALUE lines, mode 600. No secret goes in jobs.yaml</span>
     notify: always                    <span class="c"># on_failure (default), always or never</span></pre></div>
   <ol class="steps" data-group="jobs">
-    <li><div><span>Give the job its credentials. launchd starts the tick with almost no environment, so a <code>claude -p</code> job cannot see your shell's login. Put what it needs in the <code>env_file</code>. For a gateway that is <code>ANTHROPIC_AUTH_TOKEN</code> and <code>ANTHROPIC_BASE_URL</code>. A missing <code>env_file</code> makes the whole file invalid, so no job starts.</span>
+    <li><div><span>Give the job its credentials. launchd starts the tick with almost no environment, so a <code>claude -p</code> job cannot see your shell's login. Put what it needs in the <code>env_file</code>. For a gateway that is <code>ANTHROPIC_AUTH_TOKEN</code> and <code>ANTHROPIC_BASE_URL</code>. A missing <code>env_file</code> makes the whole file invalid, so no job starts. If your shell builds these values in code (a file that sources others and picks a profile), do not copy them: write the command as <code>[zsh, -c, "source ~/.config/env.sh &amp;&amp; claude -p /kb-daily-autocommit"]</code> and leave <code>env_file</code> out. The job then runs your shell file without <code>.zshrc</code>, so it must not prompt.</span>
       <div class="code"><pre>chmod 600 ~/.factory/kb.env</pre></div><button class="tick" type="button">Mark done</button></div></li>
-    <li><div><span>Test the command the way launchd will run it: an empty environment plus the values the launcher's own parser reads from the <code>env_file</code>. Run it after the install step below, because it reads the <code>FACTORY_HOME</code> and <code>PATH</code> that <code>schedule install</code> saved in the launchd entry. It uses the job's executable and <code>job_env</code> with the prompt <code>say ok</code>, and it does not run the job's command, which is the whole pipeline. Write <code>cwd</code> and <code>env_file</code> as <code>~</code> or absolute paths: the tick reads <code>jobs.yaml</code> from its own folder, so a relative path can work in the wrapper and fail in the tick, and the probe refuses one. It approximates launchd's environment (<code>HOME</code> plus those two values). Read what it prints: <code>Not logged in</code> means the <code>env_file</code> lacks a credential. A <code>FileNotFoundError</code> names a path: if it is the job's <code>cwd</code>, fix the folder; if it is the executable, fix <code>command</code> or the saved <code>PATH</code>. A tool missing inside <code>claude</code> shows as its own stderr and a non-zero exit.</span>
+    <li><div><span>Test the command the way launchd will run it: an empty environment plus the values the launcher's own parser reads from the <code>env_file</code>. Run it after the install step below, because it reads the <code>FACTORY_HOME</code> and <code>PATH</code> that <code>schedule install</code> saved in the launchd entry. It uses the job's executable and <code>job_env</code> with the prompt <code>say ok</code>, and it does not run the job's command, which is the whole pipeline. Write <code>cwd</code> and <code>env_file</code> as <code>~</code> or absolute paths: the tick reads <code>jobs.yaml</code> from its own folder, so a relative path can work in the wrapper and fail in the tick, and the probe refuses one. It approximates launchd's environment (<code>HOME</code> plus those two values). Read what it prints: <code>Not logged in</code> means the <code>env_file</code> lacks a credential. If the job is the <code>zsh -c</code> form, the probe runs a fixed line that sources <code>~/.config/env.sh</code>, not your job's line: edit that one line in the probe if your job sources a different file. A <code>FileNotFoundError</code> names a path: if it is the job's <code>cwd</code>, fix the folder; if it is the executable, fix <code>command</code> or the saved <code>PATH</code>. A tool missing inside <code>claude</code> shows as its own stderr and a non-zero exit.</span>
       <div class="code"><pre>factory-python() { head -1 "$(command -v factory)" | cut -c3-; }
 "$(factory-python)" - &lt;&lt;'EOF'
 import os, plistlib, subprocess, sys
@@ -513,9 +513,13 @@ home = Path(saved["FACTORY_HOME"]).expanduser()
 job = next(j for j in jobs.load(home).jobs if j.id == "kb-daily")
 assert job.cwd.is_absolute() and (job.env_file is None or job.env_file.is_absolute()), "use ~ or an absolute path"
 launchd = {"HOME": os.environ["HOME"], **saved}   # launchd adds HOME; nothing else from your shell
-# Send only the prompt "say ok". Never run job.command: it is the whole pipeline.
-r = subprocess.run([job.command[0], "-p", "say ok"], cwd=job.cwd,
-                   env=job_env(job, launchd),
+# One fixed test command. It is never built from job.command, which is the whole pipeline.
+if Path(job.command[0]).name == "zsh":
+    # the shell form: set the line to the one your job sources, and only the prompt "say ok" is sent
+    argv = [job.command[0], "-c", "source ~/.config/env.sh &amp;&amp; exec claude -p 'say ok'"]
+else:
+    argv = [job.command[0], "-p", "say ok"]
+r = subprocess.run(argv, cwd=job.cwd, env=job_env(job, launchd),
                    stdin=subprocess.DEVNULL, capture_output=True, text=True)
 print(r.stdout, end="")
 print(r.stderr, end="", file=sys.stderr)
@@ -532,7 +536,15 @@ H="$(/usr/bin/plutil -extract EnvironmentVariables.FACTORY_HOME raw -o - ~/Libra
 cat "$H/jobs/kb-daily.json"
 tail "$H/logs/job-kb-daily.log"</pre></div><button class="tick" type="button">Mark done</button></div></li>
   </ol>
+  <h4>How a job gets triggered</h4>
+  <ol class="steps">
+    <li><div><span><b>launchd</b> runs <code>factory tick --all-repos</code> every 10 minutes. <code>factory schedule install</code> writes that entry to <code>~/Library/LaunchAgents/com.factory.tick.plist</code>, with <code>StartInterval</code>, and the <code>PATH</code> and <code>FACTORY_HOME</code> you had when you ran it. It is one entry, for every job and every repo.</span></div></li>
+    <li><div><span><b>The tick's jobs pass</b> runs first, before it syncs any repo. It reads <code>jobs.yaml</code> from the factory home, and for each job asks whether a slot is due now. A due job gets a detached wrapper, <code>python -m factory_launcher.jobrun &lt;id&gt; &lt;slot&gt;</code>. The tick does not wait for it.</span></div></li>
+    <li><div><span><b>The wrapper</b> takes the job's own lock (<code>~/.factory/jobs/&lt;id&gt;.lock</code>), checks the slot again, and only then writes the state file. It runs the command in the job's <code>cwd</code> with the job's environment, appends the output to <code>~/.factory/logs/job-&lt;id&gt;.log</code>, and sends the notification if <code>notify</code> asks for one.</span></div></li>
+  </ol>
+  <p class="muted">A job that has not fired yet has no state file, so a missing <code>jobs/&lt;id&gt;.json</code> means the tick has not started it, not that it failed.</p>
   <ul class="tight">
+    <li><b>Cron.</b> <code>{cron: "30 7 * * 1-5"}</code> takes five fields in local time: minute, hour, day of month, month, weekday. It does not take <code>@daily</code> or a seconds field, and a file with one that never matches (<code>0 0 31 2 *</code>) is refused. When you set both day of month and weekday, a day matches if either one does, which is how cron works. Catch-up, <code>late_minutes</code> and the daylight-saving rules are the same as for <code>at</code>.</li>
     <li><b>Catch-up.</b> A slot missed while the machine slept runs once, if it is at most <code>late_minutes</code> old (default 720). An older slot is skipped and logged as <code>job_missed</code> in <code>tick.log</code>. A slot that ran and failed is not run again.</li>
     <li><b>Timing.</b> The tick runs every 10 minutes, so a job starts up to 10 minutes after its time.</li>
     <li><b>Timeout.</b> The process group gets SIGTERM at <code>timeout_minutes</code>, then SIGKILL 30 seconds later. If the wrapper itself dies, its command keeps the lock, so the next slot cannot overlap it, but nothing then enforces the timeout.</li>

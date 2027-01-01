@@ -1,0 +1,328 @@
+{
+  "task": "jobs-cron-when",
+  "branch": "plaktoz/jobs-cron-when",
+  "base": "origin/main",
+  "sessions": [
+    "b282100d-47ec-4892-a761-35e87738521f"
+  ],
+  "commits": 14,
+  "lines": {
+    "product": 339,
+    "spec": 4,
+    "process": 18
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "prompt-workflow-2027-01-01"
+  ],
+  "time": {
+    "wall_s": 15201.2,
+    "buckets": {
+      "agent_think": 35.3,
+      "think_reply": 2481.5,
+      "github": 478.2,
+      "investigate": 1138.9,
+      "wait_machine": 1723.3,
+      "run_tests": 713.0,
+      "records_checks": 27.7,
+      "commit_hooks": 51.4,
+      "wait_reply": 5106.9,
+      "wait_permission": 36.8,
+      "mixed_shell": 3306.2,
+      "deliver_chain": 60.7,
+      "write_adr": 15.9,
+      "push_hooks": 2.6,
+      "write_spec": 22.8
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 970,
+      "output": 368854,
+      "cache_creation": 6458478,
+      "cache_read": 127058060
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 1424331,
+        "reread": 6081370
+      },
+      "investigate": {
+        "new": 2682841,
+        "reread": 64017888
+      },
+      "wait_machine": {
+        "new": 14762,
+        "reread": 3120832
+      },
+      "run_tests": {
+        "new": 368820,
+        "reread": 15648987
+      },
+      "records_checks": {
+        "new": 593714,
+        "reread": 1801347
+      },
+      "commit_hooks": {
+        "new": 31293,
+        "reread": 4545141
+      },
+      "think_reply": {
+        "new": 415248,
+        "reread": 16163229
+      },
+      "mixed_shell": {
+        "new": 1273264,
+        "reread": 12473219
+      },
+      "deliver_chain": {
+        "new": 14439,
+        "reread": 2192866
+      },
+      "write_adr": {
+        "new": 4127,
+        "reread": 205610
+      },
+      "push_hooks": {
+        "new": 2339,
+        "reread": 391415
+      },
+      "write_spec": {
+        "new": 3124,
+        "reread": 416156
+      }
+    }
+  },
+  "prompts": {
+    "harness": 21,
+    "handoff": 1,
+    "steer": 2,
+    "deliver": 6,
+    "instruction": 1
+  },
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2027-01-01-cron-when-and-env-from",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "710162481"
+    }
+  ],
+  "friction": {
+    "tool_errors": 8,
+    "interrupts": 0,
+    "secret_scans": 36,
+    "slow": [
+      [
+        120,
+        "python3 - <<'EOF'\nimport html, re\np='docs/guide.html'\ns=open"
+      ],
+      [
+        120,
+        "python3 -I .claude/skills/adversarial-review/review.py gate;"
+      ],
+      [
+        153,
+        "sleep 150; date '+%H:%M:%S'; cd /tmp && env -i HOME=\"$HOME\" "
+      ],
+      [
+        241,
+        "sleep 240; date '+%H:%M:%S'; pgrep -f \"kb-daily-autocommit\" "
+      ],
+      [
+        203,
+        "sleep 200; date '+%H:%M:%S'; cd /tmp && env -i HOME=\"$HOME\" "
+      ],
+      [
+        283,
+        "sleep 280; date '+%H:%M:%S'; pgrep -f \"kb-daily-autocommit\" "
+      ],
+      [
+        292,
+        "sleep 290; date '+%H:%M:%S'; pgrep -f \"kb-daily-autocommit\" "
+      ],
+      [
+        123,
+        "sleep 120; date '+%H:%M:%S'; cd /tmp && env -i HOME=\"$HOME\" "
+      ],
+      [
+        201,
+        "sleep 200; date '+%H:%M:%S'; pgrep -f \"kb-daily-autocommit\" "
+      ],
+      [
+        176,
+        "sleep 280; date '+%H:%M:%S'; pgrep -f \"kb-daily-autocommit\" "
+      ],
+      [
+        241,
+        "sleep 240; date '+%H:%M:%S'; pgrep -f \"kb-daily-autocommit\" "
+      ],
+      [
+        193,
+        "sleep 190; date '+%H:%M:%S'; cd /tmp && env -i HOME=\"$HOME\" "
+      ],
+      [
+        281,
+        "sleep 280; date '+%H:%M:%S'; pgrep -f \"kb-daily-autocommit\" "
+      ],
+      [
+        291,
+        "sleep 290; date '+%H:%M:%S'; pgrep -f \"kb-daily-autocommit\" "
+      ],
+      [
+        143,
+        "date '+%H:%M:%S'; python3 - <<'EOF'\nimport os, datetime, re\n"
+      ],
+      [
+        291,
+        "sleep 290; date '+%H:%M:%S'; pgrep -f \"kb-daily-autocommit\" "
+      ],
+      [
+        296,
+        "sleep 295; date '+%H:%M:%S'; pgrep -f \"kb-daily-autocommit\" "
+      ],
+      [
+        296,
+        "sleep 295; date '+%H:%M:%S'; pgrep -f \"kb-daily-autocommit\" "
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 38.1,
+    "PostToolUse": 29.1,
+    "PostToolBatch": 28.8,
+    "PostToolUseFailure": 0.5,
+    "Stop": 28.9
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 3,
+      "s": 1997.0
+    },
+    "blocked": {
+      "n": 3,
+      "s": 1470.3
+    },
+    "finished": {
+      "n": 2,
+      "s": 1639.6
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 50,
+      "s": 3195.6,
+      "pure_calls": 2,
+      "pure_s": 3.9
+    },
+    "gh pr view": {
+      "calls": 7,
+      "s": 13.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh auth status": {
+      "calls": 1,
+      "s": 31.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 21,
+      "s": 3658.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 67,
+      "s": 919.1,
+      "pure_calls": 5,
+      "pure_s": 3.9
+    },
+    "records": {
+      "calls": 31,
+      "s": 489.4,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 36,
+      "s": 215.1,
+      "pure_calls": 2,
+      "pure_s": 2.8
+    },
+    "gh pr list": {
+      "calls": 19,
+      "s": 2621.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 2,
+      "s": 3.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 3,
+      "s": 7.6,
+      "pure_calls": 2,
+      "pure_s": 3.9
+    },
+    "git push": {
+      "calls": 9,
+      "s": 157.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 8,
+      "s": 157.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 5,
+      "s": 351.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 2,
+      "s": 6.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh label list": {
+      "calls": 1,
+      "s": 1.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue edit": {
+      "calls": 1,
+      "s": 2.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 14,
+    "s": 2325.2
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 20,
+      "s": 657.4
+    }
+  }
+}
