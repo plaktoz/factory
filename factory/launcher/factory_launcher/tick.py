@@ -135,11 +135,16 @@ def _start_due_jobs(home: Path, now: datetime, report: TickReport, start_job: Ca
 def _sync_repos(repos: list[Path], report: TickReport) -> None:
     """Read each repo's sources once and create runs for new requests. Starts no engine; the run loop does that."""
     for repo in repos:
+        if not repo.is_dir():
+            report.errors.append(f"sync {repo}: repo.missing: the folder is gone; its runs show as repo_missing")
+            continue
         try:
             created = api.sync(repo).created
             report.synced[str(repo)] = [r.run_id for r in created]
         except FactoryError as e:
             report.errors.append(f"sync {repo}: {e.code}: {e.message}")
+        except OSError as e:
+            report.errors.append(f"sync {repo}: {type(e).__name__}: {e}")
 
 
 def _start_or_resume(ref: state.RunRef, action: str, report: TickReport, spawn: Callable) -> None:
