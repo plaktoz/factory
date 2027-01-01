@@ -697,3 +697,19 @@ def test_a_rules_folder_that_links_back_to_itself_ends_the_walk(tmp_path):
     assert str(rules / "r.md") in listed
     assert len(listed) < 200
 
+
+def test_two_links_to_one_rules_folder_are_both_excluded(tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "policy.md").write_text("x")
+    home = tmp_path / "home"
+    rules = home / ".claude" / "rules"
+    rules.mkdir(parents=True)
+    (rules / "a").symlink_to(shared, target_is_directory=True)
+    (rules / "b").symlink_to(shared, target_is_directory=True)
+    worktree = home / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    listed = C.parent_instruction_files(worktree)
+    assert str(rules / "a" / "policy.md") in listed and str(rules / "b" / "policy.md") in listed
+    assert str((shared / "policy.md").resolve()) in listed
+
