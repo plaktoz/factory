@@ -37,11 +37,11 @@ Because `run.json` and `pending-route.json` are both data formats, a new marker 
 
 ## Why
 
-Option 1 is the only one that adds a fact without changing a format another reader already uses. Its marker is set in the same step that the reset depends on, so the two crashes leave different files. It also matches the rule that state files get a JSON Schema in `factory/schemas/` and dataclasses that mirror it.
+Option 1 is the only one that adds a fact without changing a format another reader already uses. It is a recommendation to pursue, not a finished design: no marker lifetime tried so far separates the #548 gap from the #414 reset. A marker deleted after `_apply` is still present after a crash inside `_reset_owners`, so it marks both. A marker deleted before `_apply` begins is gone in the #548 gap, so it marks neither. The open design question is which step can be the last one before the reset begins and the first one after the record is written, and the owner's answer should say whether to pursue a marker at all. It also matches the rule that state files get a JSON Schema in `factory/schemas/` and dataclasses that mirror it.
 
 ## Consequences
 
-If accepted: `factory/schemas/route-applying.schema.json` is added, with a dataclass that mirrors it. `_route_back` writes the marker before the record write and deletes it after `_apply`. `_recover_route` in `_drive` applies `pending-route.json` only when the marker exists, and deletes both when it does not. The gates-and-rework spec's Errors paragraph changes to name the marker, in the same commit as the fold. Tests: the #548 case re-applies once, the #414 cases rerun nothing they kept, and the human-rework test stays as it is. **Not built by this ADR.** The build is #548.
+If the owner accepts option 1: the build (#548) first designs the marker's lifetime and shows, with a test for each of the #548 gap, the #414 owner-reset crash and the blocked-run retry, that it is present only in the #548 gap. Only then are `factory/schemas/route-applying.schema.json` and its dataclass added, and `_route_back` and `_recover_route` changed. The gates-and-rework spec's Errors paragraph changes to name the marker, in the same commit as the fold. The existing tests named above must pass unchanged. If no lifetime passes, the build records that in a new ADR and #548 stays open. **Not built by this ADR.** The build is #548.
 
 ## Source
 
