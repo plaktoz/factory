@@ -1,0 +1,174 @@
+{
+  "task": "adr-scheduled-jobs",
+  "branch": "plaktoz/adr-scheduled-jobs",
+  "base": "origin/main",
+  "sessions": [
+    "65d0d37c-f42e-4933-b679-86ebe8bb94cb"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 58
+  },
+  "adrs_added": 1,
+  "agent_runs": [
+    "prompt-workflow-2027-01-01"
+  ],
+  "time": {
+    "wall_s": 3392.3,
+    "buckets": {
+      "think_reply": 462.7,
+      "github": 36.0,
+      "investigate": 16.2,
+      "ask_owner": 3.7,
+      "wait_question": 280.4,
+      "away": 2458.2,
+      "wait_reply": 115.8,
+      "records_checks": 1.0,
+      "write_adr": 16.9,
+      "commit_hooks": 1.5
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 54,
+      "output": 48434,
+      "cache_creation": 290889,
+      "cache_read": 2020331
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 44876,
+        "reread": 418575
+      },
+      "investigate": {
+        "new": 174150,
+        "reread": 948649
+      },
+      "ask_owner": {
+        "new": 5405,
+        "reread": 76261
+      },
+      "think_reply": {
+        "new": 14652,
+        "reread": 254952
+      },
+      "records_checks": {
+        "new": 4903,
+        "reread": 91129
+      },
+      "write_adr": {
+        "new": 91409,
+        "reread": 124502
+      },
+      "commit_hooks": {
+        "new": 3982,
+        "reread": 106263
+      }
+    }
+  },
+  "prompts": {
+    "handoff": 1,
+    "instruction": 2,
+    "steer": 1
+  },
+  "owner_decisions": [
+    {
+      "source": "question",
+      "header": "Scope",
+      "question": "kb-daily-autocommit needs network, writes in ~/Developer/kb and a push plus PR, and a sandboxed factory worker allows none of these. How should I scope the scheduler work?",
+      "day": "2027-01-01",
+      "theme": "push, PR and merge approval",
+      "outcome": "custom",
+      "answer": "assess if this scheduling working should be a separate project or part of the factory scheduler? i exxpect with a single",
+      "category": "security and ops",
+      "importance": "medium",
+      "trigger": "changes-scope"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "2027-01-01-scheduled-jobs-in-the-launcher",
+      "importance": "high",
+      "category": "spec and design",
+      "commit": "aa9c5533e"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": [
+      [
+        280,
+        "AskUserQuestion"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.4,
+    "PreToolUse": 2.6,
+    "PostToolUse": 2.1,
+    "PostToolBatch": 1.6,
+    "Stop": 0.5
+  },
+  "reply_gaps": {
+    "asked": {
+      "n": 2,
+      "s": 115.8
+    }
+  },
+  "question_wait_s": [
+    280
+  ],
+  "commands": {
+    "gh": {
+      "calls": 6,
+      "s": 10.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 2,
+      "s": 4.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh repo view": {
+      "calls": 2,
+      "s": 3.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 1,
+      "s": 0.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 1,
+      "s": 0.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 1,
+      "s": 2.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 1,
+    "s": 1.3
+  },
+  "notify_gaps": {}
+}
