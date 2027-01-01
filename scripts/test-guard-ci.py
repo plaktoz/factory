@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 ZEROS = "0" * 40
-COST_FILE = re.compile(r"docs/retro/[^/\n]+\.json")  # matched whole; a name with a newline or another folder never fits
+COST_FILE = re.compile(r"docs/retro/[^/]+\.json")  # matched whole: one file directly in that folder; NUL keeps names whole
 
 
 def git(*args: str) -> bytes:
@@ -43,16 +43,25 @@ def choose_base(base_ref: str, before: str) -> tuple[str | None, str | None]:
 
 
 def cost_files(base: str) -> list[str]:
-    """The cost files this change adds or modifies, read NUL-separated so no name is ever split or re-joined."""
-    raw = git("diff", "-z", "--name-only", "--diff-filter=AM", base, "HEAD", "--", "docs/retro")
-    names = [n.decode("utf-8", "surrogateescape") for n in raw.split(b"\0") if n]
-    return [n for n in names if COST_FILE.fullmatch(n)]
+    """The cost files this change adds or modifies, as regular files only. A symlink (mode 120000) is refused: read
+    through, it would borrow the reason of an older file it points at (#574 re-review, three lenses)."""
+    raw = git("diff", "-z", "--raw", "--no-renames", "--diff-filter=AM", base, "HEAD", "--", "docs/retro")
+    fields = raw.split(b"\0")
+    out = []
+    for meta, name in zip(fields[0::2], fields[1::2]):
+        mode_new = meta.split()[1].decode() if meta.startswith(b":") else ""
+        path = name.decode("utf-8", "surrogateescape")
+        if mode_new in ("100644", "100755") and COST_FILE.fullmatch(path):
+            out.append(path)
+    return out
 
 
-def reason(path: str) -> str:
+def reason_at_head(path: str) -> str:
+    """The reason as committed at HEAD, read from git's object store: the working tree is not consulted."""
     try:
-        recorded = json.loads(Path(path).read_text(encoding="utf-8")).get("test_loss_allowed")
-    except (OSError, ValueError, AttributeError):
+        blob = git("show", f"HEAD:{path}")
+        recorded = json.loads(blob.decode("utf-8")).get("test_loss_allowed")
+    except (subprocess.CalledProcessError, ValueError, AttributeError):
         return ""
     return recorded.strip() if isinstance(recorded, str) else ""
 
@@ -85,7 +94,7 @@ def main() -> int:
     if not base_ref:
         print("test guard: a push lost tests or assertions; only a pull request can carry a reason")
         return 1
-    waived = [p for p in cost_files(base) if reason(p)]
+    waived = [p for p in cost_files(base) if reason_at_head(p)]
     if waived:
         print("test guard: the losses are waived by the reason recorded in: " + ", ".join(waived))
         return 0

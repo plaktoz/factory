@@ -274,3 +274,32 @@ def test_a_name_that_embeds_another_cost_file_name_cannot_borrow_its_reason(tmp_
     _git(tree, "add", "-A")
     _git(tree, "commit", "-q", "-m", "embedded name")
     assert _run_step(tree).returncode == 1
+
+
+def test_a_symlink_added_as_a_cost_file_cannot_borrow_an_older_reason(tmp_path):
+    """The #574 re-review's high finding (skeptic): `new.json -> old.json` was read through to old.json's reason."""
+    tree = _repo(tmp_path, LOSS)
+    _commit_cost(tree, "old", {"test_loss_allowed": "an earlier item's reason"})
+    _git(tree, "update-ref", "refs/remotes/origin/main", "HEAD")
+    (tree / "docs" / "retro" / "new.json").symlink_to("old.json")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "a symlink")
+    r = _run_step(tree)
+    assert r.returncode == 1, r.stdout + r.stderr
+
+
+def test_a_name_with_a_newline_is_a_cost_file_candidate_and_is_not_split(tmp_path):
+    """The #574 re-review's medium finding (minimalist): NUL keeps the name whole, so a reason in such a file counts."""
+    tree = _repo(tmp_path, LOSS)
+    (tree / "docs" / "retro" / "valid\nname.json").write_text('{"test_loss_allowed": "a reason"}', encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "a newline name")
+    assert _run_step(tree).returncode == 0
+
+
+def test_the_reason_is_read_from_the_commit_not_the_working_tree(tmp_path):
+    """A reason edited in the working tree after the commit must not waive: the committed file is what the PR records."""
+    tree = _repo(tmp_path, LOSS)
+    _commit_cost(tree, "plaktoz-feat-x", {})
+    (tree / "docs" / "retro" / "plaktoz-feat-x.json").write_text('{"test_loss_allowed": "typed after"}', encoding="utf-8")
+    assert _run_step(tree).returncode == 1
