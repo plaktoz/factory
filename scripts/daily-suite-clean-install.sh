@@ -38,6 +38,9 @@ OLD="$VENV.old"
 # The script removes and renames folders, so it touches only a virtual environment (a folder with a pyvenv.cfg) or a
 # path that does not exist. `--venv "$HOME"` is refused before anything happens.
 is_venv() { [ -f "$1/pyvenv.cfg" ]; }
+# A venv that works: the command runs and prints its usage. The swap decides by this, not by a folder merely existing,
+# because a killed run can leave <venv> half built next to a good <venv>.old.
+works() { is_venv "$1" && [ -x "$1/bin/factory" ] && "$1/bin/factory" --help 2>&1 | grep -q '^usage: factory'; }
 for d in "$VENV" "$NEW" "$OLD"; do
   if [ -e "$d" ] && ! is_venv "$d"; then fail "$d exists and is not a virtual environment (no pyvenv.cfg); it is left alone"; fi
 done
@@ -60,9 +63,15 @@ if [ "$DRY" = 0 ]; then
   git -C "$REPO" merge -q --ff-only origin/main || fail "the checkout could not be fast-forwarded"
 fi
 
-# 1b. A run killed between the two renames of the swap leaves the good venv at <venv>.old and nothing at <venv>. Put it
-# back first, so it is never the copy that gets deleted.
-if [ ! -e "$VENV" ] && [ -e "$OLD" ]; then
+# 1b. A run killed during the swap leaves the good venv at <venv>.old, and at <venv> either nothing or a half-built one.
+# Put the good one back first, so it is never the copy that gets deleted. A broken <venv> is moved aside (never deleted, and
+# never mv'd onto, which would nest the good venv inside it), so the restore is a rename onto a path that does not exist.
+if [ -e "$OLD" ] && works "$OLD" && ! works "$VENV"; then
+  if [ -e "$VENV" ]; then
+    ASIDE="$VENV.broken.$$"
+    step "mv $VENV $ASIDE   (a half-built venv a killed run left)"
+    [ "$DRY" = 0 ] && { mv "$VENV" "$ASIDE" || fail "could not move the broken $VENV aside"; }
+  fi
   step "mv $OLD $VENV   (a run that was killed mid-swap left the good venv there)"
   [ "$DRY" = 0 ] && { mv "$OLD" "$VENV" || fail "could not restore $OLD to $VENV"; }
 fi
@@ -88,14 +97,20 @@ out="$("$NEW/bin/factory" --help 2>&1)"; rc=$?
 "$NEW/bin/python" -c "import factory_engine, factory_launcher" 2>/dev/null || { rm -rf "$NEW"; fail "the new venv cannot import factory_engine and factory_launcher"; }
 targets="$(cat "$NEW"/lib/python*/site-packages/*.pth 2>/dev/null)"
 for pkg in engine launcher; do
-  printf '%s' "$targets" | grep -qF "$REPO/factory/$pkg" || { rm -rf "$NEW"; fail "the new venv's editable target for $pkg is not $REPO/factory/$pkg"; }
+  printf '%s\n' "$targets" | grep -qxF "$REPO/factory/$pkg" || { rm -rf "$NEW"; fail "the new venv's editable target for $pkg is not $REPO/factory/$pkg"; }
 done
 
-# 3. Swap: only now is the old venv touched. A stale <venv>.old exists here only when <venv> does too (1b above), so it is
-# a copy made by an earlier run and may go. The good venv is never deleted before the new one is in place.
-[ -e "$VENV" ] && rm -rf "$OLD"
-[ -e "$VENV" ] && { mv "$VENV" "$OLD" || { rm -rf "$NEW"; fail "could not move the old venv aside"; }; }
+# 3. Swap: only now is the old venv touched. A <venv>.old that is still here, with a <venv> that works, is a copy an earlier
+# run made and may go. It is never deleted while <venv> is not a working venv, because then it may be the only good copy.
+if [ -e "$VENV" ]; then
+  if works "$VENV"; then rm -rf "$OLD"; elif [ -e "$OLD" ]; then rm -rf "$NEW"; fail "$VENV does not work and $OLD exists; neither is deleted"; fi
+  mv "$VENV" "$OLD" || { rm -rf "$NEW"; fail "could not move the old venv aside"; }
+fi
 if ! mv "$NEW" "$VENV"; then
+  # $VENV may now be a half-made folder: move it aside, so the rollback is a rename onto a missing path, not a nest. <venv>.new
+  # and <venv> are siblings, so the rename is atomic and this cannot happen on one filesystem; it covers a --venv that is a
+  # mount point, where mv copies and can stop partway. No test reaches it (nothing here can make a same-device rename half-happen).
+  [ -e "$VENV" ] && mv "$VENV" "$VENV.broken.$$"
   [ -e "$OLD" ] && mv "$OLD" "$VENV"
   fail "could not move the new venv into place"
 fi

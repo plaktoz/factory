@@ -33,7 +33,7 @@ case "$1" in
     for a in "$@"; do last="$a"; done
     base="${last%/factory/launcher}"
     [ -n "${STUB_EDITABLE_BASE:-}" ] && base="$STUB_EDITABLE_BASE"   # as if pip had installed from another checkout
-    printf '%s\n%s\n' "$base/factory/engine" "$base/factory/launcher" >"$VIRTUAL_ENV/lib/python3.13/site-packages/_editable.pth";;
+    printf '%s\n%s\n' "$base/factory/engine${STUB_EDITABLE_SUFFIX:-}" "$base/factory/launcher${STUB_EDITABLE_SUFFIX:-}" >"$VIRTUAL_ENV/lib/python3.13/site-packages/_editable.pth";;
 esac
 exit 0
 '''
@@ -65,6 +65,8 @@ def box(tmp_path):
     (home / "factory-venv/bin/python").chmod(0o755)
     (home / "factory-venv/OLD").write_text("old\n")
     (home / "factory-venv/pyvenv.cfg").write_text("home = /stub\n")
+    (home / "factory-venv/bin/factory").write_text('#!/bin/sh\necho "usage: factory"\n')
+    (home / "factory-venv/bin/factory").chmod(0o755)
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     for name, body in (("uv", STUB_UV), ("launchctl", STUB_LAUNCHCTL)):
@@ -160,6 +162,9 @@ def test_folders_a_killed_run_left_behind_do_not_stop_the_next_run(box):
         (left / "bin").mkdir(parents=True)
         (left / "pyvenv.cfg").write_text("home = /stub\n")
         (left / "STALE").write_text("left by a run that was killed\n")
+        if suffix == ".old":  # the copy a run moved aside and died before deleting: it worked
+            (left / "bin/factory").write_text('#!/bin/sh\necho "usage: factory"\n')
+            (left / "bin/factory").chmod(0o755)
     r = box.run()
     assert r.returncode == 0, r.stdout + r.stderr
     assert (box.venv / "bin/factory").exists()
@@ -208,6 +213,33 @@ def test_a_run_killed_mid_swap_is_put_back_before_anything_is_deleted(box):
     assert not old.exists()
 
 
+def test_a_half_built_venv_next_to_a_good_old_one_is_moved_aside_and_the_good_one_restored(box):
+    """The review's case: <venv> is a half-built replacement (a pyvenv.cfg, no command) and <venv>.old is the good one. The good
+    one must not be deleted or nested inside the broken one."""
+    old = Path(str(box.venv) + ".old")
+    box.venv.rename(old)
+    (box.venv / "bin").mkdir(parents=True)
+    (box.venv / "pyvenv.cfg").write_text("home = /stub\n")
+    (box.venv / "HALF").write_text("a run was killed while it built this\n")
+    r = box.run(STUB_UV_FAIL_PIP="1")
+    assert r.returncode == 1
+    assert (box.venv / "OLD").exists() and not (box.venv / "HALF").exists(), "the good venv is back at <venv>"
+    assert not (box.venv / (box.venv.name + ".old")).exists(), "nothing was nested inside it"
+    assert any(p.name.startswith("factory-venv.broken.") and (p / "HALF").exists() for p in box.home.iterdir()), "the half-built one is kept"
+
+
+def test_a_venv_that_does_not_work_beside_an_old_one_is_not_guessed_at(box):
+    """Neither copy is known good: the script stops and deletes nothing."""
+    old = Path(str(box.venv) + ".old")
+    (old / "bin").mkdir(parents=True)
+    (old / "pyvenv.cfg").write_text("home = /stub\n")
+    (old / "MARK").write_text("old\n")
+    (box.venv / "bin/factory").unlink()
+    r = box.run()
+    assert r.returncode == 1 and "neither is deleted" in r.stderr
+    assert (old / "MARK").exists() and (box.venv / "OLD").exists()
+
+
 def test_a_dry_run_in_a_checkout_that_never_fetched_origin_main_says_so_and_does_not_list_a_build(box):
     """A dry run does not fetch, so `origin/main` can be unknown when it checks for unpublished commits. That is the one case
     where the check cannot be answered, and it must stop there and not read it as "none ahead" and list the whole build."""
@@ -231,6 +263,13 @@ def test_the_command_still_runs_after_a_real_venv_is_renamed_into_place(tmp_path
     out = subprocess.run([str(final / "bin/pip"), "--version"], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert "no such file" not in out.stderr.lower()
+
+
+def test_an_editable_target_that_only_starts_with_the_repo_path_is_not_accepted(box):
+    """`/repo/factory/engine2` is not `/repo/factory/engine`: a prefix match would let the wrong install replace the good one."""
+    r = box.run(STUB_EDITABLE_SUFFIX="2")
+    assert r.returncode == 1 and "editable target" in r.stderr
+    assert (box.venv / "OLD").exists()
 
 
 def test_a_bad_flag_is_a_usage_error_with_exit_2(box):
