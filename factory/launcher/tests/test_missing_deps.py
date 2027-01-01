@@ -8,7 +8,7 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("dependency", ["yaml", "jsonschema"])
+@pytest.mark.parametrize("dependency", ["yaml", "jsonschema", "croniter"])
 def test_a_python_without_a_runtime_dependency_stops_with_a_named_error_and_no_traceback(dependency):
     code = (
         "import runpy, sys\n"
