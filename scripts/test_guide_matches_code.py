@@ -6,7 +6,9 @@
 - the page's own tick and triage functions run in Node and must agree with `tick.decide` and `triage_rules`;
 - the commands, modules and functions the page names must exist.
 
-After a workflow YAML change, refresh the block with `python3 scripts/test_guide_matches_code.py --write`.
+After a workflow YAML change, refresh the block from the repo root with
+`PYTHONPATH=factory/launcher:factory/engine factory/launcher/.venv/bin/python scripts/test_guide_matches_code.py --write`
+(the launcher venv has PyYAML; the system python does not).
 Run the tests from the repo root: python3 -m pytest scripts/test_guide_matches_code.py (needs PyYAML, Node, and
 the factory packages, as CI installs them).
 """
@@ -206,9 +208,29 @@ def test_every_module_and_function_the_guide_names_exists():
     assert missing == []
 
 
-if __name__ == "__main__":
-    if sys.argv[1:] == ["--write"]:
+USAGE = "usage: PYTHONPATH=factory/launcher:factory/engine factory/launcher/.venv/bin/python scripts/test_guide_matches_code.py --write"
+
+
+def main(argv: list[str]) -> int:
+    if argv != ["--write"]:
+        print(USAGE)
+        return 1
+    try:
         write()
-        print(f"refreshed {GUIDE.relative_to(ROOT)}")
-    else:
-        sys.exit("usage: python3 scripts/test_guide_matches_code.py --write")
+    except ImportError as exc:
+        print(f"{exc}. Run from the repo root with the launcher venv, which has PyYAML: {USAGE.removeprefix('usage: ')}")
+        return 1
+    print(f"refreshed {GUIDE.relative_to(ROOT)}")
+    return 0
+
+
+def test_a_missing_yaml_prints_the_interpreter_and_pythonpath_hint_and_fails(monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    monkeypatch.setattr(sys.modules[__name__], "write", workflow_data)
+    assert main(["--write"]) != 0
+    out = capsys.readouterr().out
+    assert "PYTHONPATH" in out and "launcher" in out
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
