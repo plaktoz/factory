@@ -445,3 +445,68 @@ def test_the_example_in_the_skill_parses_as_it_says():
     assert example, "the skill has no comment example"
     body = "Item: " + example.group(1).replace("<pull request number>", "5").replace("<a few words about it>", "x")
     assert cb.parse_item(body) == (5, [12, 15, 20])
+
+
+# --- findings of the fifth adversarial review ---
+
+def test_a_blockquote_does_not_hide_a_later_closes_none():
+    assert cb.parse_item("Item: #5 (x). Finishes #9.\n> Old wording\n\nCloses: none") == (5, [])
+
+
+def test_a_blockquote_ends_at_its_own_line():
+    assert cb.parse_item("Item: #5 (x).\n> Old wording\nCloses: #1") == (5, [1])
+
+
+def test_a_double_backtick_code_span_is_ignored():
+    assert cb.parse_item("Item: #5 (x). Previous: ``Done. Finishes #9.`` Finishes no issue.") == (5, [])
+
+
+def test_an_indented_code_block_is_ignored():
+    assert cb.parse_item("Item: #5 (x).\n\n    Closes: #9\n\nFinishes no issue.") == (5, [])
+    assert cb.parse_item("Item: #5 (x).\n\n    Example. Finishes #9.") == (5, [])
+    assert cb.parse_item("Item: #5 (x).\n\n\tCloses: #9\n\nCloses: #1") == (5, [1])
+
+
+def test_a_closes_line_needs_a_separator_between_numbers():
+    assert cb.parse_item("Item: #5 (x).\nCloses: #1#9") == (5, [])
+    assert cb.parse_item("Item: #5 (x).\nCloses: #1 #9") == (5, [1, 9])
+    assert cb.parse_item("Item: #5 (x).\nCloses: #1,#9") == (5, [1, 9])
+
+
+def test_a_finishes_list_needs_a_separator_between_numbers():
+    assert cb.parse_item("Item: #5 (x). Finishes #1#9.") == (5, [])
+
+
+def test_the_repository_comes_from_the_origin_url():
+    assert cb.repo_of("git@github.com:plaktoz/factory.git") == "plaktoz/factory"
+    assert cb.repo_of("https://github.com/plaktoz/factory") == "plaktoz/factory"
+    assert cb.repo_of("https://github.com/plaktoz/factory.git\n") == "plaktoz/factory"
+
+
+def test_an_origin_that_is_not_a_github_repository_decides_nothing():
+    with pytest.raises(RuntimeError, match="origin"):
+        cb.repo_of("https://example.com/x/y")
+    with pytest.raises(RuntimeError, match="origin"):
+        cb.repo_of("")
+
+
+def test_the_close_out_rule_in_the_process_spec_names_the_closes_line():
+    spec_text = (Path(__file__).resolve().parent.parent / "openspec/specs/process/spec.md").read_text()
+    bullet = next(line for line in spec_text.split("\n") if line.startswith("- **Closing out a merged batch.**"))
+    assert "Closes:" in bullet and "`Finishes` sentence of those comments names" not in bullet
+
+
+def test_no_markup_wrapper_lets_quoted_text_close_an_issue_or_hide_closes_none():
+    """12 wrappers (code spans, fences of both kinds and lengths, quotes, indented code, an unclosed fence) times three
+    payloads that would close #9, each followed by three tails; and a `Closes: none` after each wrapper must win."""
+    wrappers = ["`{x}`", "``{x}``", "```\n{x}\n```", "````\n```\n{x}\n````", "~~~\n{x}\n~~~", "> {x}", ">{x}",
+                "    {x}", "\t{x}", "  > {x}", "> > {x}"]
+    payloads = ["Closes: #9", "Finishes #9.", "Item: #6 (y). Finishes #9."]
+    tails = ["", "\nFinishes no issue.", "\nCloses: none"]
+    for w in wrappers:
+        for p in payloads:
+            for t in tails:
+                body = "Item: #5 (x).\n" + w.replace("{x}", p) + t
+                assert 9 not in cb.parse_item(body)[1], repr(body)
+        assert cb.parse_item("Item: #5 (x). Finishes #9.\n" + w.replace("{x}", "noise") + "\n\nCloses: none")[1] == []
+    assert 9 not in cb.parse_item("Item: #5 (x).\n```\nCloses: #9")[1], "an unclosed fence runs to the end"

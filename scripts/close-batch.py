@@ -21,13 +21,21 @@ import subprocess
 import sys
 
 REPO_ITEM = re.compile(r"Item:?\s+(?:https://github\.com/([^/\s]+/[^/\s]+)/pull/|#)(\d+)")
-MARKUP = re.compile(r"```.*?```|~~~.*?~~~|`[^`\n]*`|^[ \t]*>.*$", re.DOTALL | re.MULTILINE)
+FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,}).*?^[ \t]{0,3}\1[`~]*[ \t]*$", re.DOTALL | re.MULTILINE)
+SPAN = re.compile(r"(`+)[^`].*?(?<!`)\1(?!`)|(`+)`\2", re.DOTALL)
+LINE_MARKUP = re.compile(r"^(?:[ \t]*>.*|(?: {4}|\t).*)$", re.MULTILINE)  # a quote line, an indented code line
 
 
 def plain(body: str) -> str:
-    """The comment's own words: fenced code, inline code and blockquote lines removed. Text inside them is quoted or an
-    example, not the item's status, and a bracket inside inline code would move the description's bracket depth."""
-    return MARKUP.sub(" ", body)
+    """The comment's own words: fenced code, code spans of any backtick length, blockquote lines and indented code
+    lines removed. Text inside them is quoted or an example, not the item's status, and a bracket inside a code span
+    would move the description's bracket depth. A fence runs to a closing fence of the same character and at least as
+    long, or to the end of the comment if it is never closed; the line rules never cross a line, so a quote cannot
+    swallow a later `Closes:` line."""
+    body = FENCE.sub(" ", body)
+    body = re.sub(r"^[ \t]{0,3}(`{3,}|~{3,}).*\Z", " ", body, flags=re.DOTALL | re.MULTILINE)  # an unclosed fence
+    body = SPAN.sub(" ", body)
+    return LINE_MARKUP.sub(" ", body)
 
 # A `Finishes` sentence starts at the start of the comment or after a full stop and a space, at bracket depth zero: a
 # full stop inside the item's description ("(follow-up (x). Finishes #2 later)") is not a sentence boundary, and nor is
@@ -36,7 +44,7 @@ def plain(body: str) -> str:
 # number). Words after it ("and #2 stays open", "#2 does not finish") mean the comment is not the plain list the real
 # comments use, so the whole sentence closes nothing: a missed finish leaves an issue open for a person, and a false
 # one closes it wrongly. All six real positive comments of 2026-12-20 to 2026-12-31 fit this shape.
-FINISHES = re.compile(r"(?:\A|(?<=\.)\s+)Finishes\s+((?:#\d+(?:\s*,\s*(?:and\s+)?|\s+and\s+)?)+)(?=[.:](?:\s|$)|\s*$)", re.IGNORECASE)
+FINISHES = re.compile(r"(?:\A|(?<=\.)\s+)Finishes\s+(#\d+(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)#\d+)*)(?=[.:](?:\s|$)|\s*$)", re.IGNORECASE)
 
 
 # The machine line (process spec, "The batch pull request"): `Closes: #1 #2, #3` on a line of its own, or `Closes: none`.
@@ -44,7 +52,7 @@ FINISHES = re.compile(r"(?:\A|(?<=\.)\s+)Finishes\s+((?:#\d+(?:\s*,\s*(?:and\s+)
 # `Closes:` line it alone decides the issues and the `Finishes` sentence is not read; a comment without one is read as
 # the twelve real comments of 2026-12-20 to 2026-12-31 are, by FINISHES.
 CLOSES = re.compile(r"^[ \t]*Closes:[ \t]*(.*?)[ \t]*$", re.IGNORECASE | re.MULTILINE)
-CLOSES_LIST = re.compile(r"(?:#\d+(?:[ \t]*,[ \t]*|[ \t]+)?)+")
+CLOSES_LIST = re.compile(r"#\d+(?:(?:[ \t]*,[ \t]*|[ \t]+)#\d+)*")
 
 
 def _closes_lines(text: str) -> list[int] | None:
@@ -178,11 +186,20 @@ def _owner() -> str:
     return _json(["gh", "api", "user"])["login"]
 
 
-def _repo() -> str | None:
-    """`owner/name` of `origin`, so an item link to another repository is not read as a pull request here."""
+def repo_of(url: str) -> str:
+    """`owner/name` from an origin URL. A URL that is not a GitHub repository raises, because without the repository an
+    item link to another repository would be read as a pull request here, and a failed lookup decides nothing."""
+    m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?\s*$", (url or "").strip())
+    if not m:
+        raise RuntimeError(f"cannot read a GitHub repository from the URL of origin ({(url or '').strip()[:60]!r})")
+    return m.group(1)
+
+
+def _repo() -> str:
     out, why = _run(["git", "remote", "get-url", "origin"])
-    m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?\s*$", out or "")
-    return m.group(1) if m and not why else None
+    if why:
+        raise RuntimeError(why)
+    return repo_of(out)
 
 
 def integration_branches(ls_remote: str, *, only: str | None = None) -> list[tuple[str, str]]:
