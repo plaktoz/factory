@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "factory/job-state.schema.json",
+  "title": "job-state",
+  "description": "~/.factory/jobs/<id>.json: one job's last run, written only by that job's wrapper under its lock (module 16). The tick only reads it.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "last_slot": {"description": "The slot the last run was for, an ISO local time with offset. Null before the first run.", "type": ["string", "null"]},
+    "last_started": {"type": ["string", "null"]},
+    "last_finished": {"description": "Null while the run is in progress or after a crash mid-run.", "type": ["string", "null"]},
+    "last_exit": {"type": ["integer", "null"]},
+    "reason": {"description": "Why the last run failed: exit, timeout, no_cwd, not_found, or null on success.",
+               "enum": ["exit", "timeout", "no_cwd", "not_found", null]}
+  },
+  "required": ["schema_version", "id", "last_slot", "last_started", "last_finished", "last_exit", "reason"],
+  "additionalProperties": false
+}
