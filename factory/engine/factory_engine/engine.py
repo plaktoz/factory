@@ -1983,6 +1983,7 @@ class Engine:
         its merge review and ends only when GitHub merges or closes the pull request; any other sink ends the run."""
         opening = run.pr is None and delivery.sink_of(run) in ("pull_request", "doc")
         if opening:  # the verdict is in the pull request body from the start (owner decision D1, 2026-11-21)
+            self._write_adr(run, run_dir)  # before the verdict and the summary, so both see the ADR in the diff (#510)
             delivery.evaluate_merge(run_dir, self.cfg, changed=delivery.changed_since_base(run, self.cfg), ci="pending")
         self._record_plugins_off(run, run_dir)
         summary.render_summary(run_dir, usage_mod.summarize([run_dir]), base=(self.cfg.repo or {}).get("base_branch", "main"),
@@ -2020,6 +2021,17 @@ class Engine:
         state.write_run(run_dir, run, lock=lock)
         state.append_event(run_dir, "run_done", sink=sink.sink, target=sink.target)
         return result
+
+    @staticmethod
+    def _write_adr(run: Run, run_dir: Path) -> None:
+        """Commit the ADR of an approved architecture decision to the run's branch, so the pull request carries it (#510).
+        A decision whose packet or choices changed after the answer gives none, as it gives the builders no choice line.
+        A repeat writes the same text, so `write_adr` stages nothing and adds no second commit."""
+        if run.branch is None or delivery.sink_of(run) != "pull_request":
+            return
+        visit = decisions.latest_visit(run, wf_mod.ARCHITECTURE_STAGE)
+        if decisions.chosen_lines(decisions.try_read(decisions.decision_path(run_dir, wf_mod.ARCHITECTURE_STAGE, visit))):
+            delivery.write_adr(run_dir, run.worktree)
 
     def _record_plugins_off(self, run: Run, run_dir: Path) -> None:
         """A `plugin_off` event for each plugin that names the run's workflow and is off, with the reason, so the summary
