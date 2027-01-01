@@ -227,7 +227,7 @@ class HookTest(unittest.TestCase):
         outcome = self.tmp / "outcome.tsv"
         outcome.write_text("docs/insights/2026-12-24-kept.md\tok\n"
                            "docs/insights/2026-12-24-bad.md\tholds a machine path\n")
-        self.run_cli("back", str(self.repo), str(outcome))
+        self.run_cli("back", str(self.repo), "--finished", str(outcome))
         back = {e["text"]: e.get("refused") for e in self.spooled()}
         self.assertEqual(back, {"- spooled while the run works": None,
                                 "- refused": "2026-12-24-bad.md: holds a machine path",
@@ -238,6 +238,37 @@ class HookTest(unittest.TestCase):
         self.run_cli("take", str(self.repo), str(copy))
         self.run_cli("back", str(self.repo))
         self.assertEqual(len(self.spooled()), 4)
+
+    def _judged_batch(self):
+        """A batch of one kept and one dropped entry, judged and written; returns the outcome file of a pushed run."""
+        self.add(assistant(block("- kept one"), block("- dropped one")))
+        self.hook()
+        h = {e["text"]: e["hash"] for e in self.spooled()}
+        self.run_cli("take", str(self.repo), str(self.tmp / "copy.jsonl"))
+        judge = self.judge_out([
+            {"hash": h["- kept one"], "keep": True, "slug": "kept", "body": "Kept.", "evidence": ["PR #1"]},
+            {"hash": h["- dropped one"], "keep": False, "reason": "not specific"}])
+        self.run_cli("write", str(self.repo), str(judge), "2026-12-24")
+        outcome = self.tmp / "outcome.tsv"
+        outcome.write_text("docs/insights/2026-12-24-kept.md\tok\n")
+        return outcome
+
+    def test_a_run_that_did_not_finish_hands_the_drops_back_with_the_rest(self):  # #522
+        outcome = self._judged_batch()
+        self.run_cli("back", str(self.repo), str(outcome))  # e.g. the push failed: no --finished
+        self.assertEqual(sorted(e["text"] for e in self.spooled()), ["- dropped one"])
+
+    def test_a_finished_run_with_nothing_to_push_settles_its_drops(self):  # #522
+        self._judged_batch()
+        empty = self.tmp / "empty.tsv"
+        empty.write_text("")
+        self.run_cli("back", str(self.repo), "--finished", str(empty))
+        self.assertEqual([e["text"] for e in self.spooled()], ["- kept one"])  # its file did not go out
+
+    def test_a_finished_run_that_pushed_settles_the_drops_and_the_files_that_went_out(self):  # #522
+        outcome = self._judged_batch()
+        self.run_cli("back", str(self.repo), "--finished", str(outcome))
+        self.assertEqual(self.spooled(), [])
 
     def test_a_failed_or_prose_judging_run_writes_nothing(self):
         self.add(assistant(block("- one")))
@@ -252,7 +283,7 @@ class HookTest(unittest.TestCase):
         h = json.loads((self.tmp / "copy.jsonl").read_text())["hash"]
         judge = self.judge_out([], text='Here [as asked]:\n[{"hash": "%s", "keep": false, "reason": "r"}]\nDone.' % h)
         self.assertEqual(self.run_cli("write", str(self.repo), str(judge), "2026-12-24").stdout, "")
-        self.run_cli("back", str(self.repo))
+        self.run_cli("back", str(self.repo), "--finished")
         self.assertEqual(self.spooled(), [])
 
     def test_settings_run_the_hook_async_on_stop_and_session_end_beside_the_gates(self):
@@ -481,6 +512,27 @@ class DailyTest(unittest.TestCase):
         self.assertEqual(len(spool.read_text().splitlines()), 1)
         self.assertEqual(len(self.messages()), 1)
         self.assertIn("exit 3", self.messages()[0])  # the judge's status, not handback's (fifteenth review)
+
+    def test_drops_go_back_when_the_run_fails_after_judging_and_stay_out_when_it_finishes(self):  # #522
+        spool = self.spool("- drop this one", "- first insight")
+        r = self.daily("stray")  # judged, then a file outside docs/insights changed: the whole batch goes back
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(len(spool.read_text().splitlines()), 2)
+        git(self.repo, "checkout", "-q", "--", ".")
+        spool.write_text("")
+        self.spool("- drop this one", "- leaky someone@example.com")
+        r = self.daily()  # finished, nothing to push (one dropped, one refused): the drop is settled
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIsNone(self.remote_files())
+        left = [json.loads(l) for l in spool.read_text().splitlines()]
+        self.assertEqual([e["text"] for e in left], ["- leaky someone@example.com"])
+
+    def test_a_finished_run_that_pushed_settles_its_drop(self):  # #522
+        spool = self.spool("- drop this one", "- clean insight")
+        r = self.daily()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("docs/insights/2026-12-24-clean.md", self.remote_files())
+        self.assertEqual(spool.read_text(), "")
 
     def test_a_lock_held_by_a_live_run_for_over_a_day_sends_one_stalled_notice(self):
         """A judging run that stalls holds the lock with a live pid; each later day must say the job is stalled, not

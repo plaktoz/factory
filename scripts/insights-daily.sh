@@ -31,8 +31,10 @@ cleanup() {
   fi
 }
 
-# Hand the batch back to the spool. With an outcome file, the entries it settles stay out.
-handback() { python3 -I "$HOOK" back "$wt" ${1:+"$1"} || say "could not hand the batch back to the spool"; }
+# Hand the batch back to the spool. With an outcome file, the entries it settles stay out. The judge's drops stay out only
+# with --finished, which a run passes once it judged and checked to the end (it may have had nothing to push); a run that
+# failed earlier hands the drops back with the rest (issue #522).
+handback() { python3 -I "$HOOK" back "$wt" "$@" || say "could not hand the batch back to the spool"; }
 
 judge_prompt() {
   cat <<EOF
@@ -128,7 +130,7 @@ run() {
   done
   local note=""; [ ${#refused[@]} -gt 0 ] && note="; refused ${refused[*]} (kept in the spool with the reason)"
   if [ ${#passed[@]} -eq 0 ]; then
-    handback "$outcome"; [ -n "$note" ] && say "no insight passed the check$note"; return 0
+    handback --finished "$outcome"; [ -n "$note" ] && say "no insight passed the check$note"; return 0
   fi
 
   local run_id; run_id="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("session_id") or "unknown")' "$judged")"
@@ -148,7 +150,7 @@ run() {
     { handback "$outcome"; say "could not write the cost file; nothing was pushed"; return 1; }
   git -C "$wt" push -q origin "HEAD:refs/heads/$BRANCH" || { handback "$outcome"; say "push of $BRANCH failed"; return 1; }
   for f in "${passed[@]}"; do printf '%s\tok\n' "$f" >>"$outcome"; done
-  handback "$outcome"
+  handback --finished "$outcome"
 
   local body; body="$(pr_body "$rv" "$OUT/$DATE-review" "$wt")"
   local url; url="$(cd "$wt" && gh pr create --base main --head "$BRANCH" --title "Insights of $DATE" --body "$body")" || {
