@@ -120,6 +120,18 @@ def test_doctor_has_no_dashboard_warning_for_a_running_dashboard(home):
         listener.close()
 
 
+def test_port_holder_finds_lsof_when_the_path_has_no_sbin(monkeypatch):
+    """launchd's PATH is /opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin; macOS keeps lsof in /usr/sbin (#511)."""
+    monkeypatch.setenv("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    try:
+        assert cli.port_holder(listener.getsockname()[1]).endswith(f"(pid {os.getpid()})")
+    finally:
+        listener.close()
+
+
 def test_doctor_names_the_program_that_holds_the_dashboard_port(home):
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
