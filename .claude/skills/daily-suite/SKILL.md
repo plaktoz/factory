@@ -26,4 +26,3 @@ Two lists beside the engine's `tests/conftest.py` mark tests, so one file holds 
 - Send one message a run: `ok` on a pass, the failure otherwise. A day with no message means the check did not run.
 - It never edits, commits or pushes. It reads `origin/main` and writes only under `~/.factory/daily-suite/`.
 - One run at a time (a lock folder). A second start exits at once.
-- `.claude/skills/winston-wolf/run.sh` is a stub left from the rename (#452): it runs this check for the job installed under the old name. Delete it once `com.factory.daily-suite` is loaded and has sent its first message.

@@ -1,0 +1,191 @@
+{
+  "task": "remove-winston-wolf-stub",
+  "branch": "plaktoz/remove-winston-wolf-stub",
+  "base": "origin/main",
+  "sessions": [
+    "d53335e6-a704-4cd5-adb3-c8958c306c6c"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 0
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "issues-359-511-2027-01-01"
+  ],
+  "time": {
+    "wall_s": 7948.9,
+    "buckets": {
+      "think_reply": 592.4,
+      "investigate": 373.9,
+      "github": 108.2,
+      "wait_reply": 1990.7,
+      "build_product": 9.6,
+      "run_tests": 128.7,
+      "commit_hooks": 38.4,
+      "records_checks": 107.1,
+      "mixed_shell": 117.7,
+      "wait_machine": 9.5,
+      "push_hooks": 7.8,
+      "away": 4464.7
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 202,
+      "output": 69316,
+      "cache_creation": 959238,
+      "cache_read": 8875024
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 626067,
+        "reread": 3212415
+      },
+      "github": {
+        "new": 193921,
+        "reread": 892178
+      },
+      "think_reply": {
+        "new": 111012,
+        "reread": 1442862
+      },
+      "build_product": {
+        "new": 9515,
+        "reread": 373884
+      },
+      "run_tests": {
+        "new": 48556,
+        "reread": 320931
+      },
+      "commit_hooks": {
+        "new": 7131,
+        "reread": 409814
+      },
+      "records_checks": {
+        "new": 20629,
+        "reread": 1263194
+      },
+      "mixed_shell": {
+        "new": 8385,
+        "reread": 704590
+      },
+      "push_hooks": {
+        "new": 3540,
+        "reread": 255156
+      }
+    }
+  },
+  "prompts": {
+    "harness": 2,
+    "instruction": 6,
+    "handoff": 2,
+    "deliver": 2
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 8,
+    "slow": []
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 8.2,
+    "PostToolUse": 6.1,
+    "PostToolBatch": 5.8,
+    "Stop": 3.6
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 4,
+      "s": 445.1
+    },
+    "finished": {
+      "n": 4,
+      "s": 1545.7
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 14,
+      "s": 178.8,
+      "pure_calls": 1,
+      "pure_s": 2.7
+    },
+    "gh pr list": {
+      "calls": 1,
+      "s": 3.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 8,
+      "s": 15.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 1,
+      "s": 1.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 7,
+      "s": 120.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 8,
+      "s": 49.0,
+      "pure_calls": 1,
+      "pure_s": 1.1
+    },
+    "records": {
+      "calls": 16,
+      "s": 173.5,
+      "pure_calls": 1,
+      "pure_s": 0.2
+    },
+    "git push": {
+      "calls": 3,
+      "s": 16.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 2,
+      "s": 13.9,
+      "pure_calls": 1,
+      "pure_s": 2.7
+    },
+    "gh pr merge": {
+      "calls": 2,
+      "s": 145.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 3,
+    "s": 6.6
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 1,
+      "s": 9.5
+    }
+  }
+}
