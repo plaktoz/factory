@@ -525,8 +525,9 @@ print(r.stderr, end="", file=sys.stderr)
 sys.exit(r.returncode)
 EOF
 echo "exit $?"
-# the shell form: the same line your job runs, with the prompt "say ok" and an empty environment
-env -i HOME="$HOME" PATH=/usr/bin:/bin:/opt/homebrew/bin /bin/zsh -c 'source ~/.config/env.sh &amp;&amp; claude -p "say ok"' &lt; /dev/null</pre></div><button class="tick" type="button">Mark done</button></div></li>
+# ONLY if your job is the zsh -c form (its command starts with zsh): the same line it runs, with "say ok"
+P=$(plutil -extract EnvironmentVariables.PATH raw -o - ~/Library/LaunchAgents/com.factory.tick.plist)   # the PATH the job gets
+env -i HOME="$HOME" PATH="$P:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin" /bin/zsh -c 'source ~/.config/env.sh &amp;&amp; claude -p "say ok"' &lt; /dev/null</pre></div><button class="tick" type="button">Mark done</button></div></li>
     <li><div><span>Install the tick once. One entry serves every job and every repo. The entry copies your current <code>PATH</code>, so run this from a normal shell.</span>
       <div class="code"><pre>factory schedule install --every 10m
 launchctl bootout gui/$(id -u)/com.factory.tick 2>/dev/null   # a loaded entry keeps its old PATH until it is removed
@@ -537,6 +538,13 @@ H="$(/usr/bin/plutil -extract EnvironmentVariables.FACTORY_HOME raw -o - ~/Libra
 cat "$H/jobs/kb-daily.json"
 tail "$H/logs/job-kb-daily.log"</pre></div><button class="tick" type="button">Mark done</button></div></li>
   </ol>
+  <h4>How a job gets triggered</h4>
+  <ol class="steps">
+    <li><div><span><b>launchd</b> runs <code>factory tick --all-repos</code> every 10 minutes. <code>factory schedule install</code> writes that entry to <code>~/Library/LaunchAgents/com.factory.tick.plist</code>, with <code>StartInterval</code>, and the <code>PATH</code> and <code>FACTORY_HOME</code> you had when you ran it. It is one entry, for every job and every repo.</span></div></li>
+    <li><div><span><b>The tick's jobs pass</b> runs first, before it syncs any repo. It reads <code>jobs.yaml</code> from the factory home, and for each job asks whether a slot is due now. A due job gets a detached wrapper, <code>python -m factory_launcher.jobrun &lt;id&gt; &lt;slot&gt;</code>. The tick does not wait for it.</span></div></li>
+    <li><div><span><b>The wrapper</b> takes the job's own lock (<code>~/.factory/jobs/&lt;id&gt;.lock</code>), checks the slot again, and only then writes the state file. It runs the command in the job's <code>cwd</code> with the job's environment, appends the output to <code>~/.factory/logs/job-&lt;id&gt;.log</code>, and sends the notification if <code>notify</code> asks for one.</span></div></li>
+  </ol>
+  <p class="muted">A job that has not fired yet has no state file, so a missing <code>jobs/&lt;id&gt;.json</code> means the tick has not started it, not that it failed.</p>
   <ul class="tight">
     <li><b>Cron.</b> <code>{cron: "30 7 * * 1-5"}</code> takes five fields in local time: minute, hour, day of month, month, weekday. It does not take <code>@daily</code> or a seconds field, and a file with one that never matches (<code>0 0 31 2 *</code>) is refused. When you set both day of month and weekday, a day matches if either one does, which is how cron works. Catch-up, <code>late_minutes</code> and the daylight-saving rules are the same as for <code>at</code>.</li>
     <li><b>Catch-up.</b> A slot missed while the machine slept runs once, if it is at most <code>late_minutes</code> old (default 720). An older slot is skipped and logged as <code>job_missed</code> in <code>tick.log</code>. A slot that ran and failed is not run again.</li>

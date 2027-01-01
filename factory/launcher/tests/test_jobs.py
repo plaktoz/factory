@@ -427,3 +427,16 @@ def test_a_cron_slot_is_found_when_the_clock_went_back_three_hours():
     d = jobs.decide(cron, None, now, tz=casey)
     assert isinstance(d, Due) and d.slot.utcoffset() == timedelta(hours=11)
     assert d == jobs.decide(at, None, now, tz=casey)
+
+
+def test_a_cron_slot_is_found_across_an_offset_change_that_starts_and_ends_between_daily_samples():
+    # A zone whose DST starts and ends inside one day, so each day-sized sample reads the same offset. Hourly samples
+    # see the change; cron must then find today's 05:30 as `at` does.
+    from dateutil.tz import tzstr
+    zone = tzstr("STD0DST-3,M3.2.0/0,M3.2.0/6")
+    cron = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("30 5 * * *"), timeout_minutes=90,
+               late_minutes=45)
+    at = _at(5, 30, late_minutes=45)
+    now = datetime(2027, 3, 14, 3, 10, tzinfo=zone, fold=1)
+    assert jobs.decide(cron, None, now, tz=zone) == jobs.decide(at, None, now, tz=zone)
+    assert isinstance(jobs.decide(cron, None, now, tz=zone), Due)

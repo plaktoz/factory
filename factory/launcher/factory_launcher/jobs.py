@@ -229,9 +229,10 @@ def _latest_cron_slot(when: Cron, now: datetime, tz: tzinfo | None) -> datetime 
     local = now.astimezone(tz)
     wall = local.replace(tzinfo=None, second=0, microsecond=0)
     floor = wall - timedelta(days=_LOOK_BACK_DAYS)
-    offsets = [(now - timedelta(days=k)).astimezone(tz).utcoffset() for k in range(_LOOK_BACK_DAYS + 1)]
-    back = max(max(offsets) - local.utcoffset(), timedelta(0)) + timedelta(hours=1)
-    walk = croniter(when.expr, wall + back)
+    # A zone can change offset at any hour, so sample every hour of the window, not once a day.
+    offsets = [(now - timedelta(hours=h)).astimezone(tz).utcoffset() for h in range(_LOOK_BACK_DAYS * 24 + 1)]
+    back = max(max(offsets) - local.utcoffset(), timedelta(0))  # the offset the clock fell, if it fell at all
+    walk = croniter(when.expr, wall + back + timedelta(minutes=1))  # one minute past now, as `at` includes the current minute
     best: datetime | None = None
     best_wall = wall
     while True:
