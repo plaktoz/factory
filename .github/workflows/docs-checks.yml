@@ -54,10 +54,21 @@ jobs:
 
       # Issue #399: a branch that loses a test or an assertion fails here, not only in task-record.py write, which
       # runs the guard only on the session that writes the cost file. Needs git history only (fetch-depth 0 above).
-      # A deliberate deletion fails this step, because the `--allow-test-loss` escape hatch is only in task-record.py
-      # write and CI does not run it (decision test-loss-needs-a-stated-reason).
+      # Decision test-loss-needs-a-stated-reason: a justified loss passes when the branch's committed cost file
+      # records `test_loss_allowed` with a reason. Only a `LOST` line can be waived; a crash of the guard fails.
       - name: test guard
-        run: python3 -I scripts/test-guard.py
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          out=$(python3 -I scripts/test-guard.py 2>&1); rc=$?
+          printf '%s\n' "$out"
+          [ "$rc" -eq 0 ] && exit 0
+          printf '%s\n' "$out" | grep -q '^LOST ' || { echo "test guard: the guard failed to run"; exit 1; }
+          cost="docs/retro/${BRANCH//\//-}.json"
+          if python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])).get("test_loss_allowed"); sys.exit(0 if isinstance(r, str) and r.strip() else 1)' "$cost" 2>/dev/null; then
+            echo "test guard: the losses are waived by the reason recorded in $cost"; exit 0
+          fi
+          echo "test guard: the branch lost a test or assertion and $cost records no reason"; exit 1
 
       # Every test file under .claude/skills and .claude/hooks, found by name, so a new skill's or hook's tests run
       # without a new line here.

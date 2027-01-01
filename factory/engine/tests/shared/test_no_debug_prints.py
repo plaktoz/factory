@@ -5,6 +5,8 @@ an `if __name__ == "__main__":` block, which is a module's command-line entry po
 import ast
 from pathlib import Path
 
+import pytest
+
 import factory_engine
 
 ENGINE_DIR = Path(factory_engine.__file__).parent
@@ -12,13 +14,19 @@ PRINTING_MODULES = {"cli.py", "plugin_runner.py"}
 
 
 def _is_main_guard(node: ast.AST) -> bool:
-    return (isinstance(node, ast.If) and isinstance(node.test, ast.Compare)
-            and isinstance(node.test.left, ast.Name) and node.test.left.id == "__name__")
+    """Exactly `if __name__ == "__main__":` (not `!=`, not another string, not another name)."""
+    test = node.test if isinstance(node, ast.If) else None
+    return (isinstance(test, ast.Compare) and isinstance(test.left, ast.Name) and test.left.id == "__name__"
+            and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq)
+            and len(test.comparators) == 1 and isinstance(test.comparators[0], ast.Constant)
+            and test.comparators[0].value == "__main__")
 
 
 def _print_calls(path: Path) -> list[int]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    in_main = {id(n) for top in ast.walk(tree) if _is_main_guard(top) for n in ast.walk(top)}
+    # Only the body of a top-level entry point is exempt. Its `else` runs on import and is not exempt, and a
+    # main-style test inside a function is a debug branch.
+    in_main = {id(n) for top in tree.body if _is_main_guard(top) for stmt in top.body for n in ast.walk(stmt)}
     return [n.lineno for n in ast.walk(tree)
             if id(n) not in in_main
             and isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print"]
@@ -52,3 +60,29 @@ def test_a_print_in_a_function_beside_a_main_block_is_still_a_debug_print(tmp_pa
     mixed.write_text('def route():\n    print("GATE_FAIL")\n\nif __name__ == "__main__":\n    print("ok")\n',
                      encoding="utf-8")
     assert _print_calls(mixed) == [2]
+
+
+# The near misses: each one looks like an entry point and must still be reported.
+@pytest.mark.parametrize("guard", [
+    'if __name__ == "foo":',            # another string
+    'if __name__ != "__main__":',       # negated
+    'if __name__ in ("__main__",):',    # membership, not equality
+    'if "__main__" == __name__ == "x":',  # chained comparison
+    'if other == "__main__":',          # another name
+])
+def test_a_near_miss_of_the_main_guard_is_not_exempt(tmp_path, guard):
+    f = tmp_path / "near.py"
+    f.write_text(f'{guard}\n    print("debug")\n', encoding="utf-8")
+    assert _print_calls(f) == [2]
+
+
+def test_the_else_of_a_main_guard_runs_on_import_and_is_not_exempt(tmp_path):
+    f = tmp_path / "else.py"
+    f.write_text('if __name__ == "__main__":\n    pass\nelse:\n    print("import-time")\n', encoding="utf-8")
+    assert _print_calls(f) == [4]
+
+
+def test_a_main_guard_nested_in_a_function_is_not_exempt(tmp_path):
+    f = tmp_path / "nested.py"
+    f.write_text('def d():\n    if __name__ == "__main__":\n        print("hidden")\n', encoding="utf-8")
+    assert _print_calls(f) == [3]
