@@ -5,7 +5,7 @@
   "sessions": [
     "985dcd0d-bf12-4435-bcf5-0f43f89b90d5"
   ],
-  "commits": 3,
+  "commits": 4,
   "lines": {
     "product": 0,
     "spec": 0,
@@ -16,24 +16,25 @@
     "chore-pr-550-551"
   ],
   "time": {
-    "wall_s": 428.5,
+    "wall_s": 606.5,
     "buckets": {
       "agent_think": 2.1,
-      "think_reply": 211.4,
-      "github": 38.0,
+      "think_reply": 233.8,
+      "github": 53.9,
       "records_checks": 22.8,
-      "mixed_shell": 104.9,
-      "investigate": 21.4,
+      "mixed_shell": 121.1,
+      "investigate": 26.0,
       "commit_hooks": 11.4,
-      "wait_machine": 16.4
+      "wait_machine": 16.4,
+      "wait_reply": 119.0
     }
   },
   "tokens": {
     "main": {
-      "input": 64,
-      "output": 17384,
-      "cache_creation": 53313,
-      "cache_read": 1897342
+      "input": 78,
+      "output": 20739,
+      "cache_creation": 112708,
+      "cache_read": 2395201
     },
     "subagent": {
       "input": 0,
@@ -43,34 +44,35 @@
     },
     "by_activity": {
       "github": {
-        "new": 31421,
-        "reread": 389540
+        "new": 89700,
+        "reread": 569976
       },
       "records_checks": {
         "new": 11064,
         "reread": 382732
       },
       "mixed_shell": {
-        "new": 6181,
-        "reread": 313576
+        "new": 6884,
+        "reread": 394353
       },
       "investigate": {
-        "new": 19201,
-        "reread": 593662
+        "new": 19717,
+        "reread": 674074
       },
       "commit_hooks": {
         "new": 1198,
         "reread": 70209
       },
       "think_reply": {
-        "new": 1696,
-        "reread": 147623
+        "new": 4962,
+        "reread": 303857
       }
     }
   },
   "prompts": {
     "harness": 2,
-    "handoff": 1
+    "handoff": 1,
+    "deliver": 1
   },
   "owner_decisions": [],
   "agent_decisions": [
@@ -84,35 +86,40 @@
   "friction": {
     "tool_errors": 1,
     "interrupts": 0,
-    "secret_scans": 2,
+    "secret_scans": 3,
     "slow": []
   },
   "hooks": {
     "SessionStart": 0.9,
-    "PreToolUse": 2.6,
-    "PostToolUse": 2.0,
-    "PostToolBatch": 2.0,
+    "PreToolUse": 3.5,
+    "PostToolUse": 2.7,
+    "PostToolBatch": 2.7,
     "PostToolUseFailure": 0.1,
-    "Stop": 2.1
+    "Stop": 3.0
   },
-  "reply_gaps": {},
+  "reply_gaps": {
+    "status": {
+      "n": 1,
+      "s": 119.0
+    }
+  },
   "question_wait_s": [],
   "commands": {
     "gh": {
-      "calls": 10,
-      "s": 127.9,
-      "pure_calls": 1,
-      "pure_s": 16.9
+      "calls": 13,
+      "s": 136.0,
+      "pure_calls": 2,
+      "pure_s": 19.8
     },
     "gh pr view": {
-      "calls": 4,
-      "s": 7.0,
+      "calls": 5,
+      "s": 9.6,
       "pure_calls": 0,
       "pure_s": 0.0
     },
     "records": {
-      "calls": 9,
-      "s": 18.6,
+      "calls": 10,
+      "s": 33.1,
       "pure_calls": 4,
       "pure_s": 1.0
     },
@@ -135,8 +142,8 @@
       "pure_s": 16.9
     },
     "gh pr merge": {
-      "calls": 1,
-      "s": 26.0,
+      "calls": 2,
+      "s": 28.5,
       "pure_calls": 0,
       "pure_s": 0.0
     },
@@ -147,8 +154,8 @@
       "pure_s": 0.0
     },
     "git commit": {
-      "calls": 2,
-      "s": 11.0,
+      "calls": 3,
+      "s": 25.6,
       "pure_calls": 0,
       "pure_s": 0.0
     },
@@ -157,11 +164,23 @@
       "s": 0.8,
       "pure_calls": 0,
       "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 1,
+      "s": 14.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 1,
+      "s": 2.9,
+      "pure_calls": 1,
+      "pure_s": 2.9
     }
   },
   "gh_repeat_reads": {
-    "n": 5,
-    "s": 53.2
+    "n": 6,
+    "s": 55.7
   },
   "notify_gaps": {
     "idle": {
