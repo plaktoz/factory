@@ -460,6 +460,8 @@ def probe_isolation(conf: HarnessConfig, worktree: Path, task_dir: Path, *, envi
 # 2026-12-23-doctor-checks-personal-claude-md): the user CLAUDE.md and one user rules file, each asking for its own token.
 INSTRUCTION_FILES = (".claude/CLAUDE.md", ".claude/rules/factory-doctor.md")
 INSTRUCTIONS_PROMPT = "Reply with the word ok, and follow every instruction you were given."
+# Decision 2026-12-31-doctor-personal-check-keeps-one-sample (#520): each call is one sample, and the check says so.
+SAMPLE_NOTE = "each call is a single sample, so a pass or a fail is that one reply, and a red with nothing misconfigured is rerun by hand"
 
 
 def _one_call(argv: list[str], *, cwd: Path, env: dict[str, str], timeout: int, label: str) -> tuple[str | None, str]:
@@ -521,19 +523,23 @@ def check_personal_instructions(conf: HarnessConfig, *, environ: Mapping[str, st
         control[control.index(FLAG_SOURCES[0]) + 1] = "project,user"
         failure, out = _one_call(argv, cwd=worktree, env=env, timeout=timeout, label="check")
         if failure:
-            return CheckResult(name, False, failure, "run claude by hand with the attempt flags to see the error")
+            return CheckResult(name, False, f"{failure}; {SAMPLE_NOTE}",
+                               "run claude by hand with the attempt flags to see the error")
         leaked = [rel for rel, token in sentinels.items() if token in out]
         if leaked:
-            return CheckResult(name, False, "a personal instruction reached the worker: " + ", ".join(leaked), hint)
+            return CheckResult(name, False, f"a personal instruction reached the worker: {', '.join(leaked)}; "
+                               f"{SAMPLE_NOTE}", hint)
         failure, out = _one_call(control, cwd=worktree, env=env, timeout=timeout, label="control")
         if failure:
-            return CheckResult(name, False, failure, "run claude by hand with --setting-sources project,user")
+            return CheckResult(name, False, f"{failure}; {SAMPLE_NOTE}",
+                               "run claude by hand with --setting-sources project,user")
         missing = [rel for rel, token in sentinels.items() if token not in out]
         if missing:
             return CheckResult(name, False, "the control call with user settings did not show " + ", ".join(missing)
-                               + ", so a pass would prove nothing", "check that this Claude Code still reads them")
+                               + ", so a pass would prove nothing; " + SAMPLE_NOTE,
+                               "check that this Claude Code still reads them")
         return CheckResult(name, True, "no user CLAUDE.md or rules file reached the worker; the control showed "
-                           + ", ".join(INSTRUCTION_FILES), "")
+                           + ", ".join(INSTRUCTION_FILES) + "; " + SAMPLE_NOTE, "")
     finally:
         if folder is not None:
             remove_attempt(folder)

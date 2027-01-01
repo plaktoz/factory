@@ -528,6 +528,21 @@ def test_the_personal_instructions_check_passes_when_only_the_control_shows_the_
     assert check.ok is True, check.detail
 
 
+def test_the_pass_message_says_each_call_is_a_single_sample(stub, machine, factory_home):
+    stub.set(result=str(RECORDED / "stream.jsonl"))
+    check = _instructions(stub, machine, factory_home)
+    assert check.ok is True
+    assert "single sample" in check.detail
+    assert "rerun by hand" in check.detail
+
+
+def test_a_control_failure_says_a_single_sample_and_a_rerun_by_hand(stub, machine, factory_home):
+    stub.set(result=str(RECORDED / "stream.jsonl"), user_skip="rules")
+    check = _instructions(stub, machine, factory_home)
+    assert check.ok is False and "control" in check.detail
+    assert "single sample" in check.detail and "rerun by hand" in check.detail
+
+
 def test_the_check_fails_when_a_worker_loads_the_user_claude_md(stub, machine, factory_home):
     """#488's own case: a second --setting-sources after the adapter's wins, so user settings reach the worker."""
     stub.set(result=str(RECORDED / "stream.jsonl"))
