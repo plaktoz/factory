@@ -227,13 +227,17 @@ def repo_of(url: str) -> str:
     request here, and a failed lookup decides nothing."""
     from urllib.parse import urlsplit
     url = (url or "").strip()
-    host = path = ""
+    host = path = scheme = ""
     m = SCP_URL.match(url)
-    if m and "://" not in url:
-        host, path = m.group(1), m.group(2)
+    if m and "://" not in url:  # git@github.com:o/r.git is ssh
+        host, path, scheme = m.group(1), m.group(2), "ssh"
     else:
         parts = urlsplit(url)
-        host, path = (parts.hostname or ""), parts.path
+        host, path, scheme = (parts.hostname or ""), parts.path, parts.scheme.lower()
+    # Only the transports that reach GitHub over the network. git reads file://, ftp://, git:// and http:// by their own
+    # rules, and file://github.com/o/r is the LOCAL path /o/r, whatever its host says.
+    if scheme not in ("https", "ssh"):
+        raise RuntimeError(f"origin uses {scheme or 'no'} transport, not https or ssh ({url[:60]!r})")
     path = path.lstrip("/").removesuffix(".git").rstrip("/")
     if host.lower() not in GITHUB_HOSTS or not re.fullmatch(r"[\w.-]+/[\w.-]+", path):
         raise RuntimeError(f"cannot read a GitHub repository from the URL of origin ({url[:60]!r})")
@@ -241,16 +245,21 @@ def repo_of(url: str) -> str:
 
 
 def push_repo_matches(repo: str, *, cwd: str | None = None) -> bool:
-    """True when origin's PUSH url names the same repository as its fetch url. `git push origin --delete` goes to the
-    push url, and `remote.origin.pushurl` can point anywhere, so a deletion approved for the repository the script
-    checked could land somewhere it never looked."""
-    out = subprocess.run(["git", "remote", "get-url", "--push", "origin"], capture_output=True, text=True, cwd=cwd)
-    if out.returncode != 0:
-        raise RuntimeError("git could not read origin's push URL")
-    try:
-        return repo_of(out.stdout) == repo
-    except RuntimeError:
-        return False
+    """True when EVERY push destination of origin is the repository the script checked. `git push origin --delete`
+    pushes to every push URL, and `get-url --push` prints only the first, so each one is read with `--all`. One
+    destination elsewhere, or one that is not a GitHub https or ssh URL, makes the check false."""
+    out = subprocess.run(["git", "remote", "get-url", "--push", "--all", "origin"], capture_output=True, text=True,
+                         cwd=cwd)
+    if out.returncode != 0 or not out.stdout.strip():
+        raise RuntimeError("git could not read origin's push URLs")
+    urls = out.stdout.split()
+    for url in urls:
+        try:
+            if repo_of(url) != repo:
+                return False
+        except RuntimeError:
+            return False
+    return True
 
 
 def _repo() -> str:

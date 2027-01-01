@@ -942,7 +942,7 @@ def test_a_host_that_only_contains_github_com_is_refused(url):
 
 @pytest.mark.parametrize("url", [
     "https://github.com/o/r", "https://github.com/o/r.git", "https://www.github.com/o/r", "git@github.com:o/r.git",
-    "ssh://git@github.com/o/r.git", "https://user:tok@github.com/o/r.git", "git://github.com/o/r",
+    "ssh://git@github.com/o/r.git", "https://user:tok@github.com/o/r.git",
 ])
 def test_every_real_github_form_of_origin_is_read(url):
     assert cb.repo_of(url) == "o/r"
@@ -1015,3 +1015,52 @@ def test_the_output_prints_the_delete_command_only_when_the_push_url_is_the_chec
            push_matches=lambda repo: True)
     out = capsys.readouterr().out
     assert "Delete the branch, only after the owner says so: git push origin --delete integration-x" in out, out
+
+
+# --- findings of the fifteenth adversarial review: the schemes git pushes to, and every push destination ---
+
+@pytest.mark.parametrize("url", ["file://github.com/o/r.git", "ftp://github.com/o/r", "git://github.com/o/r",
+                                 "http://github.com/o/r"])
+def test_a_scheme_other_than_https_or_ssh_is_refused(url):
+    with pytest.raises(RuntimeError, match="origin"):
+        cb.repo_of(url)
+
+
+@pytest.mark.parametrize("url", ["https://github.com/o/r.git", "ssh://git@github.com/o/r.git",
+                                 "git@github.com:o/r.git"])
+def test_https_ssh_and_scp_forms_of_github_are_read(url):
+    assert cb.repo_of(url) == "o/r"
+
+
+def test_a_file_url_with_a_github_host_is_the_local_repository_not_github(tmp_path):
+    """git reads file://github.com/o/r.git as the local path /o/r.git. The host means nothing to it."""
+    with pytest.raises(RuntimeError, match="origin"):
+        cb.repo_of("file://github.com/o/r.git")
+
+
+def test_every_push_destination_must_be_the_checked_repository(tmp_path):
+    """`git push origin --delete` goes to every push URL. `get-url --push` shows only the first, so a second one to a
+    different repository must make the check fail, not pass."""
+    import subprocess
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
+
+    g("init", "-q", "-b", "main")
+    g("remote", "add", "origin", "https://github.com/o/r.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
+    g("config", "--add", "remote.origin.pushurl", "https://github.com/o/r.git")
+    g("config", "--add", "remote.origin.pushurl", "https://github.com/other/project.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
+
+
+def test_a_push_url_with_a_file_scheme_is_refused_even_when_its_host_is_github(tmp_path):
+    import subprocess
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
+
+    g("init", "-q", "-b", "main")
+    g("remote", "add", "origin", "https://github.com/o/r.git")
+    g("config", "remote.origin.pushurl", "file://github.com/o/r.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
