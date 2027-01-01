@@ -1,0 +1,51 @@
+{
+  "task": "jobs-step",
+  "branch": "plaktoz/jobs-step",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 6,
+  "lines": {
+    "product": 1260,
+    "spec": 140,
+    "process": 0
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "prompt-workflow-2027-01-01"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2027-01-01-scheduled-jobs-in-the-launcher",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "37985a029"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {},
+  "reply_gaps": {},
+  "question_wait_s": [],
+  "commands": {},
+  "gh_repeat_reads": {
+    "n": 0,
+    "s": 0
+  },
+  "notify_gaps": {},
+  "no_session": true
+}
