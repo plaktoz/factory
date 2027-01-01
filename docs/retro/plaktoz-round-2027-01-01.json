@@ -1,0 +1,316 @@
+{
+  "task": "round-2027-01-01",
+  "branch": "plaktoz/round-2027-01-01",
+  "base": "origin/main",
+  "sessions": [
+    "35851f71-9a68-4d0f-aeda-0baa7b155762"
+  ],
+  "commits": 35,
+  "lines": {
+    "product": 513,
+    "spec": 10,
+    "process": 185
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "plan-round-2027-01-01"
+  ],
+  "time": {
+    "wall_s": 16201.4,
+    "buckets": {
+      "agent_think": 1.3,
+      "think_reply": 1986.7,
+      "github": 152.3,
+      "investigate": 628.2,
+      "wait_reply": 773.6,
+      "decision_pages": 1.4,
+      "run_tests": 1429.7,
+      "build_product": 25.5,
+      "records_checks": 179.3,
+      "commit_hooks": 149.3,
+      "wait_machine": 2035.6,
+      "away": 7947.1,
+      "deliver_chain": 177.9,
+      "mixed_shell": 591.6,
+      "edit_records": 8.2,
+      "delegate": 113.6
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 672,
+      "output": 260875,
+      "cache_creation": 3310188,
+      "cache_read": 76829644
+    },
+    "subagent": {
+      "input": 390,
+      "output": 218345,
+      "cache_creation": 1218981,
+      "cache_read": 9916145
+    },
+    "by_activity": {
+      "github": {
+        "new": 216402,
+        "reread": 3713752
+      },
+      "investigate": {
+        "new": 2418677,
+        "reread": 38313819
+      },
+      "think_reply": {
+        "new": 124509,
+        "reread": 9475091
+      },
+      "decision_pages": {
+        "new": 57688,
+        "reread": 0
+      },
+      "run_tests": {
+        "new": 1178886,
+        "reread": 14623726
+      },
+      "build_product": {
+        "new": 43628,
+        "reread": 191792
+      },
+      "records_checks": {
+        "new": 71137,
+        "reread": 4809997
+      },
+      "commit_hooks": {
+        "new": 258616,
+        "reread": 3477738
+      },
+      "deliver_chain": {
+        "new": 296373,
+        "reread": 1870914
+      },
+      "mixed_shell": {
+        "new": 65223,
+        "reread": 5217424
+      },
+      "edit_records": {
+        "new": 7286,
+        "reread": 163773
+      },
+      "delegate": {
+        "new": 260849,
+        "reread": 3425211
+      },
+      "wait_machine": {
+        "new": 10177,
+        "reread": 1462552
+      }
+    }
+  },
+  "prompts": {
+    "harness": 16,
+    "handoff": 2,
+    "instruction": 3,
+    "deliver": 1,
+    "poll": 1
+  },
+  "owner_decisions": [
+    {
+      "source": "page",
+      "id": "D1",
+      "header": "Who deletes the merged batch branch",
+      "answer": "You delete the branch by hand",
+      "day": "2027-01-01",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "high",
+      "trigger": "costly-to-reverse"
+    },
+    {
+      "source": "page",
+      "id": "D2",
+      "header": "Whether a test reads the tool's source for process calls",
+      "answer": "Keep the test removed",
+      "day": "2027-01-01",
+      "outcome": "followed",
+      "theme": "other",
+      "category": "process and records",
+      "importance": "low",
+      "trigger": "routine"
+    }
+  ],
+  "agent_decisions": [
+    {
+      "id": "adapter-rechecks-claude-args-at-start",
+      "importance": "medium",
+      "category": "code",
+      "commit": "deeea07bf"
+    },
+    {
+      "id": "doctor-personal-check-keeps-one-sample",
+      "importance": "high",
+      "category": "code",
+      "commit": "1de5a7496"
+    }
+  ],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 28,
+    "slow": [
+      [
+        120,
+        "git add docs/plans/plaktoz-round-2027-01-01.md && git commit"
+      ],
+      [
+        401,
+        "cd /Users/tianhonglee/Developer/factory-r27-lane-a/factory/e"
+      ],
+      [
+        131,
+        "cd /Users/tianhonglee/Developer/factory-r27-round && PY=/Use"
+      ],
+      [
+        150,
+        "sleep 150; date +%T; echo \"=== engine suite\"; tail -c 140 /t"
+      ],
+      [
+        183,
+        "cd /Users/tianhonglee/Developer/factory-r27-lane-b/factory/e"
+      ],
+      [
+        136,
+        "cd /Users/tianhonglee/Developer/factory-r27-round/factory/en"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 27.8,
+    "PostToolUse": 20.0,
+    "PostToolBatch": 20.0,
+    "Stop": 16.0,
+    "PostToolUseFailure": 0.2
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 2,
+      "s": 430.7
+    },
+    "asked": {
+      "n": 1,
+      "s": 173.5
+    },
+    "blocked": {
+      "n": 1,
+      "s": 169.4
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 25,
+      "s": 223.4,
+      "pure_calls": 2,
+      "pure_s": 3.0
+    },
+    "gh pr list": {
+      "calls": 4,
+      "s": 8.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 7,
+      "s": 26.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh label list": {
+      "calls": 1,
+      "s": 0.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue comment": {
+      "calls": 2,
+      "s": 9.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 54,
+      "s": 1802.1,
+      "pure_calls": 2,
+      "pure_s": 40.1
+    },
+    "records": {
+      "calls": 33,
+      "s": 595.4,
+      "pure_calls": 1,
+      "pure_s": 0.2
+    },
+    "git commit": {
+      "calls": 28,
+      "s": 416.4,
+      "pure_calls": 3,
+      "pure_s": 4.0
+    },
+    "git push": {
+      "calls": 9,
+      "s": 162.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 2,
+      "s": 12.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 2,
+      "s": 152.9,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr view": {
+      "calls": 2,
+      "s": 3.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue close": {
+      "calls": 1,
+      "s": 5.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 2,
+      "s": 2.4,
+      "pure_calls": 1,
+      "pure_s": 0.9
+    },
+    "sleep": {
+      "calls": 4,
+      "s": 258.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 1,
+      "s": 2.1,
+      "pure_calls": 1,
+      "pure_s": 2.1
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 4,
+    "s": 12.0
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 13,
+      "s": 1792.5
+    }
+  }
+}
