@@ -114,6 +114,23 @@ Result:
 - **Reading:** Consequences held one value, 3, on a complete ADR. All three scorers named the same gap, "missing: what gets harder": the Consequences section lists the work it commits to (L38) and does not repeat the costs under the chosen option (L28). The scorers named different costs as missing (8a the placeholder fields, 8b the schema change and the placeholders, 8c those two and `routed_back`), but none of them gave the section a 4.
 - **What this does not show:** it is one ADR and three scorers. Each Consequences section left the costs of the chosen option out, so the run did not test a section that repeats some costs and omits others, where 3 against 4 is a judgment about how much to repeat. Options moved by one point (5, 4, 4), and the anchor does not cover it. The anchor was not changed in this run.
 
+## Run 9: modules 7 and 16 in their new homes (task 33, D5, 2027-01-01)
+
+The design files `docs/design/modules/07-git-and-github.md` and `16-drivers.md` moved to `openspec/specs/git-and-github/spec.md` and `openspec/specs/drivers/spec.md` (PR #300), so these rows score the specs. Each was scored once by a fresh sub-agent that read only `SKILL.md` and the file (plus the dependency map), and `precheck.py` passed for both. The rule of row `2026-11-24-score-all-no-rework` (D5) asks for a recorded score, none `rework`, and each gap with who decides it. **One run is not evidence** (the rows above show scores moving by a point between runs), so these are recorded scores, not verdicts.
+
+| File | Run | Scope | Soundness | Failure | Buildability | Recommendation |
+| --- | --- | --- | --- | --- | --- | --- |
+| `openspec/specs/git-and-github/spec.md` | 1 | 4 | 4 | 4 | 4 | ready |
+| `openspec/specs/drivers/spec.md` | 1 | 4 | 4 | 4 | 3 | needs-changes |
+
+Gaps, each checked against the file and the code by the session that recorded them (2027-01-01):
+
+- **Module 7, L261:** "it is used by 4, 6B, 13, 16 and 17" leaves out 8 (the scope check) and 11, which the dependency map (`dependencies/spec.md` L170) lists. Decided by the owner of the spec (a session may fix it as record upkeep).
+- **Module 7, L306:** an empty "Acceptance criteria:" heading. Same owner.
+- **Module 7, Failure:** no timeout is stated for a hung `git` or `gh` call. Not checked against the code. The owner decides whether a timeout is in scope.
+- **Module 16, Buildability:** the spec names only `reminded` and `jobs_started` of `TickReport`, which has nine fields (`tick.py` L46 to 57), and gives no shape for an `errors` entry. The exit-code table (L338 to 346) covers 5 commands. The trailing "Acceptance criteria:" heading is empty. The owner decides whether to list the report's fields in the spec or point at `tick.py`.
+- **Module 16, Soundness:** L285 says plugins are "not built in phase 1a" while L25 tests them in the engine parser. A small tension, not checked further.
+
 ## What this shows
 
 - The weak ADR scored `rework` on both runs. The recommendation is stable for it.
@@ -125,3 +142,4 @@ Result:
 - Run the strong ADR at least twice more on the same rules to measure the spread. **Done 2026-11-21: runs 3 to 5 (table above). Consequences moved between 3 and 4 in five runs, Options stayed at 4, and the recommendation was `ready` in 1 run of 5. One point of noise on Consequences is confirmed; a `ready` from a single run is not evidence.**
 - Module 14 and the strong ADR have no "expected" label. They are baselines, not examples of a 5.
 - The gaps in modules 5, 14 and 17 are tasks for the owner. This work does not edit those files.
+- Modules 7 and 16 now have a recorded score (run 9), so D5's first clause is met: every design file has one, none is `rework`. The open gaps are listed under run 9, each with who decides it. This work edits neither spec.

@@ -1366,10 +1366,26 @@ class Engine:
             ts.status = "failed" if stage.blocking else "done"
             state.append_event(run_dir, "task_gate_failed", task_id=spec.id, attempt=ts.attempt, code=CHECK_FAILED,
                                exit_code=outcome.exit_code, gate=self._check_name(spec), stage=ts.stage)
-        elif rework.classify(outcome) == "task_retry" and rework.may_retry(ts.attempt, spec.retries):
+        elif rework.classify(outcome) == "task_retry" and rework.may_retry(self._visit_attempt(run_dir, ts), spec.retries):
             ts.status = "pending"
         else:
             ts.status = "failed"
+
+    @staticmethod
+    def _visit_attempt(run_dir: Path, ts: TaskState) -> int:
+        """The number of the task's current attempt within this visit: 1 for the first attempt since the task was
+        (re)created. `ts.attempt` counts every attempt of the run, because a question or rework resets the task and the
+        usage ledger keeps counting, so the retry limit and the feedback record's `loop` use this number (#513). The
+        visit's first attempt is the first `attempt_started` event after the task's last `task_created` event."""
+        first = None
+        for e in state.read_events(run_dir):
+            if e.data.get("task_id") != ts.task_id:
+                continue
+            if e.type == "task_created":
+                first = None
+            elif e.type == "attempt_started" and first is None:
+                first = e.data.get("attempt")
+        return ts.attempt - first + 1 if isinstance(first, int) and first <= ts.attempt else ts.attempt
 
     def _check_name(self, spec: TaskSpec) -> str:
         return gates.gate_name(GateSpec("cmd", self._command_of(spec), None, None, {}))
@@ -1628,17 +1644,18 @@ class Engine:
         `_after_tasks` blocks the run. The bad artifact goes, so the next attempt cannot pass on a stale file."""
         spec = next(s for s in self._specs(stage, run_dir, run) if s.id == task_id)
         ts = state.read_task(run_dir, task_id)
-        doc = rework.feedback_doc(from_stage=stage.id, to_stage=stage.id, result=failed, loop=ts.attempt,
+        tried = self._visit_attempt(run_dir, ts)
+        doc = rework.feedback_doc(from_stage=stage.id, to_stage=stage.id, result=failed, loop=tried,
                                   max_loops=spec.retries + 1)
         self._write_feedback(run_dir, doc, [task_id], spec.retries + 1)
         self._reset_to_checkpoint(run_dir, ts, task_id)
         (run_dir / "tasks" / task_id / "work" / (spec.out or "artifact.json")).unlink(missing_ok=True)
-        ts.status = "pending" if rework.may_retry(ts.attempt, spec.retries) else "failed"
+        ts.status = "pending" if rework.may_retry(tried, spec.retries) else "failed"
         state.write_task(run_dir, ts, lock=lock)
         if ts.status == "failed":
             routing = rework.route(run, wf, stage, "human")
             routing.reason = run.attention.summary = (
-                f"{task_id} failed its {failed.gate} gate on every attempt ({ts.attempt}): {failed.output_tail[:200]}")
+                f"{task_id} failed its {failed.gate} gate on every attempt ({tried}): {failed.output_tail[:200]}")
             return self._apply(run, run_dir, lock, wf, stage, routing, result)
         state.write_run(run_dir, run, lock=lock)
         return result
@@ -1780,8 +1797,8 @@ class Engine:
         pass writes the saved record and applies the saved route without running the check again: a gate, join,
         pre-push or red-CI rework is not dropped when that check would now pass (`_resume_route`). A human rework
         saves nothing, because its answer is in the decision file and the next pass reads it again. A save that
-        itself fails with an OSError is not fatal: the run waits as it did before the file existed, and the next pass
-        works the route out again."""
+        itself fails with an OSError waits the same way, before any record is written, so the next pass works the route
+        out again and writes its record for the first time."""
         if not save_route:
             # A human rework saves no route, so a file a gate route left in the folder must not be applied to its wait.
             rework.clear_pending_route(run_dir, lock=lock)
@@ -1789,14 +1806,18 @@ class Engine:
             doc = make_feedback()
             tasks = owners if owners is not None else self._tasks_of(wf, routing.goto, run_dir, run)
             try:
+                if save_route:
+                    # Saved before the first record is written (#514): a save that fails leaves no record behind, so the
+                    # next pass, which runs the check again and may build a different record, cannot write a second one.
+                    self._save_route(run_dir, lock, stage, routing, doc, tasks)
                 self._write_feedback(run_dir, doc, tasks, routing.max)
             except FactoryError as e:
                 if e.code != "git.network":
                     raise  # a schema failure (config.invalid) is not an infrastructure error
-                if save_route:
-                    self._save_route(run_dir, lock, stage, routing, doc, tasks)
                 # route() changed `run` in memory; the run on disk still has the state before the routing.
                 return self._wait_on_feedback(state.read_run(run_dir), run_dir, lock, operation, e, result)
+            if save_route:
+                rework.clear_pending_route(run_dir, lock=lock)  # written: nothing is left to repeat
         return self._apply(run, run_dir, lock, wf, stage, routing, result, owners=owners)
 
     def _write_feedback(self, run_dir: Path, doc: dict, tasks: list[str], max_loops: int) -> None:
@@ -1811,15 +1832,21 @@ class Engine:
 
         self._with_backoff(attempt)
 
-    @staticmethod
-    def _save_route(run_dir: Path, lock: Lock, stage: Stage, routing: rework.Routing, doc: dict, tasks: list[str]) -> None:
+    def _save_route(self, run_dir: Path, lock: Lock, stage: Stage, routing: rework.Routing, doc: dict,
+                    tasks: list[str]) -> None:
+        """Save the pending route with the same three tries as the record write. An OSError is an infrastructure error
+        (`git.network`): the caller waits, and no record has been written yet."""
         route = rework.PendingRoute(from_stage=stage.id, goto=routing.goto, reset=list(routing.reset), loop=routing.loop,
                                     max=routing.max, loop_key=routing.key, reason=routing.reason, code=routing.code,
                                     tasks=tasks, feedback=doc)
-        try:
-            rework.save_pending_route(run_dir, route, lock=lock)
-        except OSError:
-            pass  # the disk that refused the record refuses this too: the next pass works the route out again
+
+        def attempt() -> None:
+            try:
+                rework.save_pending_route(run_dir, route, lock=lock)
+            except OSError as e:
+                raise FactoryError("git.network", str(e)) from e
+
+        self._with_backoff(attempt)
 
     def _wait_on_feedback(self, run: Run, run_dir: Path, lock: Lock, operation: str, error: FactoryError,
                           result: TickResult) -> TickResult:
@@ -1956,6 +1983,7 @@ class Engine:
         its merge review and ends only when GitHub merges or closes the pull request; any other sink ends the run."""
         opening = run.pr is None and delivery.sink_of(run) in ("pull_request", "doc")
         if opening:  # the verdict is in the pull request body from the start (owner decision D1, 2026-11-21)
+            self._write_adr(run, run_dir)  # before the verdict and the summary, so both see the ADR in the diff (#510)
             delivery.evaluate_merge(run_dir, self.cfg, changed=delivery.changed_since_base(run, self.cfg), ci="pending")
         self._record_plugins_off(run, run_dir)
         summary.render_summary(run_dir, usage_mod.summarize([run_dir]), base=(self.cfg.repo or {}).get("base_branch", "main"),
@@ -1993,6 +2021,17 @@ class Engine:
         state.write_run(run_dir, run, lock=lock)
         state.append_event(run_dir, "run_done", sink=sink.sink, target=sink.target)
         return result
+
+    @staticmethod
+    def _write_adr(run: Run, run_dir: Path) -> None:
+        """Commit the ADR of an approved architecture decision to the run's branch, so the pull request carries it (#510).
+        A decision whose packet or choices changed after the answer gives none, as it gives the builders no choice line.
+        A repeat writes the same text, so `write_adr` stages nothing and adds no second commit."""
+        if run.branch is None or delivery.sink_of(run) != "pull_request":
+            return
+        visit = decisions.latest_visit(run, wf_mod.ARCHITECTURE_STAGE)
+        if decisions.chosen_lines(decisions.try_read(decisions.decision_path(run_dir, wf_mod.ARCHITECTURE_STAGE, visit))):
+            delivery.write_adr(run_dir, run.worktree)
 
     def _record_plugins_off(self, run: Run, run_dir: Path) -> None:
         """A `plugin_off` event for each plugin that names the run's workflow and is off, with the reason, so the summary
