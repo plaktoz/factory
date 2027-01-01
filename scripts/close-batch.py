@@ -244,41 +244,6 @@ def repo_of(url: str) -> str:
     return path
 
 
-# git config that changes where an https push goes or whether its server is checked. `get-url` shows none of them.
-HTTP_KEYS_THAT_MOVE_A_PUSH = {"http.curloptresolve", "http.sslverify", "http.proxy", "http.sslcainfo", "http.sslcapath",
-                              "http.sslcert", "http.sslkey", "http.sslcertpasswordprotected", "http.proxysslcainfo"}
-
-
-def push_repo_matches(repo: str, *, cwd: str | None = None) -> bool:
-    """True when EVERY push destination of origin is the repository the script checked. `git push origin --delete`
-    pushes to every push URL, and `get-url --push` prints only the first, so each one is read with `--all`. One
-    destination elsewhere, or one that is not a GitHub https or ssh URL, makes the check false."""
-    out = subprocess.run(["git", "remote", "get-url", "--push", "--all", "origin"], capture_output=True, text=True,
-                         cwd=cwd)
-    if out.returncode != 0 or not out.stdout.strip():
-        raise RuntimeError("git could not read origin's push URLs")
-    # One accepted form, and everything else is refused. A list of transports to refuse lost a form each round: an scp
-    # form with no user, a remote helper that git reads by remote.origin.vcs, an ssh URL whose host ssh config moves.
-    # The transport is https only when the URL is https AND no remote helper is selected for origin.
-    helper = subprocess.run(["git", "config", "--get", "remote.origin.vcs"], capture_output=True, text=True, cwd=cwd)
-    if helper.returncode == 0 and helper.stdout.strip():
-        return False
-    # An http setting can send an https push elsewhere (curloptResolve), route it (proxy) or accept any server
-    # (sslVerify). The key names are matched case-insensitively, since git config keys are.
-    keys = subprocess.run(["git", "config", "--get-regexp", r"^http\."], capture_output=True, text=True, cwd=cwd)
-    if any(line.split()[0].lower() in HTTP_KEYS_THAT_MOVE_A_PUSH for line in keys.stdout.splitlines() if line.strip()):
-        return False
-    for url in out.stdout.split():
-        if not url.startswith("https://") or "@" in url.split("/")[2]:
-            return False  # not plain https, or a credential is in the host part
-        try:
-            if repo_of(url) != repo:
-                return False
-        except RuntimeError:
-            return False
-    return True
-
-
 def _repo() -> str:
     out, why = _run(["git", "remote", "get-url", "origin"])
     if why:
@@ -352,7 +317,7 @@ def batch_base(batch_merge: str, *, cwd: str | None = None) -> str | None:
 
 
 def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancestor, repo: str | None = None,
-        base_of=batch_base, push_matches=push_repo_matches) -> int:
+        base_of=batch_base) -> int:
     """List what one merged batch finished. `gh` takes an argv and returns (stdout, None) or (None, why); `is_ancestor`
     takes a commit and returns git's exit code. Both default to the real calls, and the tests pass fakes. Nothing is
     written to GitHub."""
@@ -413,12 +378,9 @@ def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancest
     for n, item in sorted(plan.close.items()):
         print(f"  close #{n}: finished by item #{item}. Read its comment, then run: gh issue close {n}{flag} --comment "
               f"\"Closed by hand at the close-out of batch #{batch['number']} ({branch}): finished by item #{item}.\"")
-    if repo:
-        if push_matches(repo):
-            print(f"  Delete the branch, only after the owner says so: git push origin --delete {branch}")
-        else:
-            print(f"  Do not delete the branch: origin's push URL is not {repo}. `git push origin --delete` goes to the "
-                  "push URL, which this script did not check, so the deletion would land in another repository.")
+    if repo:  # no delete line is printed: a git config or env key can move a push, and no list of them is complete
+        print(f"  Delete the branch by hand once the owner agrees: it is not in this list, because no check can show "
+              f"where `git push --delete {branch}` would land.")
     for label, ns in (("already closed", plan.already), ("kiv, left open", plan.kept), ("no such issue", plan.missing)):
         if ns:
             print(f"  {label}: " + ", ".join(f"#{n}" for n in sorted(ns)))

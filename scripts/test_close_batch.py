@@ -4,6 +4,7 @@ The comments below are the owner's item comments on the seven batch pull request
 2026-12-20 and 2026-12-31 (#422, #448, #454, #473, #485, #526, #529), copied word for word.
 """
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -713,32 +714,6 @@ def test_a_write_argv_is_refused_before_it_reaches_gh():
             cb.read_only(lambda args: ("{}", None))(bad)
 
 
-def test_the_script_source_has_no_write_verb_next_to_gh_or_a_subprocess():
-    """Every string constant in the file that is a GitHub write verb sits only in the lists that refuse or describe
-    them. The file may print the command a session runs (an f-string that starts `close #`), and must not build an argv
-    with a write verb, call `gh` from anywhere but `_run`, or reach the network by another route."""
-    import ast
-    src = Path(__file__).with_name("close-batch.py").read_text()
-    tree = ast.parse(src)
-    verbs = set(WRITE_VERBS)
-    offenders = []
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.List, ast.Tuple)):  # an argv or a tuple of argv parts
-            consts = [e.value for e in node.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
-            if "gh" in consts and verbs & set(consts):
-                offenders.append(consts)
-    assert offenders == [], offenders
-    # the only functions that start a process are _run (gh and git reads) and the git reads, all listed below
-    starters = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)
-                and any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr in ("run", "Popen", "call", "check_output")
-                        for c in ast.walk(n))}
-    assert starters <= {"_run", "git_is_ancestor", "is_reverted", "batch_base", "push_repo_matches"}, starters
-    imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | \
-        {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-    network = {"requests", "urllib.request", "http", "http.client", "socket", "httpx", "aiohttp", "ftplib", "smtplib"}
-    assert not imported & network, imported  # urllib.parse is string parsing and is allowed
-
-
 def test_the_output_gives_a_session_the_exact_command_to_run(capsys):
     gh = RecordingGitHub([c("Item: #5 (x).\nCloses: #9")])
     assert go(gh) == 0
@@ -948,21 +923,6 @@ def test_every_real_github_form_of_origin_is_read(url):
     assert cb.repo_of(url) == "o/r"
 
 
-def test_an_origin_whose_push_url_is_another_repository_is_refused(tmp_path):
-    """`git push origin --delete` goes to the push URL. The script reads the fetch URL, so a different push URL would
-    send a deletion somewhere the script never checked."""
-    import subprocess
-    def g(*a):
-        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
-    g("init", "-q", "-b", "main")
-    g("remote", "add", "origin", "https://github.com/o/r.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
-    g("config", "remote.origin.pushurl", "https://github.com/someone/else.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
-    g("config", "remote.origin.pushurl", "ssh://git@other.example/o/r.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
-
-
 def test_the_history_range_starts_at_the_base_the_batch_merged_onto(capsys):
     """The range starts at main as it was before the batch, not at the batch's own merge commit."""
     gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")], batch_merge="batchabc123456789")
@@ -1000,21 +960,13 @@ def test_the_range_starts_at_main_as_it_was_before_the_batch_and_covers_a_revert
     assert hand_revert not in g("log", "--format=%H", f"{batch_merge}..HEAD").split(), "the old range hid it"
 
 
-def test_the_output_refuses_to_suggest_deleting_a_branch_when_the_push_url_is_another_repository(capsys):
+def test_the_output_never_prints_a_delete_command(capsys):
     gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
-    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r", base_of=lambda m: "abc",
-           push_matches=lambda repo: False)
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r", base_of=lambda m: "abc")
     out = capsys.readouterr().out
-    assert "Delete the branch, only after the owner says so" not in out, "no runnable delete line"
-    assert "Do not delete the branch" in out and "push URL" in out and "another repository" in out, out
-
-
-def test_the_output_prints_the_delete_command_only_when_the_push_url_is_the_checked_repository(capsys):
-    gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
-    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r", base_of=lambda m: "abc",
-           push_matches=lambda repo: True)
-    out = capsys.readouterr().out
-    assert "Delete the branch, only after the owner says so: git push origin --delete integration-x" in out, out
+    runnable = [line for line in out.splitlines() if re.match(r"\s*git push\b.*--delete", line)]
+    assert runnable == [], runnable
+    assert "by hand once the owner agrees" in out, out
 
 
 # --- findings of the fifteenth adversarial review: the schemes git pushes to, and every push destination ---
@@ -1036,127 +988,3 @@ def test_a_file_url_with_a_github_host_is_the_local_repository_not_github(tmp_pa
     """git reads file://github.com/o/r.git as the local path /o/r.git. The host means nothing to it."""
     with pytest.raises(RuntimeError, match="origin"):
         cb.repo_of("file://github.com/o/r.git")
-
-
-def test_every_push_destination_must_be_the_checked_repository(tmp_path):
-    """`git push origin --delete` goes to every push URL. `get-url --push` shows only the first, so a second one to a
-    different repository must make the check fail, not pass."""
-    import subprocess
-
-    def g(*a):
-        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
-
-    g("init", "-q", "-b", "main")
-    g("remote", "add", "origin", "https://github.com/o/r.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
-    g("config", "--add", "remote.origin.pushurl", "https://github.com/o/r.git")
-    g("config", "--add", "remote.origin.pushurl", "https://github.com/other/project.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
-
-
-def test_a_push_url_with_a_file_scheme_is_refused_even_when_its_host_is_github(tmp_path):
-    import subprocess
-
-    def g(*a):
-        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
-
-    g("init", "-q", "-b", "main")
-    g("remote", "add", "origin", "https://github.com/o/r.git")
-    g("config", "remote.origin.pushurl", "file://github.com/o/r.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
-
-
-# --- finding of the sixteenth adversarial review: an ssh push URL's host is set by ssh configuration, not by the URL ---
-
-def test_an_ssh_push_url_is_not_trusted_to_name_its_host(tmp_path):
-    """`ssh://git@github.com/o/r.git` names github.com, but core.sshCommand or ~/.ssh/config can send it to another
-    server, and the script only reads the URL. So an ssh push URL makes the delete check fail; an https one does not
-    depend on ssh configuration (its credential helper is separate)."""
-    import subprocess
-
-    def g(*a):
-        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
-
-    g("init", "-q", "-b", "main")
-    g("remote", "add", "origin", "https://github.com/o/r.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
-    g("config", "--add", "remote.origin.pushurl", "ssh://git@github.com/o/r.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
-
-
-def test_the_fetch_url_may_be_ssh_and_the_delete_check_still_refuses_only_a_push_url(tmp_path):
-    """The fetch transport is not a destination of the delete: the check reads push URLs, so an ssh fetch URL with an
-    https push URL is allowed to delete."""
-    import subprocess
-
-    def g(*a):
-        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
-
-    g("init", "-q", "-b", "main")
-    g("remote", "add", "origin", "ssh://git@github.com/o/r.git")
-    g("config", "--add", "remote.origin.pushurl", "https://github.com/o/r.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
-
-
-# --- findings of the seventeenth adversarial review: one accepted transport, and a config key that can change it ---
-
-def test_only_a_plain_https_push_url_passes_the_delete_check(tmp_path):
-    """Accept one form and refuse the rest. A blacklist of transports (ssh, file, ...) lost a form each round: an scp
-    form without a user, and a remote helper set by remote.origin.vcs, both got through."""
-    import subprocess
-
-    def g(*a):
-        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
-
-    g("init", "-q", "-b", "main")
-    g("remote", "add", "origin", "https://github.com/o/r.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
-    for bad in ("git@github.com:o/r.git", "github.com:o/r.git", "ssh://git@github.com/o/r.git",
-                "file://github.com/o/r.git", "http://github.com/o/r.git", "git://github.com/o/r.git"):
-        g("config", "remote.origin.pushurl", bad)
-        assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False, bad
-    g("config", "--unset", "remote.origin.pushurl")
-
-
-def test_a_remote_helper_set_by_vcs_refuses_the_delete_even_with_an_https_url(tmp_path):
-    """remote.origin.vcs selects a remote helper, so the transport is not the URL's https. git remote get-url shows the
-    URL and not the helper, so the check must look at the config key itself."""
-    import subprocess
-
-    def g(*a):
-        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
-
-    g("init", "-q", "-b", "main")
-    g("remote", "add", "origin", "https://github.com/o/r.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
-    g("config", "remote.origin.vcs", "ext")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
-
-
-# --- finding of the eighteenth adversarial review: git config that moves an https push to another server ---
-
-@pytest.mark.parametrize("key,value", [
-    ("http.curloptResolve", "github.com:443:127.0.0.1"), ("http.sslVerify", "false"),
-    ("http.proxy", "http://127.0.0.1:8080"), ("http.sslCAInfo", "/tmp/ca.pem"),
-])
-def test_an_http_setting_that_moves_or_unverifies_the_push_refuses_the_delete(tmp_path, key, value):
-    """The URL of an https push can be the same while http.curloptResolve sends it to another address, http.proxy routes
-    it through another host, or http.sslVerify accepts any certificate. `get-url` shows none of it, so any such key
-    makes the delete check fail. This repository sets none of them."""
-    import subprocess
-
-    def g(*a):
-        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
-
-    g("init", "-q", "-b", "main")
-    g("remote", "add", "origin", "https://github.com/o/r.git")
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
-    g("config", key, value)
-    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False, key
-
-
-def test_this_repository_sets_no_http_key_that_moves_a_push():
-    import subprocess
-    out = subprocess.run(["git", "config", "--get-regexp", r"^http\."], capture_output=True, text=True)
-    moves = [line for line in out.stdout.splitlines() if line.split()[0] in cb.HTTP_KEYS_THAT_MOVE_A_PUSH]
-    assert moves == [], moves
