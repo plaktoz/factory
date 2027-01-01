@@ -113,16 +113,6 @@ The entry SHALL run `git fetch origin main` in `SUITE_REPO` and then, whether or
 - **THEN** the edit does not run, and one `ok` message is sent
 - **Test:** factory/launcher/tests/test_daily_suite.py::test_the_entrys_command_runs_the_origin_main_copy_not_the_checkout_copy
 
-### Requirement: The old path runs the renamed check until the owner reinstalls
-This check was named `winston-wolf` until #452, and a job installed before then runs `git show origin/main:.claude/skills/winston-wolf/run.sh | bash -s run`. A stub SHALL stay at that path. It maps `WOLF_REPO`, the one setting that job has, to `SUITE_REPO` (a `SUITE_REPO` already set wins) and pipes `daily-suite/run.sh` from `origin/main` into `bash -s` with the same verb. Delete it once `com.factory.daily-suite` has sent its first message.
-
-#### Scenario: the job installed before the rename keeps passing
-- **CRITERION:** The installed job's command, with only `PATH` and `WOLF_REPO` set, runs the renamed check, sends one `daily-suite: ok` message and writes `last-ok` under `~/.factory/daily-suite/`; a failing suite fails it with one `daily-suite:` message. (test: .claude/skills/daily-suite/test_run.py::test_the_installed_job_runs_the_renamed_check_and_writes_to_the_new_folder, ::test_a_failing_suite_through_the_stub_fails_the_job, ::test_the_stub_says_so_when_origin_main_has_no_daily_suite_script, ::test_remove_at_the_old_path_unloads_and_deletes_the_old_job)
-- **WHEN** the old plist's command runs after the rename merged
-- **THEN** the check runs as if the new job had started it, and nothing is written under `~/.factory/winston-wolf/`: the installed job sets no `WOLF_OUT`, so from the merge on its runs write to `~/.factory/daily-suite/`
-- **AND** the stub's `remove` verb unloads and deletes `com.factory.winston-wolf`
-- **Test:** .claude/skills/daily-suite/test_run.py::test_the_installed_job_runs_the_renamed_check_and_writes_to_the_new_folder
-
 ### Requirement: The entry starts at 07:30 with a fixed environment and logs to `launchd.log`
 The entry SHALL start at 07:30 with `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin` and `SUITE_REPO=<repo>`, and log to `<out>/launchd.log`. launchd runs a job missed during sleep when the Mac wakes.
 
