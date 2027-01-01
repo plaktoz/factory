@@ -642,3 +642,16 @@ def test_the_check_refuses_a_throwaway_home_under_a_denied_path(stub, machine, f
     check = _instructions(stub, machine, factory_home)
     assert check.ok is False and "denied" in check.detail
     assert not (stub.record / "argv.txt").exists()   # no model call was made
+
+
+def test_a_symlinked_parent_instruction_file_is_excluded_by_its_target_too(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "notes.md").write_text("x")
+    worktree = tmp_path / "home" / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    (tmp_path / "home" / "CLAUDE.md").symlink_to(real / "notes.md")
+    listed = C.parent_instruction_files(worktree)
+    assert str(tmp_path / "home" / "CLAUDE.md") in listed
+    assert str((real / "notes.md").resolve()) in listed
+
