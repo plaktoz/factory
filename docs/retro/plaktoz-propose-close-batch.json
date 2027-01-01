@@ -1,0 +1,51 @@
+{
+  "task": "propose-close-batch",
+  "branch": "plaktoz/propose-close-batch",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 25,
+  "lines": {
+    "product": 0,
+    "spec": 2,
+    "process": 1525
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "close-batch-2026-12-31"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2026-12-20-integration-branch-calls",
+      "importance": "high",
+      "category": "process and records",
+      "commit": "433c9cb85"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {},
+  "reply_gaps": {},
+  "question_wait_s": [],
+  "commands": {},
+  "gh_repeat_reads": {
+    "n": 0,
+    "s": 0
+  },
+  "notify_gaps": {},
+  "no_session": true
+}
