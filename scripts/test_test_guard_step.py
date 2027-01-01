@@ -151,3 +151,65 @@ def test_a_large_loss_report_is_read_without_a_broken_pipe_and_still_waived(tmp_
     r = _run_step(tree)
     assert r.returncode == 0, r.stderr[-500:]
     assert "waived" in r.stdout
+
+
+def _push(tree: Path, before: str) -> subprocess.CompletedProcess:
+    """A push to main: no base_ref, and `before` is the commit the push replaced (as github.event.before)."""
+    env = {"PATH": "/usr/bin:/bin", "BASE": "", "BEFORE": before, "RUNNER_TEMP": str(tree), "HOME": str(tree)}
+    return subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", _step_script()],
+                          cwd=tree, env=env, capture_output=True, text=True)
+
+
+def test_a_push_to_main_is_judged_against_the_commit_it_replaced_not_against_itself(tmp_path):
+    """The #574 review's high finding: with no base the guard compared the pushed tree with itself and passed. The
+    step must hand the guard `github.event.before`; the stub guard records the base it was given."""
+    tree = _repo(tmp_path, RECORD_BASE)
+    before = _git(tree, "rev-parse", "HEAD")
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "the push")
+    _git(tree, "update-ref", "refs/remotes/origin/main", "HEAD")  # a push checkout: origin/main is the pushed commit
+    r = _push(tree, before)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tree / "guard-base.txt").read_text() == before
+
+
+def test_a_push_to_main_that_loses_a_test_fails_and_no_reason_can_waive_it(tmp_path):
+    tree = _repo(tmp_path, LOSS)
+    before = _git(tree, "rev-parse", "HEAD")
+    _commit_cost(tree, "plaktoz-feat-x", {"test_loss_allowed": "a reason in a pushed file"})
+    _git(tree, "update-ref", "refs/remotes/origin/main", "HEAD")
+    r = _push(tree, before)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "only a pull request can carry a reason" in r.stdout
+
+
+def test_a_push_with_no_before_commit_has_nothing_to_compare_and_passes(tmp_path):
+    """A new branch or a tag push: github.event.before is all zeros."""
+    tree = _repo(tmp_path, LOSS)
+    r = _push(tree, "0" * 40)
+    assert r.returncode == 0 and "no base to compare against" in r.stdout
+
+
+def test_a_push_to_main_with_no_loss_passes(tmp_path):
+    tree = _repo(tmp_path, CLEAN)
+    before = _git(tree, "rev-parse", "HEAD")
+    _git(tree, "commit", "-q", "--allow-empty", "-m", "push")
+    _git(tree, "update-ref", "refs/remotes/origin/main", "HEAD")
+    assert _push(tree, before).returncode == 0
+
+
+def test_a_text_file_in_the_cost_folder_cannot_waive_a_loss(tmp_path):
+    """The #574 review's medium finding: only docs/retro/<name>.json can carry a reason."""
+    tree = _repo(tmp_path, LOSS)
+    (tree / "docs" / "retro" / "notes.txt").write_text('{"test_loss_allowed": "not a cost file"}', encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "a note")
+    assert _run_step(tree).returncode == 1
+
+
+def test_a_cost_file_in_a_nested_folder_cannot_waive_a_loss(tmp_path):
+    tree = _repo(tmp_path, LOSS)
+    (tree / "docs" / "retro" / "sub").mkdir()
+    (tree / "docs" / "retro" / "sub" / "x.json").write_text('{"test_loss_allowed": "nested"}', encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "nested")
+    assert _run_step(tree).returncode == 1

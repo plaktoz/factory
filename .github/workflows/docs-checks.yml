@@ -62,10 +62,17 @@ jobs:
       - name: test guard
         env:
           BASE: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          base=""
+          # A pull request is judged against the merge base with its own base. A push to main has no base_ref and its
+          # checkout makes origin/main the pushed commit, so the guard's default would compare the tree with itself and
+          # pass a push that deleted tests: it is judged against the commit the push replaced (#574 review).
           if [ -n "$BASE" ]; then
             base=$(git merge-base HEAD "origin/$BASE") || { echo "test guard: no merge base with origin/$BASE"; exit 1; }
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            base="$BEFORE"
+          else
+            echo "test guard: no base to compare against (a new branch or a tag push)"; exit 0
           fi
           # GitHub runs this under `bash -eo pipefail`, so a bare `out=$(...)` that exits 1 would end the step
           # before the waiver check. `|| rc=$?` keeps the status. The output goes to a file, not a pipe, so a long
@@ -80,9 +87,11 @@ jobs:
              || ! grep -q '^LOST ' "$RUNNER_TEMP/test-guard.out"; then
             echo "test guard: the guard failed to run to completion"; exit 1
           fi
-          # A push to main has no pull request base, so there is nothing to waive against.
-          [ -n "$base" ] || { echo "test guard: tests were lost and there is no pull request base to find a reason in"; exit 1; }
-          files=$(git diff --name-only --diff-filter=AM "$base" HEAD -- docs/retro)
+          # A push to main is not a pull request: a loss on it has no cost file of its own to waive it.
+          [ -n "$BASE" ] || { echo "test guard: a push lost tests or assertions; only a pull request can carry a reason"; exit 1; }
+          # Only `docs/retro/<name>.json` directly in that folder can waive: a reason in any other file, or another
+          # folder, is not a cost file that task-record.py wrote.
+          files=$(git diff --name-only --diff-filter=AM "$base" HEAD -- 'docs/retro/*.json' | grep -E '^docs/retro/[^/]+\.json$' || true)
           waived=$(python3 -I - $files <<'PY' || true
           import json, sys
           def reason(path):
