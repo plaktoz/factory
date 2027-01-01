@@ -91,27 +91,22 @@ PARENT_RULES_DIR = ".claude/rules"
 
 def _rules_files(rules: Path) -> list[Path]:
     """Every `.md` file under a `.claude/rules` folder, following symlinked folders (`Path.rglob` does not descend into
-    one, so a rules file behind a link would escape the exclusion). A folder is not entered when its real path is that
-    of a folder above it in the walk, so a link back to an ancestor ends the walk. Two separate links to one folder are
-    both walked, because each path needs its own entry."""
+    one, so a rules file behind a link would escape the exclusion). `os.walk` is iterative and skips an entry it cannot
+    read. A subfolder whose real path is that of its own folder or one above it is not entered, so a link back to an
+    ancestor ends the walk; two separate links to one folder are both walked, because each path needs its own entry."""
     found: list[Path] = []
-
-    def walk(folder: Path, above: frozenset[str]) -> None:
-        real = os.path.realpath(folder)
-        if real in above:
-            return
-        above = above | {real}
-        try:
-            entries = sorted(os.scandir(folder), key=lambda e: e.name)
-        except OSError:
-            return
-        for e in entries:
-            if e.is_dir():  # follows a symlink to a folder
-                walk(Path(e.path), above)
-            elif e.name.endswith(".md"):
-                found.append(Path(e.path))
-
-    walk(rules, frozenset())
+    above: dict[str, frozenset[str]] = {}  # a folder's path -> the real paths of it and every folder above it
+    for folder, subfolders, names in os.walk(rules, followlinks=True):
+        chain = above.pop(folder, frozenset()) | {os.path.realpath(folder)}
+        keep = []
+        for name in subfolders:
+            path = os.path.join(folder, name)
+            if os.path.realpath(path) in chain:
+                continue
+            above[path] = chain
+            keep.append(name)
+        subfolders[:] = keep
+        found += [Path(folder) / n for n in names if n.endswith(".md")]
     return sorted(found)
 
 
