@@ -4,7 +4,7 @@ The hook runs on a fixture transcript in a temporary git repo. The daily script 
 origin is a local bare repo, with stub `claude` and `gh` on PATH and HOME in a temporary folder, so no model is
 called, nothing leaves the machine and no message is sent.
 """
-import json, os, shutil, subprocess, tempfile, unittest
+import json, os, re, shutil, subprocess, tempfile, unittest
 from pathlib import Path
 
 HOOK = Path(__file__).with_name("insights.py")
@@ -376,6 +376,54 @@ class DailyTest(unittest.TestCase):
 
     def messages(self):
         return self.sent.read_text().splitlines() if self.sent.exists() else []
+
+    def open_branch(self, date="2026-12-23", name="2026-12-23-earlier.md", body="An earlier lesson.\n"):
+        """An `insights/<date>` branch on the remote that is not merged: one file under docs/insights/."""
+        work = self.tmp / f"open-{date}"
+        subprocess.run(["git", "clone", "-q", str(self.remote), str(work)], check=True)
+        git(work, "switch", "-q", "-c", f"insights/{date}")
+        (work / "docs/insights" / name).write_text(body)
+        git(work, "add", "-A")
+        git(work, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "an open insights pull request")
+        git(work, "push", "-q", "origin", f"insights/{date}")
+
+    def judge_prompt(self):
+        return json.loads((self.tmp / "claude.log").read_text().splitlines()[0])["argv"][-1]
+
+    def test_the_judge_is_told_where_the_insights_of_open_pull_requests_are_and_they_are_not_pushed_again(self):  # #519
+        self.open_branch()
+        self.spool("- first insight")
+        r = self.daily()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        prompt = self.judge_prompt()
+        self.assertIn("open-insights", prompt)
+        folder = re.search(r"(\S+/open-insights)", prompt).group(1)
+        self.assertIn("already on open pull requests", prompt)
+        # The folder is outside the worktree and is gone with the run; the branch pushed today holds only today's files.
+        self.assertFalse(Path(folder).exists())
+        files = self.remote_files()
+        self.assertIn("docs/insights/2026-12-24-first.md", files)
+        self.assertNotIn("docs/insights/2026-12-23-earlier.md", files)
+
+    def test_with_no_open_insights_pull_request_the_judge_prompt_is_unchanged(self):  # #519
+        self.spool("- first insight")
+        r = self.daily()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertNotIn("open-insights", self.judge_prompt())
+
+    def test_an_open_branch_that_cannot_be_fetched_is_skipped_and_named(self):  # #519
+        self.open_branch()
+        self.spool("- first insight")
+        # A git on PATH that fails only the fetch of that branch, as a branch deleted between the listing and the fetch.
+        real = shutil.which("git")
+        wrapper = self.bin / "git"
+        wrapper.write_text(f'#!/bin/sh\ncase "$*" in *"fetch"*"insights/2026-12-23"*) exit 1;; esac\nexec {real} "$@"\n')
+        wrapper.chmod(0o755)
+        r = self.daily()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("could not fetch insights/2026-12-23", r.stderr)
+        self.assertNotIn("open-insights", self.judge_prompt())
+        self.assertIn("docs/insights/2026-12-24-first.md", self.remote_files())
 
     def test_kept_insights_go_out_as_one_file_each_on_a_reviewed_pr_with_auto_merge_off(self):  # AC-3, AC-5, AC-7
         spool = self.spool("- first insight", "- second insight, encoded", "- drop this one")

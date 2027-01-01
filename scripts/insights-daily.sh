@@ -34,12 +34,33 @@ cleanup() {
 # Hand the batch back to the spool. With an outcome file, the entries it settles stay out.
 handback() { python3 -I "$HOOK" back "$wt" ${1:+"$1"} || say "could not hand the batch back to the spool"; }
 
+# The insights on open `insights/*` pull requests (#519). Until the owner merges one, origin/main does not hold it, so two
+# sessions that wrote the same lesson in different words would both be kept. Each other branch's docs/insights/*.md is
+# copied to a folder OUTSIDE the worktree ($1), so the stray-file check and the push never see it. A branch that cannot be
+# read is skipped and named on stderr; with no open branch the folder is empty and the prompt is unchanged.
+open_insights() {
+  local dest="$1" ref name f n=0
+  mkdir -p "$dest"
+  for ref in $(git -C "$REPO" ls-remote --heads origin 'insights/*' 2>/dev/null | awk '{print $2}'); do
+    name="${ref#refs/heads/}"; [ "$name" = "$BRANCH" ] && continue
+    if ! git -C "$REPO" fetch -q origin "+$ref:refs/insights-open/$name" 2>/dev/null; then
+      echo "insights-daily: could not fetch $name; its insights are not shown to the judge" >&2; continue
+    fi
+    for f in $(git -C "$REPO" ls-tree --name-only "refs/insights-open/$name" docs/insights/ 2>/dev/null | grep '\.md$' | grep -v README); do
+      mkdir -p "$dest/$name"
+      git -C "$REPO" show "refs/insights-open/$name:$f" >"$dest/$name/$(basename "$f")" 2>/dev/null && n=$((n + 1))
+    done
+    git -C "$REPO" update-ref -d "refs/insights-open/$name" 2>/dev/null
+  done
+  echo "$n"
+}
+
 judge_prompt() {
   cat <<EOF
 You judge the insights that coding sessions in this repository wrote while they worked. Read $BATCH: each line is one
 JSON entry {"hash", "session_id", "branch", "timestamp", "text"}. An entry with "refused" was written yesterday and
 refused by the check for the reason given; rewrite it without that, or drop it. Read docs/insights/ (the insights kept
-so far) and any file of the repository you need. Change nothing.
+so far) and any file of the repository you need. Change nothing.${OPEN_NOTE:-}
 
 For each entry decide:
 - Keep it only when it is specific to this repository or its agent harness, and no file in docs/insights/ says it.
@@ -96,6 +117,13 @@ run() {
   if [ "$n" = 0 ]; then handback; return 0; fi  # nothing spooled: no model call, no message
 
   local judged="$OUT/$DATE-judge.json"
+  local opened="$tree/open-insights" shown
+  shown="$(open_insights "$opened")"
+  OPEN_NOTE=""
+  if [ "${shown:-0}" -gt 0 ]; then
+    OPEN_NOTE="
+Insights already on open pull requests are in $opened, one folder per branch. Read them too: drop an entry whose lesson one of them already says."
+  fi
   # --setting-sources project and --strict-mcp-config keep the owner's user settings, plugins and MCP servers out of the
   # judge, which reads text copied from sessions (the same isolation the worker adapter uses; fourteenth review).
   local jrc=0
