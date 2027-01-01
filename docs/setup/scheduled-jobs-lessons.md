@@ -35,10 +35,10 @@ The fix that held (pull request #260 in the kb repo) moved the folder to `.scrat
 
 ## 4. Test the way the scheduler runs it
 
-- **Use the real tick, not a hand run.** `factory tick --all-repos`, with the `PATH` and `FACTORY_HOME` from `~/Library/LaunchAgents/com.factory.tick.plist`, and look for the job in `jobs_started` in `~/.factory/tick.json`.
+- **Use the real tick, not a hand run.** Run the command the scheduler recorded (`ProgramArguments` in `~/Library/LaunchAgents/com.factory.tick.plist`: the `factory` script, or `<python> -m factory_launcher`, then `tick --all-repos`), with the `PATH` and `FACTORY_HOME` from the same file, and look for the job in `jobs_started` in `tick.json` under that home.
 - **Use a short test slot.** Set `when: {at: "HH:MM"}` two or three minutes ahead, run the tick after it, and read the state file. The tick runs every 10 minutes, so a job starts up to 10 minutes after its time.
 - **Probe before you pay.** The guide's probe sends `say ok` with the job's own environment and executable. It does not run the job's command, which is the whole pipeline. Run that first, because a full run takes 10 to 15 minutes and spends tokens.
-- **A second tick in the same minute starts nothing.** The slot is already recorded, which is correct. Do not read `jobs_started: []` as a failure right after a start.
+- **A second tick in the same minute usually starts nothing.** The slot is already recorded, so `jobs_started: []` right after a start is not a failure. A tick that runs before the first wrapper has written its state can still spawn a second wrapper and list the job; the job's lock makes that wrapper exit, so the command runs once.
 
 ## 5. Things to check on the machine
 
