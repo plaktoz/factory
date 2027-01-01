@@ -29,7 +29,10 @@
                "required": ["at"], "additionalProperties": false},
               {"type": "object",
                "properties": {"every": {"type": "string", "pattern": "^[1-9][0-9]*[smh]$"}},
-               "required": ["every"], "additionalProperties": false}
+               "required": ["every"], "additionalProperties": false},
+              {"type": "object",
+               "properties": {"cron": {"description": "Five fields (minute hour day month weekday), local time. No @daily, no seconds. When day-of-month and weekday are both set, either one matches.", "type": "string", "minLength": 9}},
+               "required": ["cron"], "additionalProperties": false}
             ]
           },
           "timeout_minutes": {"type": "integer", "minimum": 1, "maximum": 1440},

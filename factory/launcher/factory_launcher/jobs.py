@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Literal, Union
 
 import yaml
+from croniter import CroniterBadCronError, croniter
 
 from factory_engine.atomic import write_json_atomic
 from factory_engine.errors import FactoryError
@@ -44,7 +45,12 @@ class Every:
     seconds: int
 
 
-When = Union[At, Every]
+@dataclass(frozen=True)
+class Cron:
+    expr: str  # five fields, local wall time; checked by `_cron_checked`
+
+
+When = Union[At, Every, Cron]
 
 
 @dataclass(frozen=True)
@@ -100,9 +106,29 @@ def _expand(p: str) -> Path:
     return Path(os.path.expanduser(p))
 
 
+def _cron_checked(expr: str) -> str:
+    """Five plain fields only: croniter also takes `@daily` and a sixth (seconds) field, which this file does not. A
+    job that can never match (`0 0 31 2 *`) is refused, because it is a mistake and would sit silent."""
+    if len(expr.split()) != 5 or expr.strip().startswith("@"):
+        raise FactoryError("config.invalid", f"cron {expr!r} is not five fields", hint='write "minute hour day month weekday"')
+    if re.search(r"(?<![A-Za-z])[RrHh]", expr):
+        # croniter's R (random) and H (hashed) fields pick a different minute for each iterator, so the tick and the
+        # wrapper could disagree about the slot. A job's slot must be the same every time it is asked.
+        raise FactoryError("config.invalid", f"cron {expr!r} uses R or H, which are not fixed times",
+                           hint="write fixed minutes and hours, such as 30 7 * * 1-5")
+    try:
+        croniter(expr).get_next(datetime)
+    except (CroniterBadCronError, ValueError, KeyError) as e:
+        raise FactoryError("config.invalid", f"cron {expr!r} is not valid: {type(e).__name__}",
+                           hint='write "minute hour day month weekday", for example "30 7 * * 1-5"') from None
+    return " ".join(expr.split())
+
+
 def _when(raw: dict) -> When:
     if "every" in raw:
         return Every(interval_seconds(raw["every"]))
+    if "cron" in raw:
+        return Cron(_cron_checked(raw["cron"]))
     hh, mm = raw["at"].split(":")
     days = frozenset(_DAYS.index(d) for d in raw["days"]) if "days" in raw else None
     return At(time(int(hh), int(mm)), days)
@@ -135,8 +161,12 @@ def load(home: Path) -> JobsFile:
                 parse_env_file(env_file)
             except FactoryError as e:
                 raise FactoryError("config.invalid", f"{path}: job {jid!r}: {e.message}", hint=e.hint) from None
+        try:
+            when = _when(raw["when"])
+        except FactoryError as e:
+            raise FactoryError("config.invalid", f"{path}: job {jid!r}: {e.message}", hint=e.hint) from None
         jobs.append(Job(
-            id=jid, cwd=_expand(raw["cwd"]), command=tuple(raw["command"]), when=_when(raw["when"]),
+            id=jid, cwd=_expand(raw["cwd"]), command=tuple(raw["command"]), when=when,
             timeout_minutes=raw["timeout_minutes"], late_minutes=raw.get("late_minutes", 720), env_file=env_file,
             notify=raw.get("notify", "on_failure"), enabled=raw.get("enabled", True),
         ))
@@ -190,7 +220,38 @@ def _slot_on(day: date, at: time, tz: tzinfo | None) -> datetime:
     return _localize(naive, tz)
 
 
-def _latest_slot(when: At, now: datetime, tz: tzinfo | None) -> datetime | None:
+def _latest_cron_slot(when: Cron, now: datetime, tz: tzinfo | None) -> datetime | None:
+    """The latest slot at or before `now`. Matches are wall-clock minutes, found on naive times so a DST change never
+    enters croniter; each is placed with `_slot_on`'s rule (a skipped time moves forward, a repeated one is its first
+    pass). When the clock went back, a match later on the wall clock can be earlier in real time. `back` is the most the
+    zone's offset fell over the look-back window (an hour in New York, three in Antarctica/Casey in 2020), so the walk
+    starts that far past `now` and stops once a match is that much older than the best one found."""
+    local = now.astimezone(tz)
+    wall = local.replace(tzinfo=None, second=0, microsecond=0)
+    floor = wall - timedelta(days=_LOOK_BACK_DAYS)
+    # A zone can change offset at any hour, so sample every hour of the window, not once a day.
+    offsets = [(now - timedelta(hours=h)).astimezone(tz).utcoffset() for h in range(_LOOK_BACK_DAYS * 24 + 1)]
+    back = max(max(offsets) - local.utcoffset(), timedelta(0))  # the offset the clock fell, if it fell at all
+    walk = croniter(when.expr, wall + back + timedelta(minutes=1))  # one minute past now, as `at` includes the current minute
+    best: datetime | None = None
+    best_wall = wall
+    while True:
+        try:
+            match = walk.get_prev(datetime)
+        except (CroniterBadCronError, ValueError):
+            break
+        if match < floor or (best is not None and match < best_wall - back):
+            break
+        slot = _slot_on(match.date(), match.time(), tz)
+        instant = slot.astimezone(timezone.utc)
+        if instant <= now and (best is None or instant > best.astimezone(timezone.utc)):
+            best, best_wall = slot, match
+    return best
+
+
+def _latest_slot(when: At | Cron, now: datetime, tz: tzinfo | None) -> datetime | None:
+    if isinstance(when, Cron):
+        return _latest_cron_slot(when, now, tz)
     today = now.astimezone(tz).date()
     for back in range(_LOOK_BACK_DAYS + 1):
         day = today - timedelta(days=back)
