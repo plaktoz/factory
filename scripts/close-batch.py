@@ -207,7 +207,7 @@ def _json(args: list[str]):
 def _owner(gh=None) -> str:
     """The logged-in account on github.com. `--hostname` pins the host: `gh api user` takes its host from GH_HOST, so
     an Enterprise host in the environment would return that server's login and authorize the wrong comments."""
-    return lookup(gh or _run, OWNER_ARGV)["login"]
+    return lookup(read_only(gh or _run), OWNER_ARGV)["login"]
 
 
 def flag_repo(repo: str) -> str:

@@ -996,3 +996,18 @@ def test_no_line_of_the_output_is_a_git_push_of_any_kind(capsys):
     cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r", base_of=lambda m: "abc")
     out = capsys.readouterr().out
     assert "git push" not in out and "--delete" not in out, out
+
+
+def test_the_owner_lookup_goes_through_the_read_only_guard(monkeypatch):
+    """The owner lookup must pass through read_only. Observed directly: read_only is replaced by a recorder, and the
+    lookup must call it. A bypass never calls read_only, so the recorder is never reached and the test fails."""
+    entered = []
+    real = cb.read_only
+
+    def recorder(gh):
+        entered.append("guard")
+        return real(gh)
+
+    monkeypatch.setattr(cb, "read_only", recorder)
+    cb._owner(lambda args: ('{"login": "plaktoz"}', None))
+    assert entered == ["guard"], "the owner lookup must be built with read_only"
