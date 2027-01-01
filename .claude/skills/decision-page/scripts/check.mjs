@@ -50,21 +50,27 @@ if (modern.length) {
   if (how) ok(await page.$eval("details.how", d => !d.open), "how it works starts folded");
 }
 
-// choose a non-recommended option on the first card and mark the last card unsure with a note
+// Choose a non-recommended option on the first card. Mark the last card unsure with a note only when it is a different
+// card: on a one-card page they are the same card, and the second click would undo the first (#568).
 const first = ids[0], last = ids[ids.length - 1];
+const unsureToo = ids.length > 1;
+// Cards the check did not change: all but the changed one, and all but the unsure one too when there is one (#568).
+const untouched = cards - (unsureToo ? 2 : 1);
 const alt = await page.$$eval(`input[name="${first}"]`, e => e.map(x => x.value).filter(v => v !== "unsure"));
 const recFirst = await page.$eval(`input[name="${first}"]:checked`, e => e.value);
 const other = alt.find(v => v !== recFirst);
 const click = async sel => { await page.$eval(sel, e => e.scrollIntoView({ block: "center" })); await page.click(sel); };
 await click(`input[name="${first}"][value="${other}"]`);
-await click(`input[name="${last}"][value="unsure"]`);
-await page.$eval(`textarea[data-q="${last}"]`, e => e.scrollIntoView({ block: "center" }));
-await page.type(`textarea[data-q="${last}"]`, "check-question");
+if (unsureToo) {
+  await click(`input[name="${last}"][value="unsure"]`);
+  await page.$eval(`textarea[data-q="${last}"]`, e => e.scrollIntoView({ block: "center" }));
+  await page.type(`textarea[data-q="${last}"]`, "check-question");
+}
 await page.click("#gen");
 const out = await page.$eval("#prompt", e => e.value);
 ok(await page.$eval("#out", e => getComputedStyle(e).display !== "none"), "prompt panel is shown");
 ok(new RegExp(`^${first} .*\\[${other}\\] \\(not the recommendation\\)`, "m").test(out), "changed choice appears as 'not the recommendation'");
-ok(new RegExp(`^${last} .*NOT SURE\\. Question: check-question`, "m").test(out), "unsure card carries its question");
+if (unsureToo) ok(new RegExp(`^${last} .*NOT SURE\\. Question: check-question`, "m").test(out), "unsure card carries its question");
 const full = await page.evaluate(() => JSON.parse(document.getElementById("data").textContent).prompt === "full");
 if (full) {
   // A full prompt stands alone: each card names its source, Claude's understanding and every option turned down.
@@ -85,15 +91,15 @@ if (full) {
     await click(`input[data-wrong="${first}"]`);
   }
   // In full mode the trailing "(recommended)" also appears on "Option:" lines of an unsure card, so count headers only.
-  ok(out.split("\n").filter(l => cardIds.has(l.split(" ")[0]) && l.endsWith("(recommended)")).length === cards - 2,
+  ok(out.split("\n").filter(l => cardIds.has(l.split(" ")[0]) && l.endsWith("(recommended)")).length === untouched,
      "all other cards stay recommended");
 } else {
-  ok((out.match(/\(recommended\)/g) || []).length === cards - 2, "all other cards stay recommended");
+  ok((out.match(/\(recommended\)/g) || []).length === untouched, "all other cards stay recommended");
 }
 
 await page.reload();
 ok((await page.$eval(`input[name="${first}"]:checked`, e => e.value)) === other, "choice survives a reload");
-ok((await page.$eval(`textarea[data-q="${last}"]`, e => e.value)) === "check-question", "note survives a reload");
+if (unsureToo) ok((await page.$eval(`textarea[data-q="${last}"]`, e => e.value)) === "check-question", "note survives a reload");
 
 await page.setViewport({ width: 390, height: 900 });
 ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), "no horizontal scroll at 390px");

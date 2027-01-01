@@ -172,6 +172,17 @@ def test_a_branch_filter_keeps_only_that_branch():
     assert cb.integration_branches(LSREMOTE, only="integration-2026-12-31") == [("integration-2026-12-31", "ccc")]
 
 
+def test_a_second_batch_of_the_day_with_a_hyphen_before_its_suffix_is_a_batch():
+    """#565: the second batch of 2027-01-01 was named integration-2027-01-01-b and was silently skipped."""
+    ls = "eee\trefs/heads/integration-2027-01-01-b\nfff\trefs/heads/integration-2027-01-01\n"
+    assert cb.integration_branches(ls) == [("integration-2027-01-01-b", "eee"), ("integration-2027-01-01", "fff")]
+
+
+def test_both_suffix_forms_are_batches_and_other_suffixes_are_not():
+    ls = "a\trefs/heads/integration-2027-01-01b\nb\trefs/heads/integration-2027-01-01-ab\nc\trefs/heads/integration-2027-01-01-\n"
+    assert cb.integration_branches(ls) == [("integration-2027-01-01b", "a")]
+
+
 def test_a_second_batch_of_the_day_is_a_batch_with_or_without_the_hyphen():
     ls = "aaa\trefs/heads/integration-2027-01-01b\nbbb\trefs/heads/integration-2027-01-01-b\n"
     assert cb.integration_branches(ls) == [("integration-2027-01-01b", "aaa"), ("integration-2027-01-01-b", "bbb")]
@@ -1029,3 +1040,60 @@ def test_the_owner_lookup_goes_through_the_read_only_guard(monkeypatch):
     monkeypatch.setattr(cb, "read_only", recorder)
     cb._owner(lambda args: ('{"login": "plaktoz"}', None))
     assert entered == ["guard"], "the owner lookup must be built with read_only"
+
+
+# --- #565 and the #574 plan: a listing read once, and a real capture ---
+
+def _main_with(monkeypatch, capsys, ls_remote, ran):
+    monkeypatch.setattr(cb, "_owner", lambda gh=None: OWNER)
+    monkeypatch.setattr(cb, "_repo", lambda: "github.com/plaktoz/factory")
+    monkeypatch.setattr(cb, "_run", lambda args: (ls_remote, None))
+    monkeypatch.setattr(cb, "run", lambda branch, tip, **kw: ran.append(branch) or 0)
+    code = cb.main([])
+    return code, capsys.readouterr()
+
+
+def test_main_closes_out_the_readable_batches_and_names_a_skipped_one_without_failing(monkeypatch, capsys):
+    """The decision close-batch-reads-the-hyphenated-second-batch: a skipped name goes to stderr and the run still
+    exits 0, because exit 2 would stop a listing for a stray branch."""
+    ran = []
+    ls = "a\trefs/heads/integration-2027-01-01-b\nb\trefs/heads/integration-2027-01-01.rc1\n"
+    code, seen = _main_with(monkeypatch, capsys, ls, ran)
+    assert ran == ["integration-2027-01-01-b"] and code == 0
+    assert "skipped origin/integration-2027-01-01.rc1" in seen.err
+
+
+def test_main_is_silent_on_stderr_when_every_integration_name_is_a_batch(monkeypatch, capsys):
+    ran = []
+    ls = "a\trefs/heads/integration-2027-01-01-b\nb\trefs/heads/plaktoz/integration-route-in-force\n"
+    code, seen = _main_with(monkeypatch, capsys, ls, ran)
+    assert code == 0 and ran == ["integration-2027-01-01-b"] and seen.err == ""
+
+
+def test_main_reads_the_remote_once_so_a_second_request_cannot_fail_the_run(monkeypatch, capsys):
+    """#574 review: a second `ls-remote` could fail after the first succeeded and turn a good run into exit 2."""
+    calls = []
+
+    def fake_run(args):
+        calls.append(args)
+        if len(calls) > 1:
+            return None, "the second listing failed"
+        return "a\trefs/heads/integration-2027-01-01-b\n", None
+
+    monkeypatch.setattr(cb, "_owner", lambda gh=None: OWNER)
+    monkeypatch.setattr(cb, "_repo", lambda: "github.com/plaktoz/factory")
+    monkeypatch.setattr(cb, "_run", fake_run)
+    monkeypatch.setattr(cb, "run", lambda branch, tip, **kw: 0)
+    assert cb.main([]) == 0
+    assert len(calls) == 1
+
+
+def test_the_real_remote_listing_yields_every_batch_and_no_nested_branch():
+    """Plan step 4: a real `git ls-remote --heads origin 'integration-*'` captured 2027-01-02 (tips blanked): four
+    dated batches and two nested branches that are not batches. The hyphenated name (#565) was already merged and
+    deleted by then, so it is pinned by the synthetic tests above, not by this capture."""
+    listing = (Path(__file__).with_name("fixtures") / "ls-remote-integration-heads.txt").read_text()
+    names = [b for b, _ in cb.integration_branches(listing)]
+    assert names == ["integration-2026-12-28", "integration-2026-12-31", "integration-2027-01-01",
+                     "integration-2027-01-02"]
+    assert cb.skipped_integration_refs(listing) == []

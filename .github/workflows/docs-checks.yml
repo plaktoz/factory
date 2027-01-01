@@ -52,6 +52,17 @@ jobs:
       - name: scripts tests
         run: python -m pytest scripts -q -p no:cacheprovider -n auto
 
+      # Issue #399: a branch that loses a test or an assertion fails here, not only in task-record.py write, which
+      # runs the guard only on the session that writes the cost file. Needs git history only (fetch-depth 0 above).
+      # Decision test-loss-needs-a-stated-reason: a justified loss passes when a docs/retro/<name>.json that the pull
+      # request adds or changes records `test_loss_allowed` with a reason. The logic is in scripts/test-guard-ci.py, not
+      # shell: the #574 reviews found five bugs in the shell version, mostly in how it handled file names.
+      - name: test guard
+        env:
+          BASE: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: python3 -I scripts/test-guard-ci.py
+
       # Every test file under .claude/skills and .claude/hooks, found by name, so a new skill's or hook's tests run
       # without a new line here.
       - name: skill tests

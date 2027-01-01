@@ -1,0 +1,2 @@
+{"type": "assistant", "uuid": "a1", "sessionId": "s1", "timestamp": "2027-01-01T10:00:00Z", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "q1", "name": "AskUserQuestion", "input": {"questions": ["Which option should the branch use?"]}}]}}
+{"type": "user", "uuid": "u1", "sessionId": "s1", "timestamp": "2027-01-01T10:00:30Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "q1", "content": "User has answered your questions: \"Which option should the branch use?\"=\"yes\"."}]}}

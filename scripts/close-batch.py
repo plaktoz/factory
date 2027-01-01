@@ -277,13 +277,19 @@ def skipped_integration_refs(ls_remote: str) -> list[str]:
     return [n for n, _ in _top_level_integration_refs(ls_remote) if not BATCH_NAME.fullmatch(n)]
 
 
-def batches(only: str | None) -> list[tuple[str, str]]:
+def remote_integration_heads() -> str:
+    """One `ls-remote` of the integration branches. Read once, so the batches and the skipped names come from the same
+    listing: a second request could fail after the first succeeded and turn a good run into an error (#574 review)."""
     out, why = _run(["git", "ls-remote", "--heads", "origin", "integration-*"])
     if why:
         raise RuntimeError(why)
     for name in skipped_integration_refs(out):
         print(f"close-batch: skipped origin/{name}: not an `integration-<date>[-][a-z]` name", file=sys.stderr)
-    return integration_branches(out, only=only)
+    return out
+
+
+def batches(only: str | None) -> list[tuple[str, str]]:
+    return integration_branches(remote_integration_heads(), only=only)
 
 
 READ_VERBS = {("pr", "view"), ("pr", "list"), ("issue", "view"), ("issue", "list")}
