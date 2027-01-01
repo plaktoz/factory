@@ -491,3 +491,82 @@ def test_a_tick_that_dies_holding_the_lock_releases_it_for_the_next_tick(home):
     lock = tick_mod._take_tick_lock(home)
     assert lock is not None
     tick_mod._release_tick_lock(lock)
+
+
+def _jobs_file(home: Path, text: str) -> None:
+    (home / "jobs.yaml").write_text(text)
+
+
+_DAILY_JOB = """version: 1
+jobs:
+  - id: daily
+    cwd: {cwd}
+    command: [echo, hi]
+    when: {{at: "07:30"}}
+    timeout_minutes: 5
+"""
+
+
+def test_a_tick_starts_a_due_job_and_reports_it(home, tmp_path):
+    from datetime import datetime, timezone
+    _jobs_file(home, _DAILY_JOB.format(cwd=tmp_path))
+    started: list[tuple[str, str]] = []
+    now = datetime.now().astimezone().replace(hour=9, minute=0, second=0, microsecond=0)
+    report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home, now=now,
+                           start_job=lambda job, slot, home: started.append((job.id, slot.isoformat())) or 1)
+    assert report.jobs_started == ["daily"] and [s[0] for s in started] == ["daily"]
+    assert json.loads((home / "tick.json").read_text())["result"]["jobs_started"] == ["daily"]
+
+
+def test_a_tick_with_no_jobs_file_starts_no_job(home):
+    report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home,
+                           start_job=lambda *a, **k: pytest.fail("no job should start"))
+    assert report.jobs_started == [] and report.errors == []
+
+
+def test_an_invalid_jobs_file_starts_no_job_and_the_rest_of_the_tick_still_runs(home, tmp_path):
+    _jobs_file(home, "version: 1\njobs:\n  - {id: Bad_Id, cwd: /tmp, command: [x], when: {at: '07:30'}, timeout_minutes: 1}\n")
+    repo = _repo(tmp_path)
+    _run(home, "bump-q1w2e", repo, "pending")
+    engines: list[str] = []
+    report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home,
+                           spawn=lambda r, rid: engines.append(rid) or 1,
+                           start_job=lambda *a, **k: pytest.fail("no job should start"))
+    assert report.jobs_started == [] and any("jobs.yaml: config.invalid" in e for e in report.errors)
+    assert engines == ["bump-q1w2e"]
+
+
+def test_a_job_that_cannot_be_started_is_reported_and_the_others_still_start(home, tmp_path):
+    from datetime import datetime
+    _jobs_file(home, _DAILY_JOB.format(cwd=tmp_path) + _DAILY_JOB.split("jobs:\n")[1].format(cwd=tmp_path).replace("id: daily", "id: second"))
+    now = datetime.now().astimezone().replace(hour=9, minute=0, second=0, microsecond=0)
+
+    def start(job, slot, home):
+        if job.id == "daily":
+            raise OSError("no fork")
+        return 1
+
+    report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home, now=now,
+                           start_job=start)
+    assert report.jobs_started == ["second"] and any("job daily: could not start" in e for e in report.errors)
+
+
+def test_a_job_starts_before_a_repo_sync_runs(home, tmp_path, monkeypatch):
+    from datetime import datetime
+    _jobs_file(home, _DAILY_JOB.format(cwd=tmp_path))
+    order: list[str] = []
+    monkeypatch.setattr(tick_mod, "_sync_repos", lambda repos, report: order.append("sync"))
+    now = datetime.now().astimezone().replace(hour=9, minute=0, second=0, microsecond=0)
+    tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home, now=now,
+                  start_job=lambda job, slot, home: order.append("job") or 1)
+    assert order == ["job", "sync"]
+
+
+def test_an_unexpected_error_in_the_jobs_pass_does_not_stop_the_sync_and_run_passes(home, tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    _run(home, "bump-q1w2e", repo, "pending")
+    monkeypatch.setattr(tick_mod.jobs, "due_jobs", lambda *a, **k: (_ for _ in ()).throw(TypeError("boom")))
+    engines: list[str] = []
+    report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home,
+                           spawn=lambda r, rid: engines.append(rid) or 1)
+    assert engines == ["bump-q1w2e"] and any("internal: TypeError" in e for e in report.errors)

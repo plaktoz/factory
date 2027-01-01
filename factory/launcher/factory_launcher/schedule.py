@@ -72,6 +72,8 @@ def systemd_units(every_seconds: int, *, home: Path, command: list[str]) -> tupl
     service = (
         "[Unit]\nDescription=Factory tick\n\n"
         "[Service]\nType=oneshot\n"
+        # A scheduled job outlives the tick that started it; the default control-group mode would kill it with the tick.
+        "KillMode=process\n"
         f"Environment=FACTORY_HOME={home}\n"
         f"ExecStart={' '.join(command)} tick --all-repos\n"
         f"StandardOutput=append:{_log_dir(home) / 'tick.log'}\n"
