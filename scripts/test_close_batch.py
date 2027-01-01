@@ -555,8 +555,8 @@ def test_every_gh_call_run_makes_names_the_repository():
         return FakeGitHub([c("Item: #5 (x).\nCloses: #1")])(args)
 
     cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r")
-    assert seen and all(a[-2:] == ["--repo", "o/r"] or "--repo" in a for a in seen), seen
-    assert all(a[a.index("--repo") + 1] == "o/r" for a in seen)
+    assert seen and all("--repo" in a for a in seen), seen
+    assert all(a[a.index("--repo") + 1] == "github.com/o/r" for a in seen)
 
 
 def test_the_real_comments_still_yield_all_26_finished_issues():
@@ -720,11 +720,11 @@ def test_the_script_source_has_no_write_verb_next_to_gh_or_a_subprocess():
             if "gh" in consts and verbs & set(consts):
                 offenders.append(consts)
     assert offenders == [], offenders
-    # the only function that starts a process is _run, git_is_ancestor (a git read) and nothing else
+    # the only functions that start a process are _run (gh and git reads), git_is_ancestor and is_reverted (git reads)
     starters = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)
                 and any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr in ("run", "Popen", "call", "check_output")
                         for c in ast.walk(n))}
-    assert starters <= {"_run", "git_is_ancestor"}, starters
+    assert starters <= {"_run", "git_is_ancestor", "is_reverted"}, starters
     for bad in ("requests", "urllib", "http.client", "socket"):
         assert bad not in src, bad
 
@@ -764,7 +764,7 @@ def test_run_gets_its_gh_from_make_gh_so_a_write_it_tries_is_refused(monkeypatch
     monkeypatch.setattr(cb, "make_gh", recording)
     go_gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
     cb.run("integration-x", "tip", owner=OWNER, gh=go_gh, is_ancestor=lambda oid: 0, repo="o/r")
-    assert len(built) == 1 and built[0][1] == "o/r", "run() must build its gh with make_gh"
+    assert len(built) == 1 and built[0][1] == "github.com/o/r", "run() must build its gh with make_gh, host included"
 
 
 # --- findings of the tenth adversarial review: what the script tells a session to run is bound to the repository too ---
@@ -777,12 +777,12 @@ def _listing(repo, capsys):
 
 def test_the_printed_close_command_names_the_repository(capsys):
     out = _listing("plaktoz/factory", capsys)
-    assert "gh issue close 9 --repo plaktoz/factory --comment" in out
+    assert "gh issue close 9 --repo github.com/plaktoz/factory --comment" in out
 
 
 def test_the_printed_command_to_read_the_comment_names_the_repository_and_the_batch(capsys):
     out = _listing("plaktoz/factory", capsys)
-    assert "gh pr view 9 --repo plaktoz/factory --comments" in out
+    assert "gh pr view 9 --repo github.com/plaktoz/factory --comments" in out
 
 
 def test_without_a_known_repository_the_printed_command_has_no_repo_flag(capsys):
@@ -794,10 +794,57 @@ def test_every_printed_gh_command_in_the_output_names_the_same_repository(capsys
     out = _listing("plaktoz/factory", capsys)
     cmds = [line for line in out.split("run: ") if line.startswith("gh ")] + \
            [part for part in out.split("Read with: ")[1:]]
-    assert cmds and all("--repo plaktoz/factory" in cmd for cmd in cmds), cmds
+    assert cmds and all("--repo github.com/plaktoz/factory" in cmd for cmd in cmds), cmds
 
 
 def test_the_skill_tells_a_session_to_read_every_comment_for_a_revert_and_to_run_commands_as_printed():
     skill = (Path(__file__).resolve().parent.parent / ".claude/skills/close-batch/SKILL.md").read_text()
     assert "revert" in skill and "Read every item comment" in skill
     assert "exactly as printed" in skill and "--repo" in skill
+
+
+# --- findings of the eleventh adversarial review: the host is pinned, and a later revert on main is checked ---
+
+def test_the_repository_flag_names_the_github_host(capsys):
+    out = _listing("plaktoz/factory", capsys)
+    assert "--repo github.com/plaktoz/factory" in out and "--repo plaktoz/factory" not in out
+
+
+def test_the_repository_is_read_with_the_host_as_well():
+    assert cb.repo_of("git@github.com:plaktoz/factory.git") == "plaktoz/factory"
+    assert cb.flag_repo("plaktoz/factory") == "github.com/plaktoz/factory"
+
+
+def test_a_revert_of_an_item_merge_on_main_closes_nothing():
+    """The merge is an ancestor of origin/main and its comment still says it finishes #9, but a later revert of that
+    merge is on main, so the issue was undone and nothing closes."""
+    comments = [c("Item: #5 (x).\nCloses: #9")]
+    p = cb.plan_close(branch="integration-x", batch_merged_at="2026-12-31T10:00:00Z", comments=comments, owner=OWNER,
+                      items={5: item(5, merge_commit="abc")}, in_main=lambda oid: True, issue_states={9: "OPEN"},
+                      kiv=set(), reverted=lambda oid: True)
+    assert p.close == {} and any("reverted" in r for r in p.refused)
+
+
+def test_a_merge_that_was_not_reverted_still_closes_its_issue():
+    p = cb.plan_close(branch="integration-x", batch_merged_at="2026-12-31T10:00:00Z", comments=[c("Item: #5 (x).\nCloses: #9")],
+                      owner=OWNER, items={5: item(5, merge_commit="abc")}, in_main=lambda oid: True,
+                      issue_states={9: "OPEN"}, kiv=set(), reverted=lambda oid: False)
+    assert p.close == {9: 5}
+
+
+def test_git_finds_a_later_revert_of_a_merge_commit(tmp_path):
+    """Run against a real throwaway repository: a merge, then a revert of it on main. The check must say reverted."""
+    import subprocess
+    def g(*a):
+        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
+    ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    g("init", "-q", "-b", "main")
+    g(*ident, "commit", "-q", "--allow-empty", "-m", "base")
+    (tmp_path / "f.txt").write_text("item\n")  # a revert needs a commit that changes a file
+    g("add", "f.txt")
+    g(*ident, "commit", "-q", "-m", "item")
+    item_sha = g("rev-parse", "HEAD")
+    g(*ident, "commit", "-q", "--allow-empty", "-m", "later work")
+    assert cb.is_reverted(item_sha, cwd=str(tmp_path)) is False
+    g(*ident, "revert", "--no-edit", item_sha)
+    assert cb.is_reverted(item_sha, cwd=str(tmp_path)) is True

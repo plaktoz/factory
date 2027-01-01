@@ -129,7 +129,8 @@ def merged_batch(prs: list[dict], *, tip: str) -> dict | None:
 
 
 def plan_close(*, branch: str, batch_merged_at: str, comments: list[dict], owner: str, items: dict[int, dict],
-               in_main, issue_states: dict[int, str], kiv: set[int], repo: str | None = None) -> Plan:
+               in_main, issue_states: dict[int, str], kiv: set[int], repo: str | None = None,
+               reverted=lambda oid: False) -> Plan:
     """Which issues to close. Only the owner's account counts. An item must be merged into `branch`, with its merge
     commit in `origin/main` (`in_main`), and before the batch did. A late item is sent back to `main`, not closed."""
     plan = Plan()
@@ -154,6 +155,9 @@ def plan_close(*, branch: str, batch_merged_at: str, comments: list[dict], owner
             continue
         if (pr.get("mergedAt") or "") > batch_merged_at:
             plan.refused.append(f"#{number}: late, it merged after the batch did; send it back to main")
+            continue
+        if reverted(oid):
+            plan.refused.append(f"#{number}: reverted on main after it merged, so the issue it finished was undone")
             continue
         for n in finished:
             state = issue_states.get(n)
@@ -198,6 +202,12 @@ def _json(args: list[str]):
 
 def _owner() -> str:
     return _json(["gh", "api", "user"])["login"]
+
+
+def flag_repo(repo: str) -> str:
+    """The value for `--repo`: the host too. `--repo owner/name` takes its host from GH_HOST, so a session whose
+    environment names an Enterprise server would otherwise act there while the script checked github.com."""
+    return repo if "/" not in repo or repo.count("/") > 1 else f"github.com/{repo}"
 
 
 def repo_of(url: str) -> str:
@@ -255,6 +265,16 @@ def make_gh(gh, repo: str | None):
     return lambda args: guarded(args + ["--repo", repo]) if repo else guarded(args)
 
 
+def is_reverted(oid: str, *, cwd: str | None = None) -> bool:
+    """True when a commit on origin/main reverts `oid` (git's standard revert message names it). Ancestry alone cannot
+    tell a merge that stands from one undone later: both stay in origin/main."""
+    out = subprocess.run(["git", "log", "origin/main" if cwd is None else "HEAD", "-F", f"--grep=This reverts commit {oid}",
+                          "--format=%H"], capture_output=True, text=True, cwd=cwd)
+    if out.returncode != 0:
+        raise RuntimeError(f"git log failed while checking for a revert of {oid[:7]}")
+    return bool(out.stdout.strip())
+
+
 def git_is_ancestor(oid: str) -> int:
     """The exit code of `git merge-base --is-ancestor <oid> origin/main`: 0 yes, 1 no, anything else is git failing."""
     return subprocess.run(["git", "merge-base", "--is-ancestor", oid, "origin/main"], capture_output=True).returncode
@@ -264,7 +284,7 @@ def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancest
     """List what one merged batch finished. `gh` takes an argv and returns (stdout, None) or (None, why); `is_ancestor`
     takes a commit and returns git's exit code. Both default to the real calls, and the tests pass fakes. Nothing is
     written to GitHub."""
-    gh = make_gh(gh or _run, repo)
+    gh = make_gh(gh or _run, flag_repo(repo) if repo else None)
 
     def ask(args):
         return lookup(gh, args)
@@ -303,9 +323,9 @@ def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancest
         return code == 0
 
     plan = plan_close(branch=branch, batch_merged_at=batch["mergedAt"], comments=comments, owner=owner, items=items,
-                      in_main=in_main, issue_states=states, kiv=kiv, repo=repo)
+                      in_main=in_main, issue_states=states, kiv=kiv, repo=repo, reverted=is_reverted)
     print(f"{branch}: merged batch #{batch['number']}")
-    flag = f" --repo {repo}" if repo else ""  # the commands a session runs name the repository the script checked
+    flag = f" --repo {flag_repo(repo)}" if repo else ""  # the commands a session runs name the repository the script checked
     print(f"  Read with: gh pr view {batch['number']}{flag} --comments")
     for n, item in sorted(plan.close.items()):
         print(f"  close #{n}: finished by item #{item}. Read its comment, then run: gh issue close {n}{flag} --comment "
