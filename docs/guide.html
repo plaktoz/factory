@@ -527,7 +527,8 @@ echo "exit $?"</pre></div><button class="tick" type="button">Mark done</button><
 launchctl bootout gui/$(id -u)/com.factory.tick 2>/dev/null   # a loaded entry keeps its old PATH until it is removed
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.factory.tick.plist</pre></div><button class="tick" type="button">Mark done</button></div></li>
     <li><div><span>Read the result. The state file holds <code>last_slot</code>, <code>last_started</code>, <code>last_finished</code>, <code>last_exit</code> and <code>reason</code>. The command's output goes to the log.</span>
-      <div class="code"><pre>H="${FACTORY_HOME:-$HOME/.factory}"     # the home you installed the tick with
+      <div class="code"><pre># the home the tick was installed with, read from its launchd entry (not from this shell)
+H="$(/usr/bin/plutil -extract EnvironmentVariables.FACTORY_HOME raw -o - ~/Library/LaunchAgents/com.factory.tick.plist)"
 cat "$H/jobs/kb-daily.json"
 tail "$H/logs/job-kb-daily.log"</pre></div><button class="tick" type="button">Mark done</button></div></li>
   </ol>
