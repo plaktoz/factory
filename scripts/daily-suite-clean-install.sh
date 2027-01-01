@@ -45,14 +45,17 @@ is_venv() { [ -f "$1/pyvenv.cfg" ]; }
 # is 20) and then its whole process group is killed, so a launcher that starts a child and waits cannot leave one behind, and
 # a command that hangs cannot stop a repair. It looks at the exit status and at the text: `(echo usage: factory; exit 42)` is not
 # a working command. The probe's group and temp file are also removed if the script is interrupted (probe_cleanup).
-PROBE_PID=""; PROBE_OUT=""
+PROBE_PID=""; PROBE_OUT=""; BUILDING=""
 probe_cleanup() {
   [ -n "$PROBE_PID" ] && { kill -9 -- "-$PROBE_PID" 2>/dev/null; kill -9 "$PROBE_PID" 2>/dev/null; wait "$PROBE_PID" 2>/dev/null; }
   [ -n "$PROBE_OUT" ] && rm -f "$PROBE_OUT"
   PROBE_PID=""; PROBE_OUT=""
 }
-trap 'probe_cleanup; exit 130' INT TERM HUP
-trap probe_cleanup EXIT
+# An interrupt during the build also removes <venv>.new, because uv can create the folder before it writes pyvenv.cfg and the
+# next run would then refuse it as "not a virtual environment". Only a folder this run began building (BUILDING), never one it found.
+run_cleanup() { probe_cleanup; [ -n "$BUILDING" ] && rm -rf "$BUILDING"; BUILDING=""; }
+trap 'run_cleanup; exit 130' INT TERM HUP
+trap run_cleanup EXIT
 works() {
   is_venv "$1" && [ -x "$1/bin/factory" ] || return 1
   local rc n secs="${CLEAN_INSTALL_PROBE_SECONDS:-20}"
@@ -117,6 +120,7 @@ if [ "$DRY" = 1 ]; then
   step "swap: mv $VENV $OLD; mv $NEW $VENV; rm -rf $OLD"
   exit 0
 fi
+BUILDING="$NEW"
 uv venv -q "$NEW" --relocatable ${PYVER:+--python "$PYVER"} || { rm -rf "$NEW"; fail "uv venv failed"; }
 VIRTUAL_ENV="$NEW" uv pip install -q -e "$REPO/factory/launcher" || { rm -rf "$NEW"; fail "uv pip install failed"; }
 
@@ -134,6 +138,7 @@ if [ -e "$VENV" ]; then
   if works "$VENV"; then rm -rf "$OLD"; elif [ -e "$OLD" ]; then rm -rf "$NEW"; fail "$VENV does not work and $OLD exists; neither is deleted"; fi
   mv "$VENV" "$OLD" || { rm -rf "$NEW"; fail "could not move the old venv aside"; }
 fi
+BUILDING=""   # from here $NEW is the swap's to handle, and the rollback below owns what is left
 if ! mv "$NEW" "$VENV"; then
   # $VENV may now be a half-made folder: move it aside, so the rollback is a rename onto a missing path, not a nest. <venv>.new
   # and <venv> are siblings, so the rename is atomic and this cannot happen on one filesystem; it covers a --venv that is a

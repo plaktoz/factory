@@ -361,6 +361,36 @@ def test_the_probe_writes_nothing_and_a_dry_run_stays_read_only_even_with_an_old
     assert after == sorted(before + ["probe-env.txt"]), "a dry run moved or wrote something besides the probe's own note"
 
 
+def test_a_ctrl_c_during_the_build_removes_the_half_made_new_folder(box):
+    """uv can create <venv>.new before it writes pyvenv.cfg. A Ctrl-C then used to leave it, and the next run refused it as
+    "not a virtual environment", so the owner had to clean up by hand."""
+    slow_uv = box.tmp / "slowbin"
+    slow_uv.mkdir()
+    # The folder is the last argument that is not a flag, `venv` or the value after --python.
+    (slow_uv / "uv").write_text('#!/bin/sh\n[ "$1" = "venv" ] && { d=""; skip=0; for a in "$@"; do if [ "$skip" = 1 ]; then skip=0; continue; fi; case "$a" in -q|venv|--relocatable) ;; --python) skip=1;; *) d="$a";; esac; done; mkdir -p "$d/bin"; sleep 31; }\nexit 0\n')
+    (slow_uv / "uv").chmod(0o755)
+    e = {"PATH": f"{slow_uv}:{os.environ['PATH']}", "HOME": str(box.home), "STUB_LOG": str(box.log)}
+    new = Path(str(box.venv) + ".new")
+    p = subprocess.Popen(["bash", str(SCRIPT), "--repo", str(box.repo), "--venv", str(box.venv)], env=e,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        for _ in range(150):
+            if new.exists():
+                break
+            time.sleep(0.1)
+        assert new.exists() and not (new / "pyvenv.cfg").exists(), "the build never got to the half-made state"
+        os.killpg(p.pid, 2)  # SIGINT to the whole group, as Ctrl-C does
+        p.wait(timeout=10)
+        assert p.returncode == 130
+        assert not new.exists(), "the half-made <venv>.new was left behind"
+        assert (box.venv / "OLD").exists()
+        assert box.run("--dry-run").returncode == 0, "the next run must not refuse a leftover"
+    finally:
+        subprocess.run(["pkill", "-f", "sleep 31"])
+        if p.poll() is None:
+            os.killpg(p.pid, 9)
+
+
 def test_a_bad_flag_is_a_usage_error_with_exit_2(box):
     r = box.run("--bogus")
     assert r.returncode == 2 and "usage:" in r.stderr
