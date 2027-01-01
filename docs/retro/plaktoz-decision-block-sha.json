@@ -1,0 +1,51 @@
+{
+  "task": "decision-block-sha",
+  "branch": "plaktoz/decision-block-sha",
+  "base": "origin/main",
+  "sessions": [],
+  "commits": 1,
+  "lines": {
+    "product": 81,
+    "spec": 11,
+    "process": 0
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "chore-pr-550-551"
+  ],
+  "time": {
+    "wall_s": 0.0,
+    "buckets": {}
+  },
+  "tokens": {
+    "main": {},
+    "subagent": {},
+    "by_activity": {}
+  },
+  "prompts": {},
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "2027-01-01-where-the-decision-block-hash-lives",
+      "importance": "high",
+      "category": "code",
+      "commit": "f9ba71808"
+    }
+  ],
+  "friction": {
+    "tool_errors": 0,
+    "interrupts": 0,
+    "secret_scans": 0,
+    "slow": []
+  },
+  "hooks": {},
+  "reply_gaps": {},
+  "question_wait_s": [],
+  "commands": {},
+  "gh_repeat_reads": {
+    "n": 0,
+    "s": 0
+  },
+  "notify_gaps": {},
+  "no_session": true
+}
