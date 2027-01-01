@@ -252,16 +252,19 @@ def push_repo_matches(repo: str, *, cwd: str | None = None) -> bool:
                          cwd=cwd)
     if out.returncode != 0 or not out.stdout.strip():
         raise RuntimeError("git could not read origin's push URLs")
-    urls = out.stdout.split()
-    for url in urls:
+    # One accepted form, and everything else is refused. A list of transports to refuse lost a form each round: an scp
+    # form with no user, a remote helper that git reads by remote.origin.vcs, an ssh URL whose host ssh config moves.
+    # The transport is https only when the URL is https AND no remote helper is selected for origin.
+    helper = subprocess.run(["git", "config", "--get", "remote.origin.vcs"], capture_output=True, text=True, cwd=cwd)
+    if helper.returncode == 0 and helper.stdout.strip():
+        return False
+    for url in out.stdout.split():
+        if not url.startswith("https://") or "@" in url.split("/")[2]:
+            return False  # not plain https, or a credential is in the host part
         try:
             if repo_of(url) != repo:
                 return False
         except RuntimeError:
-            return False
-        # An ssh push URL's host comes from ssh configuration (core.sshCommand, ~/.ssh/config), which the URL does not
-        # show, so it is not trusted to name github.com. Only https destinations are.
-        if url.strip().lower().startswith("ssh://") or ("@" in url and ":" in url and "://" not in url):
             return False
     return True
 

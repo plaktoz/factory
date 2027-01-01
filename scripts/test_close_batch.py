@@ -1096,3 +1096,38 @@ def test_the_fetch_url_may_be_ssh_and_the_delete_check_still_refuses_only_a_push
     g("remote", "add", "origin", "ssh://git@github.com/o/r.git")
     g("config", "--add", "remote.origin.pushurl", "https://github.com/o/r.git")
     assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
+
+
+# --- findings of the seventeenth adversarial review: one accepted transport, and a config key that can change it ---
+
+def test_only_a_plain_https_push_url_passes_the_delete_check(tmp_path):
+    """Accept one form and refuse the rest. A blacklist of transports (ssh, file, ...) lost a form each round: an scp
+    form without a user, and a remote helper set by remote.origin.vcs, both got through."""
+    import subprocess
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
+
+    g("init", "-q", "-b", "main")
+    g("remote", "add", "origin", "https://github.com/o/r.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
+    for bad in ("git@github.com:o/r.git", "github.com:o/r.git", "ssh://git@github.com/o/r.git",
+                "file://github.com/o/r.git", "http://github.com/o/r.git", "git://github.com/o/r.git"):
+        g("config", "remote.origin.pushurl", bad)
+        assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False, bad
+    g("config", "--unset", "remote.origin.pushurl")
+
+
+def test_a_remote_helper_set_by_vcs_refuses_the_delete_even_with_an_https_url(tmp_path):
+    """remote.origin.vcs selects a remote helper, so the transport is not the URL's https. git remote get-url shows the
+    URL and not the helper, so the check must look at the config key itself."""
+    import subprocess
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
+
+    g("init", "-q", "-b", "main")
+    g("remote", "add", "origin", "https://github.com/o/r.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
+    g("config", "remote.origin.vcs", "ext")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
