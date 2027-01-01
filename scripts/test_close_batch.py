@@ -1022,3 +1022,46 @@ def test_the_owner_lookup_goes_through_the_read_only_guard(monkeypatch):
     monkeypatch.setattr(cb, "read_only", recorder)
     cb._owner(lambda args: ('{"login": "plaktoz"}', None))
     assert entered == ["guard"], "the owner lookup must be built with read_only"
+
+
+# --- #565: a batch name the pattern does not read is named, not silently skipped ---
+
+def test_an_integration_name_the_pattern_does_not_read_is_reported():
+    ls = "a\trefs/heads/integration-2027-01-01\nb\trefs/heads/integration-2027-01-01.rc1\nc\trefs/heads/integration-x\n"
+    assert cb.unmatched_batch_names(ls) == ["integration-2027-01-01.rc1", "integration-x"]
+
+
+def test_a_nested_integration_branch_is_not_a_batch_to_report():
+    ls = "a\trefs/heads/plaktoz/integration-route-in-force\nb\trefs/heads/main\n"
+    assert cb.unmatched_batch_names(ls) == []
+
+
+def test_every_matched_batch_is_not_reported_as_skipped():
+    ls = "a\trefs/heads/integration-2027-01-01-b\nb\trefs/heads/integration-2027-01-01b\n"
+    assert cb.unmatched_batch_names(ls) == []
+
+
+def _main_with(monkeypatch, capsys, ls_remote, ran):
+    monkeypatch.setattr(cb, "_owner", lambda gh=None: OWNER)
+    monkeypatch.setattr(cb, "_repo", lambda: "github.com/plaktoz/factory")
+    monkeypatch.setattr(cb, "_run", lambda args: (ls_remote, None))
+    monkeypatch.setattr(cb, "run", lambda branch, tip, **kw: ran.append(branch) or 0)
+    code = cb.main([])
+    return code, capsys.readouterr()
+
+
+def test_main_exits_1_and_names_a_batch_it_cannot_read(monkeypatch, capsys):
+    """#565: the run listed the readable batches, said nothing of the dropped one, and exited 0."""
+    ran = []
+    ls = "a\trefs/heads/integration-2027-01-01-b\nb\trefs/heads/integration-2027-01-01.rc1\n"
+    code, seen = _main_with(monkeypatch, capsys, ls, ran)
+    assert ran == ["integration-2027-01-01-b"], "the readable batch is still closed out"
+    assert code == 1
+    assert "integration-2027-01-01.rc1" in seen.err and "skipped" in seen.err
+
+
+def test_main_exits_0_when_every_integration_name_is_a_batch(monkeypatch, capsys):
+    ran = []
+    ls = "a\trefs/heads/integration-2027-01-01-b\nb\trefs/heads/plaktoz/integration-route-in-force\n"
+    code, seen = _main_with(monkeypatch, capsys, ls, ran)
+    assert code == 0 and ran == ["integration-2027-01-01-b"] and seen.err == ""
