@@ -21,7 +21,7 @@ def _step_script() -> str:
 
 
 def _run_step(tree: Path, branch: str) -> subprocess.CompletedProcess:
-    env = {"PATH": "/usr/bin:/bin", "BRANCH": branch}
+    env = {"PATH": "/usr/bin:/bin", "BRANCH": branch, "RUNNER_TEMP": str(tree)}
     return subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", _step_script()],
                           cwd=tree, env=env, capture_output=True, text=True)
 
@@ -34,9 +34,17 @@ def _tree(tmp_path: Path, guard_body: str) -> Path:
     return tree
 
 
-LOSS = 'import sys\nprint("LOST tests/x.py::test_a: the test is gone")\nsys.exit(1)\n'
+LOSS = ('import sys\nprint("tests: 2 at b, 1 now; checks: 3 at b, 2 now")\n'
+        'print("LOST tests/x.py::test_a: the test is gone")\nsys.exit(1)\n')
 CLEAN = 'print("tests: 1 at b, 1 now")\n'
 CRASH = 'raise SystemExit("Traceback: boom")\n'
+# The #574 review: a crash after a LOST line was waived, and so was any non-1 exit that printed one.
+LOSS_THEN_CRASH = ('import sys\nprint("tests: 2 at b, 1 now")\nprint("LOST tests/x.py::test_a: the test is gone")\n'
+                   'raise RuntimeError("crash after the report")\n')
+LOSS_EXIT_2 = 'import sys\nprint("tests: 2 at b, 1 now")\nprint("LOST tests/x.py::test_a: gone")\nsys.exit(2)\n'
+# The #574 review: 10,000 lost tests must not SIGPIPE the reader under pipefail.
+LARGE_LOSS = ('import sys\nprint("tests: 10000 at b, 0 now")\n'
+              'for i in range(10000):\n    print(f"LOST tests/x.py::test_{i}: the test is gone")\nsys.exit(1)\n')
 
 
 def _cost(tree: Path, branch: str, record: dict) -> None:
@@ -79,3 +87,22 @@ def test_a_guard_crash_fails_even_when_a_reason_is_recorded(tmp_path):
     _cost(tree, "plaktoz/x", {"test_loss_allowed": "x"})
     r = _run_step(tree, "plaktoz/x")
     assert r.returncode == 1 and "failed to run" in r.stdout
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize("guard", [LOSS_THEN_CRASH, LOSS_EXIT_2], ids=["loss-then-traceback", "loss-exit-2"])
+def test_a_loss_line_followed_by_a_crash_is_not_waived(tmp_path, guard):
+    """The #574 review: a LOST line alone is not a finished run. A crash after it, or an exit other than 1, fails."""
+    tree = _tree(tmp_path, guard)
+    _cost(tree, "plaktoz/x", {"test_loss_allowed": "a real reason"})
+    r = _run_step(tree, "plaktoz/x")
+    assert r.returncode == 1 and "failed to run to completion" in r.stdout
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_a_large_loss_report_is_read_without_a_broken_pipe_and_still_waived(tmp_path):
+    tree = _tree(tmp_path, LARGE_LOSS)
+    _cost(tree, "plaktoz/x", {"test_loss_allowed": "removes dead code"})
+    r = _run_step(tree, "plaktoz/x")
+    assert r.returncode == 0, r.stderr[-500:]
+    assert "waived" in r.stdout

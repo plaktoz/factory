@@ -61,11 +61,18 @@ jobs:
           BRANCH: ${{ github.head_ref }}
         run: |
           # GitHub runs this under `bash -eo pipefail`, so a bare `out=$(...)` that exits 1 would end the step
-          # before the waiver check. `|| rc=$?` keeps the status.
-          rc=0; out=$(python3 -I scripts/test-guard.py 2>&1) || rc=$?
-          printf '%s\n' "$out"
+          # before the waiver check. `|| rc=$?` keeps the status. The output goes to a file, not a pipe, so a long
+          # report cannot SIGPIPE the reader under pipefail.
+          rc=0; python3 -I scripts/test-guard.py > "$RUNNER_TEMP/test-guard.out" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/test-guard.out"
           [ "$rc" -eq 0 ] && exit 0
-          printf '%s\n' "$out" | grep -q '^LOST ' || { echo "test guard: the guard failed to run"; exit 1; }
+          # A waivable run is one the guard finished: it exits 1, prints its `tests:` summary and has no traceback.
+          # A crash after a LOST line, or any other exit code, is not a loss and fails.
+          if [ "$rc" -ne 1 ] || ! grep -q '^tests: ' "$RUNNER_TEMP/test-guard.out" \
+             || grep -q '^Traceback' "$RUNNER_TEMP/test-guard.out" \
+             || ! grep -q '^LOST ' "$RUNNER_TEMP/test-guard.out"; then
+            echo "test guard: the guard failed to run to completion"; exit 1
+          fi
           cost="docs/retro/${BRANCH//\//-}.json"
           if python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])).get("test_loss_allowed"); sys.exit(0 if isinstance(r, str) and r.strip() else 1)' "$cost" 2>/dev/null; then
             echo "test guard: the losses are waived by the reason recorded in $cost"; exit 0
