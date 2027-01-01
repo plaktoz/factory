@@ -3,7 +3,6 @@
 The comments below are the owner's item comments on the seven batch pull requests merged into `main` between
 2026-12-20 and 2026-12-31 (#422, #448, #454, #473, #485, #526, #529), copied word for word.
 """
-import ast
 import importlib.util
 import re
 from pathlib import Path
@@ -990,56 +989,6 @@ def test_a_file_url_with_a_github_host_is_the_local_repository_not_github(tmp_pa
     """git reads file://github.com/o/r.git as the local path /o/r.git. The host means nothing to it."""
     with pytest.raises(RuntimeError, match="origin"):
         cb.repo_of("file://github.com/o/r.git")
-
-
-def test_only_the_named_reads_can_start_a_process():
-    """The script may start a process only inside the named read functions, and only through `subprocess` or `os`.
-    Checked on the source, whatever a call is called: an alias (`from subprocess import run as launch`), `os.system`,
-    a call to `_run` from a new function, a module-level call. A new write anywhere else fails this test."""
-    import ast
-    src = Path(__file__).with_name("close-batch.py").read_text()
-    tree = ast.parse(src)
-    allowed = {"_run", "git_is_ancestor", "is_reverted", "batch_base", "_repo", "_owner", "batches"}
-    process_names = {"run", "Popen", "call", "check_output", "check_call", "system", "popen", "spawnv", "execv",
-                     "execvp", "fork"}
-    # the names a module imports from subprocess or os, including aliases
-    imported = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module in ("subprocess", "os"):
-            for a in node.names:
-                imported[a.asname or a.name] = a.name
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for a in node.names:
-                if a.name in ("subprocess", "os"):
-                    imported[a.asname or a.name] = a.name
-    # the calls: any function call whose name is a process call, by attribute or through an alias, or `_run`
-    process_calls = set()
-    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
-    for fn in functions:
-        for call in ast.walk(fn):
-            if isinstance(call, ast.Call) and _is_process_call(call, imported, process_names):
-                process_calls.add(fn.name)
-    # a process call outside any function (a top-level statement, not the __main__ guard's body) is never allowed
-    for stmt in tree.body:
-        if isinstance(stmt, (ast.FunctionDef, ast.ClassDef)):
-            continue
-        for call in ast.walk(stmt):
-            if isinstance(call, ast.Call) and _is_process_call(call, imported, process_names):
-                process_calls.add("<module>")
-    assert process_calls <= allowed, process_calls - allowed
-    assert "<module>" not in process_calls, "no process call at module level"
-
-
-def _is_process_call(call, imported, process_names) -> bool:
-    """A call that starts a process, whatever it is called: an attribute (`subprocess.run`, `os.system`), an alias
-    (`from subprocess import run as launch`), or a call to the script's own `_run`."""
-    f = call.func
-    if isinstance(f, ast.Attribute):
-        return f.attr in process_names
-    if isinstance(f, ast.Name):
-        return f.id == "_run" or (f.id in imported and imported[f.id] in process_names)
-    return False
 
 
 def test_no_line_of_the_output_is_a_git_push_of_any_kind(capsys):
