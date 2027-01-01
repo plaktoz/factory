@@ -244,6 +244,11 @@ def repo_of(url: str) -> str:
     return path
 
 
+# git config that changes where an https push goes or whether its server is checked. `get-url` shows none of them.
+HTTP_KEYS_THAT_MOVE_A_PUSH = {"http.curloptresolve", "http.sslverify", "http.proxy", "http.sslcainfo", "http.sslcapath",
+                              "http.sslcert", "http.sslkey", "http.sslcertpasswordprotected", "http.proxysslcainfo"}
+
+
 def push_repo_matches(repo: str, *, cwd: str | None = None) -> bool:
     """True when EVERY push destination of origin is the repository the script checked. `git push origin --delete`
     pushes to every push URL, and `get-url --push` prints only the first, so each one is read with `--all`. One
@@ -257,6 +262,11 @@ def push_repo_matches(repo: str, *, cwd: str | None = None) -> bool:
     # The transport is https only when the URL is https AND no remote helper is selected for origin.
     helper = subprocess.run(["git", "config", "--get", "remote.origin.vcs"], capture_output=True, text=True, cwd=cwd)
     if helper.returncode == 0 and helper.stdout.strip():
+        return False
+    # An http setting can send an https push elsewhere (curloptResolve), route it (proxy) or accept any server
+    # (sslVerify). The key names are matched case-insensitively, since git config keys are.
+    keys = subprocess.run(["git", "config", "--get-regexp", r"^http\."], capture_output=True, text=True, cwd=cwd)
+    if any(line.split()[0].lower() in HTTP_KEYS_THAT_MOVE_A_PUSH for line in keys.stdout.splitlines() if line.strip()):
         return False
     for url in out.stdout.split():
         if not url.startswith("https://") or "@" in url.split("/")[2]:

@@ -1131,3 +1131,32 @@ def test_a_remote_helper_set_by_vcs_refuses_the_delete_even_with_an_https_url(tm
     assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
     g("config", "remote.origin.vcs", "ext")
     assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False
+
+
+# --- finding of the eighteenth adversarial review: git config that moves an https push to another server ---
+
+@pytest.mark.parametrize("key,value", [
+    ("http.curloptResolve", "github.com:443:127.0.0.1"), ("http.sslVerify", "false"),
+    ("http.proxy", "http://127.0.0.1:8080"), ("http.sslCAInfo", "/tmp/ca.pem"),
+])
+def test_an_http_setting_that_moves_or_unverifies_the_push_refuses_the_delete(tmp_path, key, value):
+    """The URL of an https push can be the same while http.curloptResolve sends it to another address, http.proxy routes
+    it through another host, or http.sslVerify accepts any certificate. `get-url` shows none of it, so any such key
+    makes the delete check fail. This repository sets none of them."""
+    import subprocess
+
+    def g(*a):
+        return subprocess.run(["git", "-C", str(tmp_path), *a], capture_output=True, text=True, check=True).stdout.strip()
+
+    g("init", "-q", "-b", "main")
+    g("remote", "add", "origin", "https://github.com/o/r.git")
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is True
+    g("config", key, value)
+    assert cb.push_repo_matches("o/r", cwd=str(tmp_path)) is False, key
+
+
+def test_this_repository_sets_no_http_key_that_moves_a_push():
+    import subprocess
+    out = subprocess.run(["git", "config", "--get-regexp", r"^http\."], capture_output=True, text=True)
+    moves = [line for line in out.stdout.splitlines() if line.split()[0] in cb.HTTP_KEYS_THAT_MOVE_A_PUSH]
+    assert moves == [], moves
