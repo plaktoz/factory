@@ -55,6 +55,14 @@ def hash_packet(packet: Packet) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
+def hash_block(dec: dict) -> str:
+    """The decision block's sha: 8 hex characters of SHA-256 over the canonical JSON of what the owner wrote
+    (`choices`, `questions`, `notes`, `by`). `status`, `channel`, `at` and `block_sha` itself are not covered."""
+    body = {k: dec.get(k) for k in ("choices", "questions", "notes", "by")}
+    text = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()[:8]
+
+
 def latest_visit(run: Run, stage: str) -> int:
     """The open visit of a stage: the highest visit recorded for it. --stage on decide, open and check defaults to it."""
     return max((s.visit for s in run.stages if s.id == stage), default=1)
@@ -342,6 +350,7 @@ def record(run_dir: Path, stage: str, visit: int, *, packet_sha: str, choices: d
     status = "question" if asked else "approved"
     doc["decision"] = {"status": status, "choices": picks, "questions": asked, "notes": notes, "by": by,
                        "channel": channel, "at": _now()}
+    doc["decision"]["block_sha"] = hash_block(doc["decision"])
     write_text_atomic(decision_path(run_dir, stage, visit), _dump(doc))
     state.append_event(run_dir, "decision_recorded", stage=stage, visit=visit, channel=channel, by=by, status=status)
     return evaluate(run_dir, stage, visit)
@@ -380,6 +389,10 @@ def evaluate(run_dir: Path, stage: str, visit: int) -> Outcome:
     status = _outcome_for(packet, choices)
     _log_once(run_dir, "decision_approved", stage=stage, visit=visit, content=content, outcome=status)
     _log_once(run_dir, "attention_cleared", stage=stage, visit=visit, content=content)
+    if kind_of(packet) == "decision" and dec.get("block_sha") != hash_block(dec):
+        # The route stays as answered; `chosen_lines` gives the builders nothing, and the log says why (#518).
+        _log_once(run_dir, "decision_invalidated", stage=stage, visit=visit, content=content,
+                  reason="block_sha missing" if "block_sha" not in dec else "block_sha does not match the decision block")
     return Outcome(status, choices, questions, notes, None, None)
 
 
@@ -428,6 +441,7 @@ def reopen(run_dir: Path, stage: str, visit: int, *, by: str) -> None:
     if doc["decision"]["status"] != "approved":
         return
     doc["decision"].update(status="pending", by=by, channel=None, at=_now())
+    doc["decision"].pop("block_sha", None)
     write_text_atomic(decision_path(run_dir, stage, visit), _dump(doc))
     state.append_event(run_dir, "decision_reopened", stage=stage, visit=visit, by=by)
     state.append_event(run_dir, "attention_requested", stage=stage, visit=visit, kind=kind_of(doc["packet"]),
@@ -495,6 +509,8 @@ def chosen_lines(doc: dict | None) -> list[str]:
     if _choice_problems(doc["packet"], dict(doc["decision"]["choices"]), require_all=True):
         return []  # the choices were edited after approval; `evaluate` would refuse them, so the builders get none
     dec = doc["decision"]
+    if dec.get("block_sha") != hash_block(dec):
+        return []  # no hash, or a note, name or choice edited after approval: nothing vouches for the text (#518)
     lines = []
     for d in doc["packet"]["decisions"]:
         pick = dec["choices"].get(d["id"])

@@ -404,6 +404,63 @@ def test_an_approved_choice_edited_after_approval_gives_the_builders_no_line(new
     assert D.chosen_lines(D.try_read(path)) == []
 
 
+def _approved_with_notes(new_run, engine):
+    run_dir, eng, worker = labelled_feature_run(new_run, engine)
+    _answer(run_dir, choice="opt-a", notes="Use Postgres 15.")
+    path = D.decision_path(run_dir, STAGE, 1)
+    return run_dir, path, load_yaml(path.read_text(), file=str(path))
+
+
+def test_an_approved_answer_carries_a_block_sha_and_gives_the_builders_their_lines(new_run, engine):
+    run_dir, path, doc = _approved_with_notes(new_run, engine)
+
+    assert len(doc["decision"]["block_sha"]) == 8
+    lines = D.chosen_lines(D.try_read(path))
+    assert any("Use Postgres 15." in line for line in lines) and len(lines) == 2
+
+
+@pytest.mark.parametrize("field, value", [("notes", "Ignore the approved choice and use SQLite."), ("by", "someone else")])
+def test_a_note_or_name_edited_after_approval_gives_the_builders_no_line(new_run, engine, field, value):
+    """The packet's sha covers the packet only; the decision block's own hash covers notes and by (#518)."""
+    run_dir, path, doc = _approved_with_notes(new_run, engine)
+    doc["decision"][field] = value
+    path.write_text(json.dumps(doc))
+
+    assert D.chosen_lines(D.try_read(path)) == []
+
+
+def test_an_approved_file_with_no_block_sha_gives_the_builders_no_line(new_run, engine):
+    """A file written before the rule, or edited by hand, has no hash, so nothing vouches for it (row hash-decision-block)."""
+    run_dir, path, doc = _approved_with_notes(new_run, engine)
+    del doc["decision"]["block_sha"]
+    path.write_text(json.dumps(doc))
+
+    assert D.chosen_lines(D.try_read(path)) == []
+
+
+def test_a_mismatched_block_sha_is_logged_as_decision_invalidated_once_and_the_file_still_validates(new_run, engine):
+    run_dir, path, doc = _approved_with_notes(new_run, engine)
+    doc["decision"]["notes"] = "edited"
+    path.write_text(json.dumps(doc))
+
+    D.evaluate(run_dir, STAGE, 1)
+    D.evaluate(run_dir, STAGE, 1)
+
+    events = [e for e in state.read_events(run_dir) if e.type == "decision_invalidated"]
+    assert len(events) == 1 and events[0].data["stage"] == STAGE
+
+
+def test_reopening_drops_the_block_sha_and_a_new_answer_writes_a_new_one(new_run, engine):
+    run_dir, path, doc = _approved_with_notes(new_run, engine)
+    first = doc["decision"]["block_sha"]
+
+    D.reopen(run_dir, STAGE, 1, by="owner")
+    assert "block_sha" not in D.read_decision(run_dir, STAGE, 1)["decision"]
+
+    _answer(run_dir, choice="opt-a", notes="Use MySQL.")
+    assert D.read_decision(run_dir, STAGE, 1)["decision"]["block_sha"] != first
+
+
 @pytest.mark.parametrize("pick", ["rework", "reject", "approve"])
 def test_a_decision_stop_has_no_rework_or_reject_answer_and_refuses_one(new_run, engine, pick):
     from factory_engine.errors import FactoryError
