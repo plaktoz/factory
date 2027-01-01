@@ -102,7 +102,7 @@ def parent_instruction_files(worktree: Path) -> list[str]:
             if rules.is_dir():
                 paths += sorted(rules.rglob("*.md"))
             found += [str(p) for p in paths]
-            found += [str(p.resolve()) for p in paths if p.is_symlink()]
+            found += [str(p.resolve()) for p in paths]
     return list(dict.fromkeys(found))
 
 

@@ -655,3 +655,17 @@ def test_a_symlinked_parent_instruction_file_is_excluded_by_its_target_too(tmp_p
     assert str(tmp_path / "home" / "CLAUDE.md") in listed
     assert str((real / "notes.md").resolve()) in listed
 
+
+def test_a_symlinked_parent_config_folder_is_excluded_by_its_resolved_files_too(tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "CLAUDE.md").write_text("x")
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".claude").symlink_to(shared, target_is_directory=True)
+    worktree = home / ".factory" / "worktrees" / "r" / "t"
+    worktree.mkdir(parents=True)
+    listed = C.parent_instruction_files(worktree)
+    assert str(home / ".claude" / "CLAUDE.md") in listed
+    assert str((shared / "CLAUDE.md").resolve()) in listed
+
