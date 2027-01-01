@@ -1,0 +1,280 @@
+{
+  "task": "task-record-576",
+  "branch": "plaktoz/task-record-576",
+  "base": "origin/main",
+  "sessions": [
+    "379bd606-9e74-4ae9-9947-0abd210ff553",
+    "65d0d37c-f42e-4933-b679-86ebe8bb94cb"
+  ],
+  "commits": 1,
+  "lines": {
+    "product": 0,
+    "spec": 0,
+    "process": 2
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "65d0d37c-f42e-4933-b679-86ebe8bb94cb"
+  ],
+  "time": {
+    "wall_s": 22291.7,
+    "buckets": {
+      "agent_think": 0.8,
+      "think_reply": 3207.4,
+      "github": 176.7,
+      "investigate": 172.9,
+      "records_checks": 35.1,
+      "mixed_shell": 170.9,
+      "ask_owner": 3.7,
+      "wait_question": 280.4,
+      "away": 17145.0,
+      "wait_reply": 115.8,
+      "write_adr": 24.7,
+      "commit_hooks": 36.2,
+      "wait_machine": 794.6,
+      "push_hooks": 12.3,
+      "delegate": 31.4,
+      "run_tests": 78.0,
+      "deliver_chain": 5.7
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 240,
+      "output": 129958,
+      "cache_creation": 1349485,
+      "cache_read": 15939632
+    },
+    "subagent": {
+      "input": 44,
+      "output": 59740,
+      "cache_creation": 251685,
+      "cache_read": 1525951
+    },
+    "by_activity": {
+      "github": {
+        "new": 132718,
+        "reread": 2239444
+      },
+      "investigate": {
+        "new": 863413,
+        "reread": 6472564
+      },
+      "records_checks": {
+        "new": 23932,
+        "reread": 1115910
+      },
+      "mixed_shell": {
+        "new": 19642,
+        "reread": 1435958
+      },
+      "ask_owner": {
+        "new": 5405,
+        "reread": 76261
+      },
+      "think_reply": {
+        "new": 229859,
+        "reread": 1608192
+      },
+      "write_adr": {
+        "new": 95467,
+        "reread": 239981
+      },
+      "commit_hooks": {
+        "new": 12472,
+        "reread": 747854
+      },
+      "push_hooks": {
+        "new": 206205,
+        "reread": 182616
+      },
+      "delegate": {
+        "new": 4170,
+        "reread": 347596
+      },
+      "run_tests": {
+        "new": 155667,
+        "reread": 2192879
+      },
+      "wait_machine": {
+        "new": 447,
+        "reread": 200051
+      },
+      "deliver_chain": {
+        "new": 1913,
+        "reread": 223368
+      },
+      "build_product": {
+        "new": 39842,
+        "reread": 382909
+      }
+    }
+  },
+  "prompts": {
+    "harness": 4,
+    "handoff": 2,
+    "instruction": 3,
+    "steer": 1
+  },
+  "owner_decisions": [
+    {
+      "source": "question",
+      "header": "Scope",
+      "question": "kb-daily-autocommit needs network, writes in ~/Developer/kb and a push plus PR, and a sandboxed factory worker allows none of these. How should I scope the scheduler work?",
+      "day": "2027-01-01",
+      "theme": "push, PR and merge approval",
+      "outcome": "custom",
+      "answer": "assess if this scheduling working should be a separate project or part of the factory scheduler? i exxpect with a single",
+      "category": "security and ops",
+      "importance": "medium",
+      "trigger": "changes-scope"
+    }
+  ],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 11,
+    "slow": [
+      [
+        280,
+        "AskUserQuestion"
+      ],
+      [
+        120,
+        "pgrep -fl \"pytest tests -q\" | head -3; sleep 120; tail -c 40"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.6,
+    "PreToolUse": 12.4,
+    "PostToolUse": 8.0,
+    "PostToolBatch": 6.9,
+    "Stop": 3.6,
+    "PostToolUseFailure": 0.1
+  },
+  "reply_gaps": {
+    "asked": {
+      "n": 2,
+      "s": 115.8
+    }
+  },
+  "question_wait_s": [
+    280
+  ],
+  "commands": {
+    "gh": {
+      "calls": 20,
+      "s": 127.9,
+      "pure_calls": 3,
+      "pure_s": 7.8
+    },
+    "gh pr checks": {
+      "calls": 1,
+      "s": 3.5,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr view": {
+      "calls": 4,
+      "s": 7.2,
+      "pure_calls": 1,
+      "pure_s": 0.9
+    },
+    "records": {
+      "calls": 16,
+      "s": 128.8,
+      "pure_calls": 1,
+      "pure_s": 0.3
+    },
+    "gh issue list": {
+      "calls": 2,
+      "s": 4.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh repo view": {
+      "calls": 2,
+      "s": 3.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue view": {
+      "calls": 2,
+      "s": 17.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 1,
+      "s": 2.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 11,
+      "s": 74.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 4,
+      "s": 43.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 3,
+      "s": 10.4,
+      "pure_calls": 2,
+      "pure_s": 6.9
+    },
+    "gh pr list": {
+      "calls": 2,
+      "s": 5.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr edit": {
+      "calls": 1,
+      "s": 6.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 10,
+      "s": 110.4,
+      "pure_calls": 3,
+      "pure_s": 16.6
+    },
+    "sleep": {
+      "calls": 2,
+      "s": 120.7,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr merge": {
+      "calls": 1,
+      "s": 66.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr comment": {
+      "calls": 1,
+      "s": 2.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 3,
+    "s": 4.9
+  },
+  "notify_gaps": {
+    "idle": {
+      "n": 3,
+      "s": 673.7
+    }
+  }
+}
