@@ -192,8 +192,10 @@ def test_a_version_number_inside_the_finishes_sentence_does_not_end_it():
     assert cb.parse_item("Item: #5 (x). Finishes #1 and #2 on Python 3.13.0. Refs #3.") == (5, [1, 2])
 
 
-def test_finishes_after_a_colon_still_counts():
-    assert cb.parse_item("Item: #5 (x): Finishes #1.") == (5, [1])
+def test_finishes_after_a_colon_does_not_count():
+    """None of the real comments puts `Finishes` after a colon, and a colon in the item's description would start a
+    false sentence. Missing a finish leaves an issue open for a person to close; a false one closes it wrongly."""
+    assert cb.parse_item("Item: #5 (x): Finishes #1.") == (5, [])
 
 
 def test_a_lookup_that_fails_decides_nothing():
@@ -208,3 +210,108 @@ def test_a_lookup_that_finds_no_such_record_is_none():
 
 def test_a_lookup_that_succeeds_is_the_json():
     assert cb.lookup(lambda args: ('{"state": "OPEN"}', None), ["gh", "issue", "view", "5"]) == {"state": "OPEN"}
+
+
+# --- findings of the second adversarial review ---
+
+def test_a_colon_inside_the_item_description_does_not_start_a_finishes_sentence():
+    body = "Item: #5 (follow-up: finishes #9 only after the live run). Finishes no issue."
+    assert cb.parse_item(body) == (5, [])
+
+
+def test_an_issue_the_sentence_says_stays_open_is_not_finished():
+    assert cb.parse_item("Item: #5 (x). Finishes #1, while #2 stays open.") == (5, [1])
+
+
+def test_an_issue_in_the_explanation_after_a_colon_is_not_finished():
+    assert cb.parse_item("Item: #5 (x). Finishes #1: removes the blocker for #2, which stays open.") == (5, [1])
+
+
+def test_a_list_joined_by_commas_and_and_is_all_finished():
+    assert cb.parse_item("Item: #5 (x). Finishes #1, #2, #3 and #4.") == (5, [1, 2, 3, 4])
+    assert cb.parse_item("Item: #5 (x). Finishes #1 and #2.") == (5, [1, 2])
+    assert cb.parse_item("Item: #5 (x). Finishes #1, #2 and #3: the reason, and #9 is a reference.") == (5, [1, 2, 3])
+
+
+def test_a_finishes_sentence_with_an_and_then_words_stops_at_the_words():
+    assert cb.parse_item("Item: #5 (x). Finishes #1 and the docs for #2.") == (5, [1])
+
+
+# --- run(): the paths that call gh and git, with fakes for both ---
+
+class FakeGitHub:
+    """Answers the `gh` calls run() makes. A number in `fail` answers with a rate limit; one in `absent` with 'could
+    not resolve'. `closes` records each `gh issue close`."""
+
+    def __init__(self, comments, *, fail=(), absent=(), close_fails=(), issue_state="OPEN", labels=()):
+        self.comments, self.fail, self.absent, self.close_fails = comments, set(fail), set(absent), set(close_fails)
+        self.issue_state, self.labels, self.closes, self.looked_up = issue_state, labels, [], []
+
+    def __call__(self, args):
+        kind, verb = args[1], args[2]
+        n = int(args[3]) if len(args) > 3 and args[3].isdigit() else None
+        if kind == "pr" and verb == "list":
+            return '[{"number": 9, "headRefOid": "tip", "mergedAt": "2026-12-31T10:00:00Z"}]', None
+        if kind == "pr" and n == 9:
+            return json_dumps({"comments": self.comments}), None
+        self.looked_up.append((kind, n))
+        if n in self.fail:
+            return None, "gh pr view failed: HTTP 429 rate limit exceeded"
+        if n in self.absent:
+            return None, "GraphQL: Could not resolve to an issue or pull request with the number of %d" % n
+        if kind == "pr":
+            return json_dumps({"state": "MERGED", "baseRefName": "integration-x", "mergedAt": "2026-12-30T10:00:00Z",
+                               "mergeCommit": {"oid": "abc"}}), None
+        if verb == "close":
+            self.closes.append(n)
+            return ("", "gh issue close failed: HTTP 500") if n in self.close_fails else ("", None)
+        return json_dumps({"state": self.issue_state, "labels": [{"name": x} for x in self.labels]}), None
+
+
+def json_dumps(o):
+    import json
+    return json.dumps(o)
+
+
+def go(gh, *, dry=False, ancestor=lambda oid: 0):
+    return cb.run("integration-x", "tip", owner=OWNER, dry=dry, gh=gh, is_ancestor=ancestor)
+
+
+def test_run_closes_a_finished_issue_and_returns_0(capsys):
+    gh = FakeGitHub([c("Item: #5 (x). Finishes #1.")])
+    assert go(gh) == 0 and gh.closes == [1]
+
+
+def test_a_dry_run_closes_nothing(capsys):
+    gh = FakeGitHub([c("Item: #5 (x). Finishes #1.")])
+    assert go(gh, dry=True) == 0 and gh.closes == []
+
+
+def test_a_failed_close_returns_2():
+    gh = FakeGitHub([c("Item: #5 (x). Finishes #1 and #2.")], close_fails=(1,))
+    assert go(gh) == 2 and gh.closes == [1, 2], "the other issue is still closed, and the failure is not hidden"
+
+
+def test_a_rate_limited_item_lookup_raises_and_closes_nothing():
+    gh = FakeGitHub([c("Item: #5 (x). Finishes #1.")], fail=(5,))
+    with pytest.raises(RuntimeError, match="429"):
+        go(gh)
+    assert gh.closes == []
+
+
+def test_a_git_failure_on_the_ancestor_check_raises_and_closes_nothing():
+    gh = FakeGitHub([c("Item: #5 (x). Finishes #1.")])
+    with pytest.raises(RuntimeError, match="git merge-base"):
+        go(gh, ancestor=lambda oid: 128)
+    assert gh.closes == []
+
+
+def test_a_comment_by_another_account_is_never_looked_up():
+    gh = FakeGitHub([c("Item: #5 (x). Finishes #1."), c("Item: #6 (y). Finishes #99.", author="someone")], fail=(99,))
+    assert go(gh) == 0 and ("issue", 99) not in gh.looked_up and ("pr", 6) not in gh.looked_up
+
+
+def test_an_issue_github_says_does_not_exist_is_reported_not_fatal(capsys):
+    gh = FakeGitHub([c("Item: #5 (x). Finishes #1 and #99.")], absent=(99,))
+    assert go(gh) == 0 and gh.closes == [1]
+    assert "no such issue: #99" in capsys.readouterr().out

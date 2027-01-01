@@ -21,18 +21,19 @@ import subprocess
 import sys
 
 REPO_ITEM = re.compile(r"Item:?\s+(?:https://github\.com/[^/\s]+/[^/\s]+/pull/|#)(\d+)")
-# A `Finishes` sentence starts where a sentence does: at the start of the comment, or after a full stop, a colon or a
-# closing bracket and a space. It ends at the first full stop that is followed by a space or the end, so `2.4.1` inside
-# it does not end it, and a `finishes` in the middle of a `Refs` sentence or in the item's description starts nothing.
-FINISHES = re.compile(r"(?:\A|(?<=[.:)])\s+)Finishes\b(?! no issue)((?:[^.]|\.(?!\s|$))*)(?:\.(?=\s|$)|$)", re.IGNORECASE)
+# A `Finishes` sentence starts at the start of the comment or after a full stop or a closing bracket and a space. It
+# does not start after a colon: the real comments never do that, and a colon inside the item's description ("(follow-up:
+# finishes #9 later)") would start one. The issues it finishes are the list right after the word: `#a`, `#b` and `#c`,
+# joined by commas and "and". The first word that is not part of that list ends it, so an explanation ("while #2 stays
+# open", ": removes the blocker for #2") is never read.
+FINISHES = re.compile(r"(?:\A|(?<=[.)])\s+)Finishes\s+((?:#\d+(?:\s*,\s*(?:and\s+)?|\s+and\s+)?)+)", re.IGNORECASE)
 
 
 def parse_item(body: str) -> tuple[int | None, list[int]]:
     """(the item's pull request number or None, the issues its `Finishes` sentence names).
 
-    The sentence starts at the start of the comment or after a full stop, colon or bracket, and runs to the first full
-    stop followed by a space, so a later `Refs #3`, a `finishes` inside another sentence and a `2.4.1` inside this one
-    are each read correctly. A sentence that starts `Finishes no issue` names none."""
+    Only the list of `#n` right after `Finishes` counts. A `Refs` sentence, a `finishes` inside another sentence or the
+    item's description, an explanation after the list, and "Finishes no issue" each name nothing."""
     m = REPO_ITEM.search(body)
     item = int(m.group(1)) if m else None
     issues: list[int] = []
@@ -150,26 +151,39 @@ def batches(only: str | None) -> list[tuple[str, str]]:
     return integration_branches(out, only=only)
 
 
-def run(branch: str, tip: str, *, owner: str, dry: bool) -> int:
-    prs = _json(["gh", "pr", "list", "--base", "main", "--head", branch, "--state", "merged", "--json",
-                 "number,headRefOid,mergedAt"])
+def git_is_ancestor(oid: str) -> int:
+    """The exit code of `git merge-base --is-ancestor <oid> origin/main`: 0 yes, 1 no, anything else is git failing."""
+    return subprocess.run(["git", "merge-base", "--is-ancestor", oid, "origin/main"], capture_output=True).returncode
+
+
+def run(branch: str, tip: str, *, owner: str, dry: bool, gh=None, is_ancestor=git_is_ancestor) -> int:
+    """Close out one branch. `gh` takes an argv and returns (stdout, None) or (None, why); `is_ancestor` takes a commit
+    and returns git's exit code. Both default to the real calls, and the tests pass fakes."""
+    gh = gh or _run
+
+    def ask(args):
+        return lookup(gh, args)
+
+    prs = ask(["gh", "pr", "list", "--base", "main", "--head", branch, "--state", "merged", "--json",
+               "number,headRefOid,mergedAt"])
     batch = merged_batch(prs, tip=tip)
     if batch is None:
         print(f"{branch}: not a merged batch (no merged pull request into main has its tip {tip[:7]}), left alone")
         return 0
-    data = _json(["gh", "pr", "view", str(batch["number"]), "--json", "comments"])
+    data = ask(["gh", "pr", "view", str(batch["number"]), "--json", "comments"])
     comments = data["comments"]
-    numbers = {parse_item(c.get("body") or "")[0] for c in comments if (c.get("author") or {}).get("login") == owner}
+    mine = [c for c in comments if (c.get("author") or {}).get("login") == owner]  # only these can close anything
+    numbers = {parse_item(c.get("body") or "")[0] for c in mine}
     numbers.discard(None)
     items = {}
     for n in sorted(numbers):
-        pr = _json(["gh", "pr", "view", str(n), "--json", "state,baseRefName,mergeCommit,mergedAt"])
+        pr = ask(["gh", "pr", "view", str(n), "--json", "state,baseRefName,mergeCommit,mergedAt"])
         if pr is not None:
             items[n] = pr
-    wanted = {n for c in comments for n in parse_item(c.get("body") or "")[1]}
+    wanted = {n for c in mine for n in parse_item(c.get("body") or "")[1]}
     states, kiv = {}, set()
     for n in sorted(wanted):
-        d = _json(["gh", "issue", "view", str(n), "--json", "state,labels"])
+        d = ask(["gh", "issue", "view", str(n), "--json", "state,labels"])
         if d is not None:
             states[n] = d["state"]
             if any(label["name"] == "kiv" for label in d["labels"]):
@@ -178,7 +192,7 @@ def run(branch: str, tip: str, *, owner: str, dry: bool) -> int:
     def in_main(oid: str) -> bool:
         if not oid:
             return False
-        code = subprocess.run(["git", "merge-base", "--is-ancestor", oid, "origin/main"], capture_output=True).returncode
+        code = is_ancestor(oid)
         if code not in (0, 1):  # 1 is "not an ancestor"; anything else is git failing, which decides nothing
             raise RuntimeError(f"git merge-base failed for {oid[:7]} (exit {code}); run git fetch origin")
         return code == 0
@@ -198,7 +212,7 @@ def run(branch: str, tip: str, *, owner: str, dry: bool) -> int:
         return 0
     failed = False
     for n, item in sorted(plan.close.items()):
-        out, why = _run(["gh", "issue", "close", str(n), "--comment",
+        out, why = gh(["gh", "issue", "close", str(n), "--comment",
                          f"Closed by hand at the close-out of batch #{batch['number']} ({branch}): finished by item "
                          f"#{item}, merged into {branch} and in origin/main."])
         print(f"  closed #{n}" if not why else f"  could not close #{n}: {why}")
