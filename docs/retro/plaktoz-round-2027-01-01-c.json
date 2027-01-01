@@ -3,11 +3,11 @@
   "branch": "plaktoz/round-2027-01-01-c",
   "base": "origin/main",
   "sessions": [],
-  "commits": 6,
+  "commits": 8,
   "lines": {
     "product": 421,
     "spec": 47,
-    "process": 151
+    "process": 152
   },
   "adrs_added": 0,
   "agent_runs": [
@@ -24,7 +24,14 @@
   },
   "prompts": {},
   "owner_decisions": [],
-  "agent_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "clean-install-drops-the-two-launchd-steps",
+      "importance": "low",
+      "category": "reversible choice",
+      "commit": "7d8087a6d"
+    }
+  ],
   "friction": {
     "tool_errors": 0,
     "interrupts": 0,
