@@ -1097,3 +1097,14 @@ def test_an_explicit_branch_the_pattern_does_not_read_fails_and_is_named(monkeyp
     code = cb.main(["--branch", "integration-2027-01-01.rc1"])
     seen = capsys.readouterr()
     assert code == 1 and ran == [] and "integration-2027-01-01.rc1" in seen.err
+
+
+def test_the_real_remote_listing_yields_every_batch_and_no_nested_branch():
+    """Plan step 4: a real `git ls-remote --heads origin 'integration-*'` captured 2027-01-02 (tips blanked): four
+    dated batches and two nested branches that are not batches. The hyphenated name (#565) was already merged and
+    deleted by then, so it is pinned by the synthetic tests above, not by this capture."""
+    listing = (Path(__file__).with_name("fixtures") / "ls-remote-integration-heads.txt").read_text()
+    names = [b for b, _ in cb.integration_branches(listing)]
+    assert names == ["integration-2026-12-28", "integration-2026-12-31", "integration-2027-01-01",
+                     "integration-2027-01-02"]
+    assert cb.unmatched_batch_names(listing) == []

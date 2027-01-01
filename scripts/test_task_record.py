@@ -895,3 +895,11 @@ def test_none_and_int_questions_do_not_crash():
     assert tr._question_record(None, None)["question"] == ""
     assert tr._questions(["a", None, 3, ["x"]]) == [{"question": "a"}, {"question": "3"}, {"question": "['x']"}]
     assert tr._questions("not a list") == []
+
+
+def test_a_real_transcript_with_a_plain_string_question_reads_without_a_crash():
+    """#533 and plan step 4: the fixture is a transcript line in the shape Claude Code writes, with a string question.
+    The session reader must read it and keep the question it asked, not crash (the pre-#533 behaviour)."""
+    fixture = Path(__file__).with_name("fixtures") / "askuserquestion-plain-string.jsonl"
+    session = tr.read_session(fixture, [])
+    assert "Which option should the branch use?" in json.dumps(session), "the asked question is lost"
