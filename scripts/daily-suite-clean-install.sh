@@ -38,9 +38,24 @@ OLD="$VENV.old"
 # The script removes and renames folders, so it touches only a virtual environment (a folder with a pyvenv.cfg) or a
 # path that does not exist. `--venv "$HOME"` is refused before anything happens.
 is_venv() { [ -f "$1/pyvenv.cfg" ]; }
-# A venv that works: the command runs and prints its usage. The swap decides by this, not by a folder merely existing,
-# because a killed run can leave <venv> half built next to a good <venv>.old.
-works() { is_venv "$1" && [ -x "$1/bin/factory" ] && "$1/bin/factory" --help 2>&1 | grep -q '^usage: factory'; }
+# A venv that works: its command exits 0 and prints its usage. The swap decides by this, not by a folder merely existing,
+# because a killed run can leave <venv> half built next to a good <venv>.old. The probe must change nothing, so it is run with
+# PYTHONDONTWRITEBYTECODE=1 (an editable install would otherwise write .pyc files into the checkout, also under --dry-run),
+# and it is given 20 seconds (CLEAN_INSTALL_PROBE_SECONDS, for the tests) and then killed, so a command that hangs cannot stop a repair. It looks at the exit status and at
+# the text: `(echo usage: factory; exit 42)` is not a working command.
+works() {
+  is_venv "$1" && [ -x "$1/bin/factory" ] || return 1
+  local out rc pid n
+  out="$(mktemp)" || return 1
+  PYTHONDONTWRITEBYTECODE=1 "$1/bin/factory" --help >"$out" 2>&1 &
+  pid=$!
+  for n in $(seq 1 $(( ${CLEAN_INSTALL_PROBE_SECONDS:-20} * 2 ))); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; rm -f "$out"; return 1; fi
+  wait "$pid"; rc=$?
+  [ "$rc" = 0 ] && grep -q '^usage: factory' "$out"; rc=$?
+  rm -f "$out"
+  return "$rc"
+}
 for d in "$VENV" "$NEW" "$OLD"; do
   if [ -e "$d" ] && ! is_venv "$d"; then fail "$d exists and is not a virtual environment (no pyvenv.cfg); it is left alone"; fi
 done
@@ -92,8 +107,7 @@ uv venv -q "$NEW" --relocatable ${PYVER:+--python "$PYVER"} || { rm -rf "$NEW"; 
 VIRTUAL_ENV="$NEW" uv pip install -q -e "$REPO/factory/launcher" || { rm -rf "$NEW"; fail "uv pip install failed"; }
 
 # Smoke test: the command runs, both packages import, and the editable install points at --repo.
-out="$("$NEW/bin/factory" --help 2>&1)"; rc=$?
-{ [ "$rc" = 0 ] && printf '%s' "$out" | grep -q '^usage: factory'; } || { rm -rf "$NEW"; fail "the new venv's factory --help failed"; }
+works "$NEW" || { rm -rf "$NEW"; fail "the new venv's factory --help failed"; }
 "$NEW/bin/python" -c "import factory_engine, factory_launcher" 2>/dev/null || { rm -rf "$NEW"; fail "the new venv cannot import factory_engine and factory_launcher"; }
 targets="$(cat "$NEW"/lib/python*/site-packages/*.pth 2>/dev/null)"
 for pkg in engine launcher; do

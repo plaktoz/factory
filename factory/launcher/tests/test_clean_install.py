@@ -272,6 +272,50 @@ def test_an_editable_target_that_only_starts_with_the_repo_path_is_not_accepted(
     assert (box.venv / "OLD").exists()
 
 
+def _leave_good_old_beside_launcher(box, launcher_text):
+    """<venv>.old is the good copy and <venv> holds a launcher the test chooses; returns the old folder."""
+    old = Path(str(box.venv) + ".old")
+    (old / "bin").mkdir(parents=True)
+    (old / "pyvenv.cfg").write_text("home = /stub\n")
+    (old / "bin/factory").write_text('#!/bin/sh\necho "usage: factory"\n')
+    (old / "bin/factory").chmod(0o755)
+    (old / "GOOD").write_text("the good copy\n")
+    (box.venv / "bin/factory").write_text(launcher_text)
+    (box.venv / "bin/factory").chmod(0o755)
+    return old
+
+
+def test_a_launcher_that_prints_usage_and_exits_nonzero_is_not_a_working_venv(box):
+    """A pipeline's status is the last command's, so `usage; exit 42 | grep` looked fine. The restore must see the exit status."""
+    old = _leave_good_old_beside_launcher(box, '#!/bin/sh\necho "usage: factory"\nexit 42\n')
+    r = box.run(STUB_UV_FAIL_PIP="1")
+    assert r.returncode == 1
+    assert (box.venv / "GOOD").exists(), "the good .old was restored over the failing launcher"
+    assert not old.exists()
+
+
+def test_a_launcher_that_hangs_does_not_stop_the_repair(box):
+    old = _leave_good_old_beside_launcher(box, '#!/bin/sh\nsleep 300\n')
+    r = box.run(STUB_UV_FAIL_PIP="1", CLEAN_INSTALL_PROBE_SECONDS="1")
+    assert r.returncode == 1
+    assert (box.venv / "GOOD").exists() and not old.exists()
+
+
+def test_the_probe_writes_nothing_and_a_dry_run_stays_read_only_even_with_an_old_venv_beside(box):
+    """works() runs the installed command. It must set PYTHONDONTWRITEBYTECODE so an editable install writes no .pyc files."""
+    probe = box.tmp / "probe-env.txt"
+    old = Path(str(box.venv) + ".old")
+    box.venv.rename(old)
+    (old / "bin/factory").write_text(f'#!/bin/sh\necho "PYTHONDONTWRITEBYTECODE=$PYTHONDONTWRITEBYTECODE" >>{probe}\necho "usage: factory"\n')
+    (old / "bin/factory").chmod(0o755)
+    before = sorted(str(p.relative_to(box.tmp)) for p in box.tmp.rglob("*") if ".git" not in p.parts)
+    r = box.run("--dry-run")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert probe.read_text().strip() == "PYTHONDONTWRITEBYTECODE=1"
+    after = sorted(str(p.relative_to(box.tmp)) for p in box.tmp.rglob("*") if ".git" not in p.parts)
+    assert after == sorted(before + ["probe-env.txt"]), "a dry run moved or wrote something besides the probe's own note"
+
+
 def test_a_bad_flag_is_a_usage_error_with_exit_2(box):
     r = box.run("--bogus")
     assert r.returncode == 2 and "usage:" in r.stderr
