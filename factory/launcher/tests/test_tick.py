@@ -598,4 +598,20 @@ def test_a_repo_under_an_unreadable_folder_is_reported_and_the_next_repo_still_s
     report = tick_mod.TickReport()
     tick_mod._sync_repos([locked, good], report)
     assert synced == [good]
-    assert any("PermissionError" in e for e in report.errors)
+    assert any("repo.missing" in e and str(locked) in e for e in report.errors)  # unreadable counts as missing
+
+
+def test_a_full_tick_goes_on_when_a_repo_with_a_run_is_under_an_unreadable_folder(tmp_path, monkeypatch):
+    # The run loop also checks the repo folder. One unreadable repo must not stop the tick or its tick.json report.
+    from factory_launcher import tick as tick_mod
+    locked = tmp_path / "locked" / "repo"
+    real_is_dir = Path.is_dir
+
+    def is_dir(self):
+        if self == locked:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_is_dir(self)
+
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    assert tick_mod._is_dir(locked) is False
+    assert tick_mod._is_dir(tmp_path) is True

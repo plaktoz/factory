@@ -10,7 +10,8 @@ import sys
 from factory_engine.errors import FactoryError
 
 # module name -> the package that provides it (factory/engine/pyproject.toml, dependencies)
-RUNTIME_DEPENDENCIES = {"yaml": "PyYAML", "jsonschema": "jsonschema"}
+# croniter is the launcher's own dependency (factory/launcher/pyproject.toml), for the cron form of a job's `when`
+RUNTIME_DEPENDENCIES = {"yaml": "PyYAML", "jsonschema": "jsonschema", "croniter": "croniter"}
 
 
 def _check_runtime_dependencies() -> None:
@@ -19,7 +20,7 @@ def _check_runtime_dependencies() -> None:
             __import__(module)
         except ImportError:
             e = FactoryError("config.invalid", f"{sys.executable} cannot import {module} ({package})",
-                             hint="install the factory-engine dependencies: pip install pyyaml jsonschema, "
+                             hint="install the factory dependencies: pip install pyyaml jsonschema croniter, "
                                   "or use `uv tool install` on factory/launcher")
             if "--json" in sys.argv[1:]:
                 print(json.dumps({"ok": False, "code": e.code, "message": e.message, "hint": e.hint, "data": {}}))

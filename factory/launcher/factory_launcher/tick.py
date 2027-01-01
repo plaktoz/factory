@@ -132,11 +132,20 @@ def _start_due_jobs(home: Path, now: datetime, report: TickReport, start_job: Ca
         report.jobs_started.append(job.id)
 
 
+def _is_dir(path: Path) -> bool:
+    """Path.is_dir raises PermissionError before Python 3.14 when a parent folder cannot be read. A repo the tick cannot
+    read is as good as missing for it: one such repo must not stop the tick for every other repo."""
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
 def _sync_repos(repos: list[Path], report: TickReport) -> None:
     """Read each repo's sources once and create runs for new requests. Starts no engine; the run loop does that."""
     for repo in repos:
         try:
-            if not repo.is_dir():  # can raise PermissionError on Python before 3.14, when a parent cannot be read
+            if not _is_dir(repo):
                 report.errors.append(f"sync {repo}: repo.missing: the folder is gone; its runs show as repo_missing")
                 continue
             created = api.sync(repo).created
@@ -221,7 +230,7 @@ def tick(cfg: Config, *, repos: list[Path], home: Path | None = None, spawn: Cal
         _start_due_jobs(home, when, report, start_job)
         _sync_repos([Path(r) for r in repos], report)
         for ref in state.list_runs(home):
-            repo_exists = ref.repo.is_dir()
+            repo_exists = _is_dir(ref.repo)
             status, lock_state = _status_and_lock(ref)
             waiting = repo_exists and status == "awaiting_approval" and lock_state == "free"
             blocked = repo_exists and status == "blocked" and lock_state == "free"
