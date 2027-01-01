@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Literal, Union
 
 import yaml
+from croniter import CroniterBadCronError, croniter
 
 from factory_engine.atomic import write_json_atomic
 from factory_engine.errors import FactoryError
@@ -44,7 +45,12 @@ class Every:
     seconds: int
 
 
-When = Union[At, Every]
+@dataclass(frozen=True)
+class Cron:
+    expr: str  # five fields, local wall time; checked by `_cron_checked`
+
+
+When = Union[At, Every, Cron]
 
 
 @dataclass(frozen=True)
@@ -100,9 +106,24 @@ def _expand(p: str) -> Path:
     return Path(os.path.expanduser(p))
 
 
+def _cron_checked(expr: str) -> str:
+    """Five plain fields only: croniter also takes `@daily` and a sixth (seconds) field, which this file does not. A
+    job that can never match (`0 0 31 2 *`) is refused, because it is a mistake and would sit silent."""
+    if len(expr.split()) != 5 or expr.strip().startswith("@"):
+        raise FactoryError("config.invalid", f"cron {expr!r} is not five fields", hint='write "minute hour day month weekday"')
+    try:
+        croniter(expr).get_next(datetime)
+    except (CroniterBadCronError, ValueError, KeyError) as e:
+        raise FactoryError("config.invalid", f"cron {expr!r} is not valid: {type(e).__name__}",
+                           hint='write "minute hour day month weekday", for example "30 7 * * 1-5"') from None
+    return " ".join(expr.split())
+
+
 def _when(raw: dict) -> When:
     if "every" in raw:
         return Every(interval_seconds(raw["every"]))
+    if "cron" in raw:
+        return Cron(_cron_checked(raw["cron"]))
     hh, mm = raw["at"].split(":")
     days = frozenset(_DAYS.index(d) for d in raw["days"]) if "days" in raw else None
     return At(time(int(hh), int(mm)), days)
@@ -135,8 +156,12 @@ def load(home: Path) -> JobsFile:
                 parse_env_file(env_file)
             except FactoryError as e:
                 raise FactoryError("config.invalid", f"{path}: job {jid!r}: {e.message}", hint=e.hint) from None
+        try:
+            when = _when(raw["when"])
+        except FactoryError as e:
+            raise FactoryError("config.invalid", f"{path}: job {jid!r}: {e.message}", hint=e.hint) from None
         jobs.append(Job(
-            id=jid, cwd=_expand(raw["cwd"]), command=tuple(raw["command"]), when=_when(raw["when"]),
+            id=jid, cwd=_expand(raw["cwd"]), command=tuple(raw["command"]), when=when,
             timeout_minutes=raw["timeout_minutes"], late_minutes=raw.get("late_minutes", 720), env_file=env_file,
             notify=raw.get("notify", "on_failure"), enabled=raw.get("enabled", True),
         ))
@@ -190,7 +215,28 @@ def _slot_on(day: date, at: time, tz: tzinfo | None) -> datetime:
     return _localize(naive, tz)
 
 
-def _latest_slot(when: At, now: datetime, tz: tzinfo | None) -> datetime | None:
+def _latest_cron_slot(when: Cron, now: datetime, tz: tzinfo | None) -> datetime | None:
+    """The latest slot at or before `now`. Matches are wall-clock minutes, found on naive times so a DST change never
+    enters croniter; each is then placed with `_slot_on`'s rule (a skipped time moves forward, a repeated one is its
+    first pass). A skipped time can land after `now`, so the walk goes on to the next earlier match until one is not."""
+    wall = now.astimezone(tz).replace(tzinfo=None, second=0, microsecond=0) + timedelta(minutes=1)
+    floor = wall - timedelta(days=_LOOK_BACK_DAYS)
+    walk = croniter(when.expr, wall)
+    while True:
+        try:
+            match = walk.get_prev(datetime)
+        except (CroniterBadCronError, ValueError):
+            return None
+        if match < floor:
+            return None
+        slot = _slot_on(match.date(), match.time(), tz)
+        if slot.astimezone(timezone.utc) <= now:
+            return slot
+
+
+def _latest_slot(when: At | Cron, now: datetime, tz: tzinfo | None) -> datetime | None:
+    if isinstance(when, Cron):
+        return _latest_cron_slot(when, now, tz)
     today = now.astimezone(tz).date()
     for back in range(_LOOK_BACK_DAYS + 1):
         day = today - timedelta(days=back)

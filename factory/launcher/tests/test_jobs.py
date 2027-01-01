@@ -310,3 +310,71 @@ def test_a_jobs_file_that_is_not_utf8_is_config_invalid_not_a_crash(tmp_path):
     with pytest.raises(FactoryError) as e:
         jobs.load(tmp_path)
     assert e.value.code == "config.invalid"
+
+
+# ---- cron `when` (issue #544, ADR 2027-01-01-cron-when-and-env-from) -----------------------------------------------
+
+def _cron_yaml(expr: str) -> str:
+    return _job_yaml(when='{cron: "' + expr + '"}')
+
+
+def test_a_cron_job_loads_and_its_when_is_a_cron_type(tmp_path):
+    _write(tmp_path, _cron_yaml("30 7 * * 1-5"))
+    job = jobs.load(tmp_path).jobs[0]
+    assert job.when == jobs.Cron("30 7 * * 1-5")
+
+
+@pytest.mark.parametrize("expr", ["61 * * * *", "@daily", "30 7 * * 1-5 2027", "0 0 31 2 *", "*/0 * * * *", " "])
+def test_a_cron_expression_that_is_not_five_valid_fields_refuses_the_whole_file(tmp_path, expr):
+    # 0 0 31 2 * parses but never matches; it is refused, because a job that can never run is a mistake.
+    err = _refused(tmp_path, _cron_yaml(expr))
+    assert "cron" in err.message
+
+
+def test_a_cron_job_is_due_at_its_latest_matching_minute_and_not_after_it_ran():
+    job = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("30 7 * * 1-5"),
+              timeout_minutes=90)
+    d = jobs.decide(job, None, _ny(2027, 1, 4, 7, 40), tz=NY)           # Monday
+    assert d == Due(_ny(2027, 1, 4, 7, 30))
+    assert jobs.decide(job, _ran(job, d.slot), _ny(2027, 1, 4, 7, 41), tz=NY) is None
+
+
+def test_a_cron_job_on_a_weekend_is_not_due_on_saturday():
+    job = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("30 7 * * 1-5"),
+              timeout_minutes=90)
+    # Saturday 12:00: the latest weekday slot is Friday 07:30, which the job already ran.
+    friday = _ran(job, _ny(2027, 1, 8, 7, 30))
+    assert jobs.decide(job, friday, _ny(2027, 1, 9, 12, 0), tz=NY) is None
+
+
+def test_a_cron_slot_missed_by_more_than_late_minutes_is_logged_as_missed():
+    job = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("30 7 * * *"),
+              timeout_minutes=90, late_minutes=60)
+    assert jobs.decide(job, None, _ny(2027, 1, 4, 9, 0), tz=NY) == Missed(_ny(2027, 1, 4, 7, 30), 90)
+
+
+def test_a_cron_slot_skipped_by_spring_forward_runs_once_at_the_first_valid_time():
+    job = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("30 2 * * *"),
+              timeout_minutes=90)
+    d = jobs.decide(job, None, _ny(2027, 3, 14, 3, 0), tz=NY)
+    assert d == Due(_ny(2027, 3, 14, 3, 0))
+    assert jobs.decide(job, _ran(job, d.slot), _ny(2027, 3, 14, 9, 0), tz=NY) is None
+
+
+def test_a_cron_slot_repeated_by_fall_back_runs_once():
+    job = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("30 1 * * *"),
+              timeout_minutes=90)
+    first = _ny(2027, 11, 7, 1, 45, fold=0)
+    second = _ny(2027, 11, 7, 1, 45, fold=1)
+    d = jobs.decide(job, None, first, tz=NY)
+    assert d == Due(_ny(2027, 11, 7, 1, 30, fold=0))
+    assert jobs.decide(job, _ran(job, d.slot), second, tz=NY) is None
+
+
+def test_a_cron_job_with_a_day_of_month_and_a_weekday_runs_when_either_matches():
+    # cron's rule: when both day fields are restricted, a day matches if either one does.
+    job = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("0 9 1 * mon"), timeout_minutes=90,
+              late_minutes=60 * 24 * 10)  # long enough that an older match still counts as due, not missed
+    assert jobs.decide(job, None, _ny(2027, 1, 4, 10, 0), tz=NY) == Due(_ny(2027, 1, 4, 9, 0))   # a Monday
+    assert jobs.decide(job, None, _ny(2027, 2, 1, 10, 0), tz=NY) == Due(_ny(2027, 2, 1, 9, 0))   # the 1st, a Monday
+    assert jobs.decide(job, None, _ny(2027, 1, 6, 10, 0), tz=NY) == Due(_ny(2027, 1, 4, 9, 0))   # Wed: last Monday
