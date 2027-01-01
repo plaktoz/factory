@@ -570,3 +570,32 @@ def test_an_unexpected_error_in_the_jobs_pass_does_not_stop_the_sync_and_run_pas
     report = tick_mod.tick(load_config(None, env={"FACTORY_HOME": str(home)}), repos=[], home=home,
                            spawn=lambda r, rid: engines.append(rid) or 1)
     assert engines == ["bump-q1w2e"] and any("internal: TypeError" in e for e in report.errors)
+
+
+def test_a_missing_repo_folder_is_reported_and_does_not_stop_the_tick(tmp_path):
+    from factory_launcher import tick as tick_mod
+    report = tick_mod.TickReport()
+    tick_mod._sync_repos([tmp_path / "gone"], report)
+    assert report.errors and "repo.missing" in report.errors[0]
+
+
+def test_a_repo_under_an_unreadable_folder_is_reported_and_the_next_repo_still_syncs(tmp_path, monkeypatch):
+    # Path.is_dir raises PermissionError on Python before 3.14 when a parent cannot be read; the tick must go on.
+    from factory_launcher import tick as tick_mod
+    locked = tmp_path / "locked" / "repo"
+    good = tmp_path / "good"
+    good.mkdir()
+    real_is_dir = Path.is_dir
+
+    def is_dir(self):
+        if self == locked:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_is_dir(self)
+
+    synced = []
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    monkeypatch.setattr(tick_mod.api, "sync", lambda repo: (synced.append(repo), type("R", (), {"created": []})())[1])
+    report = tick_mod.TickReport()
+    tick_mod._sync_repos([locked, good], report)
+    assert synced == [good]
+    assert any("PermissionError" in e for e in report.errors)

@@ -406,14 +406,14 @@ def test_a_lowercase_or_ranged_random_or_hashed_field_is_refused_too(tmp_path, e
     assert "R or H" in err.message
 
 
-def test_a_cron_search_stays_bounded_for_every_minute():
-    # `* * * * *` matches every minute. The search must not walk all eight days of matches.
-    import time as _t
+def test_a_cron_search_stays_bounded_for_every_minute(monkeypatch):
+    # `* * * * *` matches every minute. The search must stop near the latest match, not walk all eight days.
+    calls = []
+    real = jobs._slot_on
+    monkeypatch.setattr(jobs, "_slot_on", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
     job = Job(id="kb", cwd=Path("/tmp"), command=("true",), when=jobs.Cron("* * * * *"), timeout_minutes=90)
-    started = _t.perf_counter()
-    for _ in range(20):
-        jobs.decide(job, None, _ny(2027, 1, 4, 12, 0), tz=NY)
-    assert (_t.perf_counter() - started) / 20 < 0.01
+    jobs.decide(job, None, _ny(2027, 1, 4, 12, 0), tz=NY)
+    assert len(calls) < 400  # one day is 1440 matches; walking all eight days would place about 11520
 
 
 def test_a_cron_slot_is_found_when_the_clock_went_back_three_hours():
