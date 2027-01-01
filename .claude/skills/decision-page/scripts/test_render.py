@@ -279,6 +279,12 @@ class FullPromptTextTests(unittest.TestCase):
         self.assertEqual(out.splitlines()[-1], "D1 Branch name: Run name [run] (recommended)")
         self.assertNotIn("Source:", out)
 
+    def test_a_one_card_page_is_valid_and_shows_a_changed_choice(self):
+        """#568: the skill allows a one-card page, so check.mjs must pass on one. Its premise is that the page holds
+        together with a single card: the choice changed on it reaches the prompt as not the recommendation."""
+        out = build_prompt(copy.deepcopy(PAGE), json.dumps({"D1": {"choice": "issue"}}))
+        self.assertEqual(out.splitlines()[-1], "D1 Branch name: Issue name [issue] (not the recommendation)")
+
 
 if __name__ == "__main__":
     unittest.main()
