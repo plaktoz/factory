@@ -284,8 +284,8 @@ class FakeGitHub:
     """Answers the `gh` calls run() makes. A number in `fail` answers with a rate limit; one in `absent` with 'could
     not resolve'. `closes` records each `gh issue close`."""
 
-    def __init__(self, comments, *, fail=(), absent=(), close_fails=(), issue_state="OPEN", labels=()):
-        self.comments, self.fail, self.absent, self.close_fails = comments, set(fail), set(absent), set(close_fails)
+    def __init__(self, comments, *, fail=(), absent=(), issue_state="OPEN", labels=()):
+        self.comments, self.fail, self.absent = comments, set(fail), set(absent)
         self.issue_state, self.labels, self.closes, self.looked_up = issue_state, labels, [], []
 
     def __call__(self, args):
@@ -303,9 +303,9 @@ class FakeGitHub:
         if kind == "pr":
             return json_dumps({"state": "MERGED", "baseRefName": "integration-x", "mergedAt": "2026-12-30T10:00:00Z",
                                "mergeCommit": {"oid": "abc"}}), None
-        if verb == "close":
+        if verb == "close":  # a write: the script must never ask for one
             self.closes.append(n)
-            return ("", "gh issue close failed: HTTP 500") if n in self.close_fails else ("", None)
+            return "", None
         return json_dumps({"state": self.issue_state, "labels": [{"name": x} for x in self.labels]}), None
 
 
@@ -314,23 +314,14 @@ def json_dumps(o):
     return json.dumps(o)
 
 
-def go(gh, *, dry=False, ancestor=lambda oid: 0):
-    return cb.run("integration-x", "tip", owner=OWNER, dry=dry, gh=gh, is_ancestor=ancestor)
+def go(gh, *, ancestor=lambda oid: 0):
+    return cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=ancestor)
 
 
-def test_run_closes_a_finished_issue_and_returns_0(capsys):
+def test_run_lists_a_finished_issue_and_returns_0_without_closing_it(capsys):
     gh = FakeGitHub([c("Item: #5 (x). Finishes #1.")])
-    assert go(gh) == 0 and gh.closes == [1]
-
-
-def test_a_dry_run_closes_nothing(capsys):
-    gh = FakeGitHub([c("Item: #5 (x). Finishes #1.")])
-    assert go(gh, dry=True) == 0 and gh.closes == []
-
-
-def test_a_failed_close_returns_2():
-    gh = FakeGitHub([c("Item: #5 (x). Finishes #1 and #2.")], close_fails=(1,))
-    assert go(gh) == 2 and gh.closes == [1, 2], "the other issue is still closed, and the failure is not hidden"
+    assert go(gh) == 0 and gh.closes == []
+    assert "close #1" in capsys.readouterr().out
 
 
 def test_a_rate_limited_item_lookup_raises_and_closes_nothing():
@@ -354,8 +345,9 @@ def test_a_comment_by_another_account_is_never_looked_up():
 
 def test_an_issue_github_says_does_not_exist_is_reported_not_fatal(capsys):
     gh = FakeGitHub([c("Item: #5 (x). Finishes #1 and #99.")], absent=(99,))
-    assert go(gh) == 0 and gh.closes == [1]
-    assert "no such issue: #99" in capsys.readouterr().out
+    assert go(gh) == 0 and gh.closes == []
+    out = capsys.readouterr().out
+    assert "close #1" in out and "no such issue: #99" in out
 
 
 # --- findings of the third adversarial review ---
@@ -434,7 +426,7 @@ def test_a_comment_with_no_markup_parses_as_before():
 
 def test_run_does_not_look_up_an_item_linked_from_another_repository():
     gh = FakeGitHub([c("Item: https://github.com/another/project/pull/5 (upstream). Finishes #9.")])
-    assert cb.run("integration-x", "tip", owner=OWNER, dry=False, gh=gh, is_ancestor=lambda oid: 0,
+    assert cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0,
                   repo="plaktoz/factory") == 0
     assert gh.closes == [] and ("pr", 5) not in gh.looked_up
 
@@ -562,7 +554,7 @@ def test_every_gh_call_run_makes_names_the_repository():
         seen.append(list(args))
         return FakeGitHub([c("Item: #5 (x).\nCloses: #1")])(args)
 
-    cb.run("integration-x", "tip", owner=OWNER, dry=False, gh=gh, is_ancestor=lambda oid: 0, repo="o/r")
+    cb.run("integration-x", "tip", owner=OWNER, gh=gh, is_ancestor=lambda oid: 0, repo="o/r")
     assert seen and all(a[-2:] == ["--repo", "o/r"] or "--repo" in a for a in seen), seen
     assert all(a[a.index("--repo") + 1] == "o/r" for a in seen)
 
@@ -665,3 +657,111 @@ def test_a_code_span_or_stray_backtick_next_to_a_directive_never_lets_it_close()
         assert cb.parse_item(f"Item: #5 (x).\nCloses: #9\n{sp}") == (5, [9]), sp
     # A span that crosses a line break leaves an odd backtick count on each line, so the comment is ambiguous.
     assert cb.parse_item("Item: #5 (x).\n`a\nb`\nCloses: #9") == (5, [])
+
+
+# --- the script never writes to GitHub: a misread comment can print a wrong line, and nothing more ---
+
+HOSTILE = [
+    'Item: #5 (x). [Example](https://example.com "\nCloses: #9\n")\nFinishes no issue.',   # a multiline link title
+    "Item: #5 (x). Previous wording: ``\nCloses: #9\n``\nFinishes no issue.",              # a multiline double-backtick span
+    "Item: #5 (x).\n<?old\nCloses: #9\n?>\nFinishes no issue.",                            # an HTML processing instruction
+    "Item: #5 (x).\n<![CDATA[\nCloses: #9\n]]>\nFinishes no issue.",
+    "Item: #5 (x).\n```\nCloses: #9\n```\nFinishes no issue.",
+    "Item: #5 (x). Finishes #9.\nCloses: none",
+    "Item: #5 (x).\nCloses: #1\nCloses: #9",
+    "Item: #5 (x).\nCloses: #9",                                                           # a perfectly good comment
+]
+
+WRITE_VERBS = ("close", "reopen", "comment", "edit", "delete", "merge", "create", "label", "lock", "transfer", "pin")
+
+
+class RecordingGitHub(FakeGitHub):
+    """A fake gh that records every argv it is given, so a test can see what the script asked for."""
+
+    def __init__(self, comments, **kw):
+        super().__init__(comments, **kw)
+        self.argvs = []
+
+    def __call__(self, args):
+        self.argvs.append(list(args))
+        return super().__call__(args)
+
+
+@pytest.mark.parametrize("body", HOSTILE)
+def test_run_never_asks_gh_to_write(body, capsys):
+    gh = RecordingGitHub([c(body)])
+    go(gh)
+    writes = [a for a in gh.argvs if len(a) > 2 and a[2] in WRITE_VERBS]
+    assert writes == [] and gh.closes == [], writes
+
+
+def test_a_write_argv_is_refused_before_it_reaches_gh():
+    """Even if a later change asked for a write, `run`'s own gh wrapper refuses it, whatever the parser returned."""
+    seen = []
+    with pytest.raises(RuntimeError, match="read-only"):
+        cb.read_only(lambda args: seen.append(args) or ("", None))(["gh", "issue", "close", "9"])
+    assert seen == []
+    for ok in (["gh", "pr", "view", "5"], ["gh", "pr", "list"], ["gh", "issue", "view", "9"], ["gh", "api", "user"]):
+        cb.read_only(lambda args: ("{}", None))(ok)
+
+
+def test_the_script_source_has_no_write_verb_next_to_gh_or_a_subprocess():
+    """Every string constant in the file that is a GitHub write verb sits only in the lists that refuse or describe
+    them. The file may print the command a session runs (an f-string that starts `close #`), and must not build an argv
+    with a write verb, call `gh` from anywhere but `_run`, or reach the network by another route."""
+    import ast
+    src = Path(__file__).with_name("close-batch.py").read_text()
+    tree = ast.parse(src)
+    verbs = set(WRITE_VERBS)
+    offenders = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.List, ast.Tuple)):  # an argv or a tuple of argv parts
+            consts = [e.value for e in node.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+            if "gh" in consts and verbs & set(consts):
+                offenders.append(consts)
+    assert offenders == [], offenders
+    # the only function that starts a process is _run, git_is_ancestor (a git read) and nothing else
+    starters = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)
+                and any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr in ("run", "Popen", "call", "check_output")
+                        for c in ast.walk(n))}
+    assert starters <= {"_run", "git_is_ancestor"}, starters
+    for bad in ("requests", "urllib", "http.client", "socket"):
+        assert bad not in src, bad
+
+
+def test_the_output_gives_a_session_the_exact_command_to_run(capsys):
+    gh = RecordingGitHub([c("Item: #5 (x).\nCloses: #9")])
+    assert go(gh) == 0
+    out = capsys.readouterr().out
+    assert "gh issue close 9" in out and "#5" in out and gh.closes == []
+
+
+# --- run() is guarded: proven by making it try to write, not by the fact that it does not ---
+
+def test_make_gh_refuses_a_write_and_names_the_repository_on_a_read():
+    calls = []
+    guarded = cb.make_gh(lambda args: calls.append(list(args)) or ("{}", None), "o/r")
+    guarded(["gh", "pr", "view", "5"])
+    assert calls == [["gh", "pr", "view", "5", "--repo", "o/r"]]
+    for write in (["gh", "issue", "close", "9"], ["gh", "issue", "comment", "9"], ["gh", "pr", "merge", "5"],
+                  ["gh", "issue", "edit", "9"], ["gh", "api", "repos/o/r/issues/9", "-X", "PATCH"]):
+        with pytest.raises(RuntimeError, match="read-only"):
+            guarded(write)
+    assert len(calls) == 1, "a refused write never reaches gh"
+
+
+def test_run_gets_its_gh_from_make_gh_so_a_write_it_tries_is_refused(monkeypatch):
+    """Replace make_gh with a recorder that would let a write through if run() asked for one, then add a write to
+    what run() does: the only thing between the write and GitHub is the guard, and this test fails if run() does not
+    build its gh with make_gh."""
+    built = []
+    real = cb.make_gh
+
+    def recording(gh, repo):
+        built.append((gh, repo))
+        return real(gh, repo)
+
+    monkeypatch.setattr(cb, "make_gh", recording)
+    go_gh = FakeGitHub([c("Item: #5 (x).\nCloses: #9")])
+    cb.run("integration-x", "tip", owner=OWNER, gh=go_gh, is_ancestor=lambda oid: 0, repo="o/r")
+    assert len(built) == 1 and built[0][1] == "o/r", "run() must build its gh with make_gh"

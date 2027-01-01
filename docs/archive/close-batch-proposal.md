@@ -1,6 +1,6 @@
 # Proposal: a `close-batch` skill that closes out a merged integration batch
 
-Status: built, 2027-01-01 (owner asked for it in chat on 2026-12-31). The skill is `.claude/skills/close-batch/SKILL.md` and the script is `scripts/close-batch.py`; where this text and those differ, they win.
+Status: built, 2027-01-01 (owner asked for it in chat on 2026-12-31). **One change from this text:** after nine adversarial reviews each found one more Markdown construct that could hide a line, the owner chose "close them by hand for now" (2027-01-01), so the script only lists and prints the command, and steps 5 and the `--dry-run` flag below no longer exist. The skill is `.claude/skills/close-batch/SKILL.md` and the script is `scripts/close-batch.py`; where this text and those differ, they win.
 
 ## The gap
 

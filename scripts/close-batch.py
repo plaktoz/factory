@@ -2,7 +2,11 @@
 """Close out a merged integration batch: close each issue its item comments finish (process spec, "Closing out a
 merged batch"). Run from the repo root.
 
-    python3 -I scripts/close-batch.py [--dry-run] [--branch integration-<date>]
+    python3 -I scripts/close-batch.py [--branch integration-<date>]
+
+The script only reads. It lists each issue a merged batch finished and prints the command that closes it; a session
+reads the list and runs each `gh issue close` itself. A comment the parser misreads can then put a wrong line in the
+list, and nothing more: no code path in this file writes to GitHub, and `run` refuses any write verb (`read_only`).
 
 An item that merges into an `integration-*` branch writes `Refs #n` and names no issue in its title, and GitHub closes
 an issue only for a merge into the default branch, so nothing closes the issue when the owner merges the batch. The
@@ -10,7 +14,7 @@ batch pull request carries one comment per item, by the owner's account: "Item: 
 Only the `Finishes` sentence counts. A `Refs` sentence or "Finishes no issue" names nothing to close.
 
 `parse_item` and `plan_close` are pure. `main` asks GitHub through `gh` and git, and decides nothing when `gh` fails:
-an error never reads as "not merged". A second run on a closed-out batch closes nothing (every issue is already closed).
+an error never reads as "not merged". A second run on a closed-out batch lists nothing (every issue is already closed).
 """
 from __future__ import annotations
 
@@ -231,21 +235,36 @@ def batches(only: str | None) -> list[tuple[str, str]]:
     return integration_branches(out, only=only)
 
 
+READ_VERBS = {("pr", "view"), ("pr", "list"), ("issue", "view"), ("issue", "list"), ("api", "user")}
+
+
+def read_only(gh):
+    """`gh` that refuses any argv that is not a read. A parser bug can change what the script prints, and nothing it
+    prints is acted on by the script, but this also stops a later edit from adding a write without a test failing."""
+    def guarded(args):
+        if len(args) < 3 or (args[1], args[2]) not in READ_VERBS:
+            raise RuntimeError(f"close-batch is read-only and will not run: {' '.join(args[:3])}")
+        return gh(args)
+    return guarded
+
+
+def make_gh(gh, repo: str | None):
+    """The `gh` that `run` uses: read-only, and naming the repository on every call, so a `GH_REPO` in the environment
+    cannot point `gh` at a fork whose comments and issues then pass checks made against origin's git history."""
+    guarded = read_only(gh)
+    return lambda args: guarded(args + ["--repo", repo]) if repo else guarded(args)
+
+
 def git_is_ancestor(oid: str) -> int:
     """The exit code of `git merge-base --is-ancestor <oid> origin/main`: 0 yes, 1 no, anything else is git failing."""
     return subprocess.run(["git", "merge-base", "--is-ancestor", oid, "origin/main"], capture_output=True).returncode
 
 
-def run(branch: str, tip: str, *, owner: str, dry: bool, gh=None, is_ancestor=git_is_ancestor,
-        repo: str | None = None) -> int:
-    """Close out one branch. `gh` takes an argv and returns (stdout, None) or (None, why); `is_ancestor` takes a commit
-    and returns git's exit code. Both default to the real calls, and the tests pass fakes."""
-    gh_raw = gh or _run
-
-    def gh(args):
-        """Every call names the repository, so a `GH_REPO` in the environment cannot point `gh` at a fork whose
-        comments and issues then pass checks made against origin's git history."""
-        return gh_raw(args + ["--repo", repo]) if repo else gh_raw(args)
+def run(branch: str, tip: str, *, owner: str, gh=None, is_ancestor=git_is_ancestor, repo: str | None = None) -> int:
+    """List what one merged batch finished. `gh` takes an argv and returns (stdout, None) or (None, why); `is_ancestor`
+    takes a commit and returns git's exit code. Both default to the real calls, and the tests pass fakes. Nothing is
+    written to GitHub."""
+    gh = make_gh(gh or _run, repo)
 
     def ask(args):
         return lookup(gh, args)
@@ -287,28 +306,18 @@ def run(branch: str, tip: str, *, owner: str, dry: bool, gh=None, is_ancestor=gi
                       in_main=in_main, issue_states=states, kiv=kiv, repo=repo)
     print(f"{branch}: merged batch #{batch['number']}")
     for n, item in sorted(plan.close.items()):
-        print(f"  close #{n} (finished by item #{item})")
+        print(f"  close #{n}: finished by item #{item}. Read its comment, then run: gh issue close {n} --comment "
+              f"\"Closed by hand at the close-out of batch #{batch['number']} ({branch}): finished by item #{item}.\"")
     for label, ns in (("already closed", plan.already), ("kiv, left open", plan.kept), ("no such issue", plan.missing)):
         if ns:
             print(f"  {label}: " + ", ".join(f"#{n}" for n in sorted(ns)))
     for why in plan.refused:
         print(f"  closes nothing: {why}")
-    if dry:
-        print("  dry run: nothing closed")
-        return 0
-    failed = False
-    for n, item in sorted(plan.close.items()):
-        out, why = gh(["gh", "issue", "close", str(n), "--comment",
-                         f"Closed by hand at the close-out of batch #{batch['number']} ({branch}): finished by item "
-                         f"#{item}, merged into {branch} and in origin/main."])
-        print(f"  closed #{n}" if not why else f"  could not close #{n}: {why}")
-        failed = failed or bool(why)
-    return 2 if failed else 0
+    return 0
 
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--dry-run", action="store_true", help="print what would close, change nothing")
     ap.add_argument("--branch", help="only this integration branch")
     args = ap.parse_args(argv)
     try:
@@ -319,9 +328,9 @@ def main(argv: list[str]) -> int:
             print("no integration-* branch on origin")
         code = 0
         for branch, tip in found:
-            code = max(code, run(branch, tip, owner=owner, dry=args.dry_run, repo=repo))
+            code = max(code, run(branch, tip, owner=owner, repo=repo))
     except RuntimeError as e:  # a failed gh or git call decides nothing
-        print(f"close-batch: {e}; nothing more was closed", file=sys.stderr)
+        print(f"close-batch: {e}", file=sys.stderr)
         return 2
     return code
 
