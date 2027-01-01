@@ -171,6 +171,41 @@ def test_a_branch_filter_keeps_only_that_branch():
     assert cb.integration_branches(LSREMOTE, only="integration-2026-12-31") == [("integration-2026-12-31", "ccc")]
 
 
+# --- the machine line: one `Closes:` line, read before any prose ---
+
+def test_a_closes_line_names_the_issues_and_nothing_else_does():
+    body = "Item: #5 (x). Prose that says Finishes #9.\nCloses: #1 #2, #3"
+    assert cb.parse_item(body) == (5, [1, 2, 3])
+
+
+def test_closes_none_closes_nothing_even_when_the_prose_says_finishes():
+    assert cb.parse_item("Item: #5 (x). Finishes #9.\nCloses: none") == (5, [])
+
+
+def test_a_closes_line_wins_over_a_finishes_sentence():
+    assert cb.parse_item("Item: #5 (x). Finishes #9.\nCloses: #1") == (5, [1])
+
+
+def test_a_closes_line_inside_code_or_a_quote_is_ignored():
+    assert cb.parse_item("Item: #5 (x).\n> Closes: #9\nCloses: none") == (5, [])
+    assert cb.parse_item("Item: #5 (x).\n```\nCloses: #9\n```\nCloses: #1") == (5, [1])
+
+
+def test_a_closes_line_with_words_on_it_closes_nothing():
+    """The line is numbers only: `Closes: #1 and the docs` is not the plain list, so it names none."""
+    assert cb.parse_item("Item: #5 (x).\nCloses: #1 and the docs for #2") == (5, [])
+    assert cb.parse_item("Item: #5 (x).\nCloses: #1, #2 stays open") == (5, [])
+
+
+def test_two_closes_lines_are_both_read():
+    assert cb.parse_item("Item: #5 (x).\nCloses: #1\nCloses: #2") == (5, [1, 2])
+
+
+def test_a_comment_without_a_closes_line_still_uses_the_finishes_sentence():
+    """The comments of 2026-12-20 to 2026-12-31 have no Closes line; the twelve real ones must keep parsing."""
+    assert cb.parse_item("Item: #472 (x). Finishes #468.") == (472, [468])
+
+
 # --- findings of the first adversarial review ---
 
 def test_a_later_refs_sentence_that_says_finishes_closes_nothing():
@@ -400,3 +435,13 @@ def test_run_does_not_look_up_an_item_linked_from_another_repository():
     assert cb.run("integration-x", "tip", owner=OWNER, dry=False, gh=gh, is_ancestor=lambda oid: 0,
                   repo="plaktoz/factory") == 0
     assert gh.closes == [] and ("pr", 5) not in gh.looked_up
+
+
+def test_the_example_in_the_skill_parses_as_it_says():
+    """The skill shows sessions the comment format. If the example stops parsing, the skill and the code disagree."""
+    import re
+    skill = (Path(__file__).resolve().parent.parent / ".claude/skills/close-batch/SKILL.md").read_text()
+    example = re.search(r"```\nItem: (.*?)```", skill, re.DOTALL)
+    assert example, "the skill has no comment example"
+    body = "Item: " + example.group(1).replace("<pull request number>", "5").replace("<a few words about it>", "x")
+    assert cb.parse_item(body) == (5, [12, 15, 20])

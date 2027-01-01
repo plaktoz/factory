@@ -39,6 +39,26 @@ def plain(body: str) -> str:
 FINISHES = re.compile(r"(?:\A|(?<=\.)\s+)Finishes\s+((?:#\d+(?:\s*,\s*(?:and\s+)?|\s+and\s+)?)+)(?=[.:](?:\s|$)|\s*$)", re.IGNORECASE)
 
 
+# The machine line (process spec, "The batch pull request"): `Closes: #1 #2, #3` on a line of its own, or `Closes: none`.
+# Numbers only, separated by spaces or commas. A line with any other word on it names nothing. When a comment has a
+# `Closes:` line it alone decides the issues and the `Finishes` sentence is not read; a comment without one is read as
+# the twelve real comments of 2026-12-20 to 2026-12-31 are, by FINISHES.
+CLOSES = re.compile(r"^[ \t]*Closes:[ \t]*(.*?)[ \t]*$", re.IGNORECASE | re.MULTILINE)
+CLOSES_LIST = re.compile(r"(?:#\d+(?:[ \t]*,[ \t]*|[ \t]+)?)+")
+
+
+def _closes_lines(text: str) -> list[int] | None:
+    """The issues on the `Closes:` lines of `text`, or None when it has no such line."""
+    found = CLOSES.findall(text)
+    if not found:
+        return None
+    issues: list[int] = []
+    for line in found:
+        if CLOSES_LIST.fullmatch(line):
+            issues += [int(n) for n in re.findall(r"#(\d+)", line)]
+    return issues
+
+
 def _depth(text: str) -> int:
     """How many brackets are still open at the end of `text`."""
     depth = 0
@@ -59,10 +79,12 @@ def parse_item(body: str, repo: str | None = None) -> tuple[int | None, list[int
     item = int(m.group(2)) if m else None
     if m and m.group(1) and repo and m.group(1).lower() != repo.lower():
         item = None
-    issues: list[int] = []
-    for s in FINISHES.finditer(body):
-        if _depth(body[:s.start()]) == 0:
-            issues += [int(n) for n in re.findall(r"#(\d+)", s.group(1))]
+    issues = _closes_lines(body)
+    if issues is None:
+        issues = []
+        for s in FINISHES.finditer(body):
+            if _depth(body[:s.start()]) == 0:
+                issues += [int(n) for n in re.findall(r"#(\d+)", s.group(1))]
     return item, list(dict.fromkeys(issues))
 
 
