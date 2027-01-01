@@ -579,3 +579,38 @@ def test_no_block_construct_around_a_closes_line_lets_it_close_anything():
         for body in (f"Item: #5 (x).\n{b}\nCloses: #9", f"Item: #5 (x).\nCloses: #9\n{b}",
                      f"Item: #5 (x). Finishes #9.\n{b}"):
             assert cb.parse_item(body)[1] == [], repr(body)
+
+
+# --- findings of the seventh adversarial review ---
+
+def test_a_reference_definition_is_block_markup_and_closes_nothing():
+    body = 'Item: #5 (x).\n[old]: https://example.com "Done. Finishes #9. Old wording"\nFinishes no issue.'
+    assert cb.parse_item(body) == (5, [])
+    assert cb.parse_item("Item: #5 (x).\n[1]: http://e.com\nCloses: #9") == (5, [])
+
+
+def test_a_code_span_on_the_closes_line_makes_the_line_invalid():
+    """Removing the span would leave a clean line: the qualifier the author wrote is gone, so read the original."""
+    assert cb.parse_item("Item: #5 (x).\nCloses: #9 `only after the live run`") == (5, [])
+    assert cb.parse_item("Item: #5 (x).\nCloses: `#9`") == (5, [])
+
+
+def test_a_code_span_before_closes_cannot_turn_prose_into_a_directive():
+    assert cb.parse_item("Item: #5 (x).\n`Example only; do not close:` Closes: #9") == (5, [])
+
+
+def test_a_closes_line_is_read_from_the_original_text_not_the_stripped_text():
+    assert cb.parse_item("Item: #5 (merged as `d9c6049`).\nCloses: #9") == (5, [9]), "a span on another line is fine"
+
+
+def test_a_square_bracket_in_prose_is_not_a_reference_definition():
+    assert cb.parse_item("Item: #5 (see [1] and [2]).\nCloses: #9") == (5, [9])
+
+
+def test_removing_a_code_span_never_creates_or_cleans_a_closes_line():
+    """Each comment has a code span on or before its Closes: line. Whatever the span says, the line is not a clean
+    directive, so nothing closes. (A span on another line does not matter and is covered above.)"""
+    spans = ["`only after the live run`", "`do not close:`", "`not yet`", "``x``", "`#8`"]
+    for sp in spans:
+        for body in (f"Item: #5 (x).\nCloses: #9 {sp}", f"Item: #5 (x).\n{sp} Closes: #9", f"Item: #5 (x).\nCloses: {sp} #9"):
+            assert cb.parse_item(body)[1] == [], repr(body)

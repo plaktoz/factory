@@ -29,8 +29,8 @@ LINE_MARKUP = re.compile(r"^(?:[ \t]*>.*|(?: {4}|\t).*)$", re.MULTILINE)  # a qu
 # Block-level markup can hide a line from a reader: a fence, an HTML tag or comment, a quote line, an indented block.
 # A comment that has any of it is ambiguous and closes nothing: a session closes its issues by hand. Inline code in
 # prose is normal (four of the twelve real comments quote a commit or a path) and is only removed by `plain`.
-BLOCK_MARKUP = re.compile(r"^[ \t]{0,3}(?:`{3,}|~{3,})|<(?:[A-Za-z][A-Za-z0-9-]*[\s/>]|/[A-Za-z]|!--)|^[ \t]*>|^(?: {4}|\t)",
-                          re.MULTILINE)
+BLOCK_MARKUP = re.compile(r"^[ \t]{0,3}(?:`{3,}|~{3,})|<(?:[A-Za-z][A-Za-z0-9-]*[\s/>]|/[A-Za-z]|!--)|^[ \t]*>"
+                          r"|^(?: {4}|\t)|^[ \t]{0,3}\[[^\]\n]+\]:", re.MULTILINE)
 
 
 def has_markup(body: str) -> bool:
@@ -68,7 +68,10 @@ CLOSES_LIST = re.compile(r"#\d+(?:(?:[ \t]*,[ \t]*|[ \t]+)#\d+)*")
 
 
 def _closes_lines(text: str) -> list[int] | None:
-    """The issues on the `Closes:` lines of `text`, or None when it has no such line."""
+    """The issues on the `Closes:` lines of `text`, or None when it has no such line. `text` is the comment as written,
+    never the output of `plain`: removing a code span from a line could erase a qualifier the author wrote on it
+    ("Closes: #9" then a code span saying "only after the live run") or the words before it, and leave a clean
+    directive."""
     found = CLOSES.findall(text)
     if not found:
         return None
@@ -94,7 +97,7 @@ def parse_item(body: str, repo: str | None = None) -> tuple[int | None, list[int
     sentence, a `finishes` inside another sentence or the item's description, a list followed by a clause, quoted or
     code text, and "Finishes no issue" each name nothing. An item link to another repository (`repo` is this one,
     as `owner/name`) names no item, because its number is not a pull request here."""
-    ambiguous = has_markup(body)
+    original, ambiguous = body, has_markup(body)
     body = plain(body)
     m = REPO_ITEM.search(body)
     item = int(m.group(2)) if m else None
@@ -102,7 +105,7 @@ def parse_item(body: str, repo: str | None = None) -> tuple[int | None, list[int
         item = None
     if ambiguous:
         return item, []
-    issues = _closes_lines(body)
+    issues = _closes_lines(original)
     if issues is None:
         issues = []
         for s in FINISHES.finditer(body):
