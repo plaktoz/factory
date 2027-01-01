@@ -1,6 +1,7 @@
 """#574 review: the `test guard` step in docs-checks.yml runs the workflow's own `run:` text under the shell GitHub uses
-for `run:` steps (`bash --noprofile --norc -eo pipefail`). A justified loss must pass there, and a guard crash must fail.
-The step is run against a scratch tree with a stub guard, so the real guard and history are not needed.
+for `run:` steps (`bash --noprofile --norc -eo pipefail`), in a real scratch git repository with a stub guard. A
+justified loss must pass there, a guard crash must fail, and a loss inherited from an item already merged into an
+integration batch must be judged against the pull request's own base, not against main.
 """
 import json
 import shutil
@@ -12,6 +13,21 @@ import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 WORKFLOW = REPO / ".github" / "workflows" / "docs-checks.yml"
+pytestmark = pytest.mark.skipif(shutil.which("bash") is None or shutil.which("git") is None, reason="needs bash and git")
+
+LOSS = ('import sys\nprint("tests: 2 at b, 1 now; checks: 3 at b, 2 now")\n'
+        'print("LOST tests/x.py::test_a: the test is gone")\nsys.exit(1)\n')
+CLEAN = 'print("tests: 1 at b, 1 now")\n'
+CRASH = 'raise SystemExit("Traceback: boom")\n'
+# A crash after a LOST line, and any exit other than 1, are not a finished loss report.
+LOSS_THEN_CRASH = ('import sys\nprint("tests: 2 at b, 1 now")\nprint("LOST tests/x.py::test_a: gone")\n'
+                   'raise RuntimeError("crash after the report")\n')
+LOSS_EXIT_2 = 'import sys\nprint("tests: 2 at b, 1 now")\nprint("LOST tests/x.py::test_a: gone")\nsys.exit(2)\n'
+# 10,000 lost tests must not SIGPIPE the reader under pipefail.
+LARGE_LOSS = ('import sys\nprint("tests: 10000 at b, 0 now")\n'
+              'for i in range(10000):\n    print(f"LOST tests/x.py::test_{i}: the test is gone")\nsys.exit(1)\n')
+# The stub guard records the base it was given, so a test can see which base the step chose.
+RECORD_BASE = 'import sys, pathlib\npathlib.Path("guard-base.txt").write_text(" ".join(sys.argv[1:]))\n'
 
 
 def _step_script() -> str:
@@ -20,89 +36,118 @@ def _step_script() -> str:
     return step["run"]
 
 
-def _run_step(tree: Path, branch: str) -> subprocess.CompletedProcess:
-    env = {"PATH": "/usr/bin:/bin", "BRANCH": branch, "RUNNER_TEMP": str(tree)}
+def _git(tree: Path, *args: str) -> str:
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tree), "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
+           "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    return subprocess.run(["git", *args], cwd=tree, env=env, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def _repo(tmp_path: Path, guard_body: str) -> Path:
+    """A repo whose `origin/<base>` refs exist: `main`, and `integration` holding one merged item's waived loss."""
+    tree = tmp_path / "tree"
+    (tree / "scripts").mkdir(parents=True)
+    (tree / "docs" / "retro").mkdir(parents=True)
+    _git(tree, "init", "-q", "-b", "main")
+    (tree / "scripts" / "test-guard.py").write_text(guard_body, encoding="utf-8")
+    (tree / "docs" / "retro" / ".keep").write_text("", encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "base")
+    _git(tree, "update-ref", "refs/remotes/origin/main", "HEAD")
+    return tree
+
+
+def _commit_cost(tree: Path, name: str, record: dict) -> None:
+    (tree / "docs" / "retro" / f"{name}.json").write_text(json.dumps(record), encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", f"cost file {name}")
+
+
+def _run_step(tree: Path, base: str = "main") -> subprocess.CompletedProcess:
+    env = {"PATH": "/usr/bin:/bin", "BASE": base, "RUNNER_TEMP": str(tree), "HOME": str(tree)}
     return subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", _step_script()],
                           cwd=tree, env=env, capture_output=True, text=True)
 
 
-def _tree(tmp_path: Path, guard_body: str) -> Path:
-    tree = tmp_path / "tree"
-    (tree / "scripts").mkdir(parents=True)
-    (tree / "docs" / "retro").mkdir(parents=True)
-    (tree / "scripts" / "test-guard.py").write_text(guard_body, encoding="utf-8")
-    return tree
-
-
-LOSS = ('import sys\nprint("tests: 2 at b, 1 now; checks: 3 at b, 2 now")\n'
-        'print("LOST tests/x.py::test_a: the test is gone")\nsys.exit(1)\n')
-CLEAN = 'print("tests: 1 at b, 1 now")\n'
-CRASH = 'raise SystemExit("Traceback: boom")\n'
-# The #574 review: a crash after a LOST line was waived, and so was any non-1 exit that printed one.
-LOSS_THEN_CRASH = ('import sys\nprint("tests: 2 at b, 1 now")\nprint("LOST tests/x.py::test_a: the test is gone")\n'
-                   'raise RuntimeError("crash after the report")\n')
-LOSS_EXIT_2 = 'import sys\nprint("tests: 2 at b, 1 now")\nprint("LOST tests/x.py::test_a: gone")\nsys.exit(2)\n'
-# The #574 review: 10,000 lost tests must not SIGPIPE the reader under pipefail.
-LARGE_LOSS = ('import sys\nprint("tests: 10000 at b, 0 now")\n'
-              'for i in range(10000):\n    print(f"LOST tests/x.py::test_{i}: the test is gone")\nsys.exit(1)\n')
-
-
-def _cost(tree: Path, branch: str, record: dict) -> None:
-    (tree / "docs" / "retro" / f"{branch.replace('/', '-')}.json").write_text(json.dumps(record), encoding="utf-8")
-
-
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 def test_a_clean_guard_passes(tmp_path):
-    assert _run_step(_tree(tmp_path, CLEAN), "plaktoz/x").returncode == 0
+    assert _run_step(_repo(tmp_path, CLEAN)).returncode == 0
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 def test_a_loss_with_no_recorded_reason_fails(tmp_path):
-    tree = _tree(tmp_path, LOSS)
-    r = _run_step(tree, "plaktoz/x")
-    assert r.returncode == 1 and "records no reason" in r.stdout
+    r = _run_step(_repo(tmp_path, LOSS))
+    assert r.returncode == 1 and "no cost file in this pull request records" in r.stdout
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
-def test_a_loss_with_a_recorded_reason_is_waived_under_the_github_shell(tmp_path):
-    """The #574 review's high finding: under `-e`, a bare `out=$(...)` that exits 1 ended the step before the waiver."""
-    tree = _tree(tmp_path, LOSS)
-    _cost(tree, "plaktoz/x", {"test_loss_allowed": "removes dead code"})
-    r = _run_step(tree, "plaktoz/x")
+def test_a_loss_with_a_reason_in_a_cost_file_the_pull_request_adds_is_waived_under_the_github_shell(tmp_path):
+    """The #574 review's first high finding: under `-e`, a bare `out=$(...)` that exits 1 ended the step early."""
+    tree = _repo(tmp_path, LOSS)
+    _commit_cost(tree, "plaktoz-feat-x", {"test_loss_allowed": "removes dead code"})
+    r = _run_step(tree)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "waived" in r.stdout
+    assert "waived" in r.stdout and "plaktoz-feat-x.json" in r.stdout
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_a_reason_in_any_cost_file_the_pull_request_adds_counts_not_only_the_branchs_own(tmp_path):
+    """A batch pull request into main carries each item's cost file, so it finds the item's reason."""
+    tree = _repo(tmp_path, LOSS)
+    _commit_cost(tree, "plaktoz-item-a", {"test_loss_allowed": "item a removes dead code"})
+    _commit_cost(tree, "plaktoz-item-b", {})
+    assert _run_step(tree).returncode == 0
+
+
 @pytest.mark.parametrize("record", [{"test_loss_allowed": "  "}, {"test_loss_allowed": None}, {}])
 def test_an_empty_or_missing_reason_does_not_waive(tmp_path, record):
-    tree = _tree(tmp_path, LOSS)
-    _cost(tree, "plaktoz/x", record)
-    assert _run_step(tree, "plaktoz/x").returncode == 1
+    tree = _repo(tmp_path, LOSS)
+    _commit_cost(tree, "plaktoz-feat-x", record)
+    assert _run_step(tree).returncode == 1
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_a_cost_file_the_pull_request_did_not_touch_does_not_waive(tmp_path):
+    """A reason committed on main before this branch is not this pull request's: only what it adds or changes counts."""
+    tree = _repo(tmp_path, LOSS)
+    _commit_cost(tree, "old-item", {"test_loss_allowed": "an earlier item"})
+    _git(tree, "update-ref", "refs/remotes/origin/main", "HEAD")  # the reason is now part of the base
+    (tree / "other.txt").write_text("x", encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "unrelated change")
+    assert _run_step(tree).returncode == 1
+
+
+def test_an_item_after_a_waived_item_is_judged_against_its_own_base_not_main(tmp_path):
+    """The #574 review's second high finding, all three lenses: item A merged into the integration branch with a waived
+    loss, and item B, which loses nothing, must not inherit A's loss. The step passes its PR base to the guard."""
+    tree = _repo(tmp_path, RECORD_BASE)
+    _git(tree, "checkout", "-q", "-b", "integration")
+    _commit_cost(tree, "plaktoz-item-a", {"test_loss_allowed": "item a removes dead code"})
+    _git(tree, "update-ref", "refs/remotes/origin/integration", "HEAD")
+    _git(tree, "checkout", "-q", "-b", "item-b")
+    (tree / "b.txt").write_text("b", encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "item b")
+    base_sha = _git(tree, "rev-parse", "origin/integration")
+    r = _run_step(tree, base="integration")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tree / "guard-base.txt").read_text() == base_sha, "the guard must compare against the PR's own base"
+
+
 def test_a_guard_crash_fails_even_when_a_reason_is_recorded(tmp_path):
-    tree = _tree(tmp_path, CRASH)
-    _cost(tree, "plaktoz/x", {"test_loss_allowed": "x"})
-    r = _run_step(tree, "plaktoz/x")
+    tree = _repo(tmp_path, CRASH)
+    _commit_cost(tree, "plaktoz-feat-x", {"test_loss_allowed": "x"})
+    r = _run_step(tree)
     assert r.returncode == 1 and "failed to run" in r.stdout
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 @pytest.mark.parametrize("guard", [LOSS_THEN_CRASH, LOSS_EXIT_2], ids=["loss-then-traceback", "loss-exit-2"])
 def test_a_loss_line_followed_by_a_crash_is_not_waived(tmp_path, guard):
-    """The #574 review: a LOST line alone is not a finished run. A crash after it, or an exit other than 1, fails."""
-    tree = _tree(tmp_path, guard)
-    _cost(tree, "plaktoz/x", {"test_loss_allowed": "a real reason"})
-    r = _run_step(tree, "plaktoz/x")
+    """A LOST line alone is not a finished run: a crash after it, or an exit other than 1, fails."""
+    tree = _repo(tmp_path, guard)
+    _commit_cost(tree, "plaktoz-feat-x", {"test_loss_allowed": "a real reason"})
+    r = _run_step(tree)
     assert r.returncode == 1 and "failed to run to completion" in r.stdout
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 def test_a_large_loss_report_is_read_without_a_broken_pipe_and_still_waived(tmp_path):
-    tree = _tree(tmp_path, LARGE_LOSS)
-    _cost(tree, "plaktoz/x", {"test_loss_allowed": "removes dead code"})
-    r = _run_step(tree, "plaktoz/x")
+    tree = _repo(tmp_path, LARGE_LOSS)
+    _commit_cost(tree, "plaktoz-feat-x", {"test_loss_allowed": "removes dead code"})
+    r = _run_step(tree)
     assert r.returncode == 0, r.stderr[-500:]
     assert "waived" in r.stdout

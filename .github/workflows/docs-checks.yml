@@ -54,16 +54,23 @@ jobs:
 
       # Issue #399: a branch that loses a test or an assertion fails here, not only in task-record.py write, which
       # runs the guard only on the session that writes the cost file. Needs git history only (fetch-depth 0 above).
-      # Decision test-loss-needs-a-stated-reason: a justified loss passes when the branch's committed cost file
-      # records `test_loss_allowed` with a reason. Only a `LOST` line can be waived; a crash of the guard fails.
+      # Decision test-loss-needs-a-stated-reason: a justified loss passes when a cost file that this pull request adds
+      # or changes records `test_loss_allowed` with a reason. Only a `LOST` line can be waived; a crash of the guard
+      # fails. The guard compares against the merge base with the pull request's own base, not always origin/main: an
+      # item merged into an integration batch with a waived loss would otherwise count against every later item and
+      # the batch (#574 review). A batch pull request into main adds each item's cost file, so it finds their reasons.
       - name: test guard
         env:
-          BRANCH: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
         run: |
+          base=""
+          if [ -n "$BASE" ]; then
+            base=$(git merge-base HEAD "origin/$BASE") || { echo "test guard: no merge base with origin/$BASE"; exit 1; }
+          fi
           # GitHub runs this under `bash -eo pipefail`, so a bare `out=$(...)` that exits 1 would end the step
           # before the waiver check. `|| rc=$?` keeps the status. The output goes to a file, not a pipe, so a long
           # report cannot SIGPIPE the reader under pipefail.
-          rc=0; python3 -I scripts/test-guard.py > "$RUNNER_TEMP/test-guard.out" 2>&1 || rc=$?
+          rc=0; python3 -I scripts/test-guard.py ${base:+"$base"} > "$RUNNER_TEMP/test-guard.out" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/test-guard.out"
           [ "$rc" -eq 0 ] && exit 0
           # A waivable run is one the guard finished: it exits 1, prints its `tests:` summary and has no traceback.
@@ -73,11 +80,25 @@ jobs:
              || ! grep -q '^LOST ' "$RUNNER_TEMP/test-guard.out"; then
             echo "test guard: the guard failed to run to completion"; exit 1
           fi
-          cost="docs/retro/${BRANCH//\//-}.json"
-          if python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])).get("test_loss_allowed"); sys.exit(0 if isinstance(r, str) and r.strip() else 1)' "$cost" 2>/dev/null; then
-            echo "test guard: the losses are waived by the reason recorded in $cost"; exit 0
+          # A push to main has no pull request base, so there is nothing to waive against.
+          [ -n "$base" ] || { echo "test guard: tests were lost and there is no pull request base to find a reason in"; exit 1; }
+          files=$(git diff --name-only --diff-filter=AM "$base" HEAD -- docs/retro)
+          waived=$(python3 -I - $files <<'PY' || true
+          import json, sys
+          def reason(path):
+              try:
+                  r = json.load(open(path)).get("test_loss_allowed")
+              except Exception:
+                  return ""
+              return r.strip() if isinstance(r, str) else ""
+          hit = [p for p in sys.argv[1:] if reason(p)]
+          print("\n".join(hit))
+          PY
+          )
+          if [ -n "$waived" ]; then
+            echo "test guard: the losses are waived by the reason recorded in: $waived"; exit 0
           fi
-          echo "test guard: the branch lost a test or assertion and $cost records no reason"; exit 1
+          echo "test guard: tests were lost and no cost file in this pull request records a test_loss_allowed reason"; exit 1
 
       # Every test file under .claude/skills and .claude/hooks, found by name, so a new skill's or hook's tests run
       # without a new line here.

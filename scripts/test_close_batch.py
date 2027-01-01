@@ -1065,3 +1065,21 @@ def test_main_exits_0_when_every_integration_name_is_a_batch(monkeypatch, capsys
     ls = "a\trefs/heads/integration-2027-01-01-b\nb\trefs/heads/plaktoz/integration-route-in-force\n"
     code, seen = _main_with(monkeypatch, capsys, ls, ran)
     assert code == 0 and ran == ["integration-2027-01-01-b"] and seen.err == ""
+
+
+def test_main_reads_the_remote_once_so_a_second_request_cannot_fail_the_run(monkeypatch, capsys):
+    """#574 review: a second `ls-remote` could fail after the first succeeded and turn a good run into exit 2."""
+    calls = []
+
+    def fake_run(args):
+        calls.append(args)
+        if len(calls) > 1:
+            return None, "the second listing failed"
+        return "a\trefs/heads/integration-2027-01-01-b\n", None
+
+    monkeypatch.setattr(cb, "_owner", lambda gh=None: OWNER)
+    monkeypatch.setattr(cb, "_repo", lambda: "github.com/plaktoz/factory")
+    monkeypatch.setattr(cb, "_run", fake_run)
+    monkeypatch.setattr(cb, "run", lambda branch, tip, **kw: 0)
+    assert cb.main([]) == 0
+    assert len(calls) == 1

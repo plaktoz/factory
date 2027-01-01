@@ -276,18 +276,13 @@ def unmatched_batch_names(ls_remote: str) -> list[str]:
     return names
 
 
-def batches(only: str | None) -> list[tuple[str, str]]:
+def remote_integration_heads() -> str:
+    """One `ls-remote` of the integration branches. Read once, so the batches and the skipped names come from the same
+    listing: a second request could fail after the first succeeded and turn a good run into an error (#574 review)."""
     out, why = _run(["git", "ls-remote", "--heads", "origin", "integration-*"])
     if why:
         raise RuntimeError(why)
-    return integration_branches(out, only=only)
-
-
-def skipped_batches() -> list[str]:
-    out, why = _run(["git", "ls-remote", "--heads", "origin", "integration-*"])
-    if why:
-        raise RuntimeError(why)
-    return unmatched_batch_names(out)
+    return out
 
 
 READ_VERBS = {("pr", "view"), ("pr", "list"), ("issue", "view"), ("issue", "list")}
@@ -416,7 +411,8 @@ def main(argv: list[str]) -> int:
     try:
         owner = _owner()
         repo = _repo()
-        found = batches(args.branch)
+        heads = remote_integration_heads()
+        found = integration_branches(heads, only=args.branch)
         if not found:
             print("no integration-* branch on origin")
         code = 0
@@ -424,7 +420,7 @@ def main(argv: list[str]) -> int:
             code = max(code, run(branch, tip, owner=owner, repo=repo))
         if args.branch is None:
             # #565: a batch the pattern does not read is named and fails the run, so nothing is left out unseen.
-            for name in skipped_batches():
+            for name in unmatched_batch_names(heads):
                 print(f"close-batch: {name} is not a batch name this script reads; it was skipped", file=sys.stderr)
                 code = max(code, 1)
     except RuntimeError as e:  # a failed gh or git call decides nothing
