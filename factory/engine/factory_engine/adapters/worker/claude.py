@@ -91,22 +91,30 @@ PARENT_RULES_DIR = ".claude/rules"
 
 def _rules_files(rules: Path) -> list[Path]:
     """Every `.md` file under a `.claude/rules` folder, following symlinked folders (`Path.rglob` does not descend into
-    one, so a rules file behind a link would escape the exclusion). `os.walk` is iterative and skips an entry it cannot
-    read. A subfolder whose real path is that of its own folder or one above it is not entered, so a link back to an
-    ancestor ends the walk; two separate links to one folder are both walked, because each path needs its own entry."""
+    one, so a rules file behind a link would escape the exclusion). The walk keeps its own stack: `os.walk` recurses
+    before Python 3.12, and this runs on 3.10. A folder is not entered when its real path is that of its own folder or
+    one above it, so a link back to an ancestor ends the walk; two separate links to one folder are both walked,
+    because each path needs its own entry. An entry or folder that cannot be read is skipped."""
     found: list[Path] = []
-    above: dict[str, frozenset[str]] = {}  # a folder's path -> the real paths of it and every folder above it
-    for folder, subfolders, names in os.walk(rules, followlinks=True):
-        chain = above.pop(folder, frozenset()) | {os.path.realpath(folder)}
-        keep = []
-        for name in subfolders:
-            path = os.path.join(folder, name)
-            if os.path.realpath(path) in chain:
+    stack: list[tuple[str, frozenset[str]]] = [(str(rules), frozenset())]
+    while stack:
+        folder, above = stack.pop()
+        chain = above | {os.path.realpath(folder)}
+        try:
+            with os.scandir(folder) as entries:
+                listing = sorted(entries, key=lambda e: e.name)
+        except OSError:
+            continue
+        for e in listing:
+            try:
+                is_folder = e.is_dir()  # follows a symlink to a folder
+            except OSError:
                 continue
-            above[path] = chain
-            keep.append(name)
-        subfolders[:] = keep
-        found += [Path(folder) / n for n in names if n.endswith(".md")]
+            if is_folder:
+                if os.path.realpath(e.path) not in chain:
+                    stack.append((e.path, chain))
+            elif e.name.endswith(".md"):
+                found.append(Path(e.path))
     return sorted(found)
 
 
