@@ -35,9 +35,12 @@ SANDBOX_MODE = "danger-full-access"
 # Codex's TLS needs this Mach lookup under srt. It is granted to Codex's settings only, not to the shared rules.
 MACH_LOOKUP = ["com.apple.trustd.agent"]
 # srt finds its shell with `which bash` under a 1 s limit and reports a timeout as this error before it runs the worker
-# (#589). Nothing has run then, so the start is repeated, at most SRT_STARTS times in all.
+# (#589). Nothing has run then, so `start` repeats it, at most SRT_STARTS times in all, and the engine saves the pid of the
+# process that runs the worker. srt reports the error within about 1.3 s, so SRT_SETTLE_S is how long `start` watches a
+# new process before it hands the worker over.
 SRT_SHELL_LOOKUP_ERROR = "Shell 'bash' not found in PATH"
 SRT_STARTS = 3
+SRT_SETTLE_S = 3.0
 
 # Captured output lives in the task folder: srt confines a sandboxed child's writes to the worktree and work/ (command.py).
 EVENTS_FILE = "codex-events.jsonl"
@@ -303,17 +306,15 @@ class CodexAdapter:
             shutil.rmtree(home, ignore_errors=True)
             home.mkdir()
             proc = None
-            respawn = None
             if binary is not None:
                 argv = codex_argv(binary, ctx.worktree, model=model, base_url=base_url, helpers=ctx.helpers, mcp=ctx.mcp)
                 wrapped = sandbox.srt_command(bin_, settings, argv)
-                proc = self._spawn(wrapped, ctx, conf, prompt)
-                respawn = lambda: self._spawn(wrapped, ctx, conf, prompt)  # noqa: E731
+                proc = self._spawn_settled(wrapped, ctx, conf, prompt)
         except BaseException:
             remove_attempt(folder)
             raise
         return WorkerHandle(ctx.task_id, ctx.attempt, {
-            "proc": proc, "respawn": respawn, "folder": folder, "log": log, "secrets": secret_values(env, []),
+            "proc": proc, "folder": folder, "log": log, "secrets": secret_values(env, []),
             "task_dir": ctx.task_dir, "artifact_name": ctx.artifact_name, "binary": conf.command,
             "stdout": ctx.task_dir / EVENTS_FILE, "stderr": ctx.task_dir / STDERR_FILE})
 
@@ -323,6 +324,20 @@ class CodexAdapter:
         with open(prompt) as stdin_f, open(out_path, "w") as out_f, open(err_path, "w") as err_f:
             return subprocess.Popen(wrapped, cwd=ctx.worktree, env=self.child_env(conf, ctx.task_dir), stdin=stdin_f,
                                     stdout=out_f, stderr=err_f, start_new_session=True)
+
+    def _spawn_settled(self, wrapped: list[str], ctx: TaskContext, conf: HarnessConfig, prompt: Path) -> subprocess.Popen:
+        """Starts the worker, and starts it again when srt dies at its shell lookup (a start that failed before it ran)."""
+        for start in range(SRT_STARTS):
+            proc = self._spawn(wrapped, ctx, conf, prompt)
+            try:
+                proc.wait(timeout=SRT_SETTLE_S)
+            except subprocess.TimeoutExpired:
+                return proc  # still running after the settle time: the worker has started
+            err_path = ctx.task_dir / STDERR_FILE
+            if (start == SRT_STARTS - 1 or read_text(ctx.task_dir / EVENTS_FILE).strip()
+                    or read_text(err_path).strip() != f"Error: {SRT_SHELL_LOOKUP_ERROR}"):
+                return proc  # exited for another reason, or out of starts: wait reports it
+        return proc
 
     def wait(self, handle: WorkerHandle, timeout_s: int) -> AttemptResult:
         data = handle.data
@@ -335,12 +350,6 @@ class CodexAdapter:
         try:
             tail = LogTail(data["log"], [(data["stdout"], plain_log), (data["stderr"], str)], data["secrets"])
             rc = wait_tailing(proc, timeout_s, tail)
-            for _ in range(SRT_STARTS - 1):
-                if rc == 0 or not self._srt_never_ran(data):
-                    break
-                proc = data["proc"] = data["respawn"]()
-                tail = LogTail(data["log"], [(data["stdout"], plain_log), (data["stderr"], str)], data["secrets"])
-                rc = wait_tailing(proc, timeout_s, tail)
         except subprocess.TimeoutExpired:
             timed_out = True
             kill_group(proc)
@@ -361,13 +370,6 @@ class CodexAdapter:
         artifact = data["task_dir"] / data["artifact_name"]
         return AttemptResult("ok" if kind is None else "failed", rc, artifact if artifact.is_file() else None,
                              tokens_in, tokens_out, [], kind)  # type: ignore[arg-type]
-
-    @staticmethod
-    def _srt_never_ran(data: dict) -> bool:
-        """True when srt died at its shell lookup: that message is all it wrote and the worker wrote no event."""
-        return (data.get("respawn") is not None and not data.get("stopped")
-                and read_text(data["stdout"]).strip() == ""
-                and read_text(data["stderr"]).strip() == f"Error: {SRT_SHELL_LOOKUP_ERROR}")
 
     def stop(self, handle: WorkerHandle) -> None:
         proc = handle.data.get("proc")
