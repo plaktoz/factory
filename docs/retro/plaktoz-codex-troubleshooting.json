@@ -1,0 +1,238 @@
+{
+  "task": "codex-troubleshooting",
+  "branch": "plaktoz/codex-troubleshooting",
+  "base": "origin/main",
+  "sessions": [
+    "d601f972-5fe6-4334-a14b-b18d4697aec7"
+  ],
+  "commits": 4,
+  "lines": {
+    "product": 116,
+    "spec": 1,
+    "process": 58
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "d601f972-5fe6-4334-a14b-b18d4697aec7"
+  ],
+  "time": {
+    "wall_s": 4898.5,
+    "buckets": {
+      "agent_think": 0.9,
+      "think_reply": 1581.5,
+      "github": 116.9,
+      "investigate": 1178.5,
+      "commit_hooks": 17.8,
+      "mixed_shell": 207.2,
+      "deliver_chain": 10.3,
+      "wait_reply": 78.9,
+      "run_tests": 1632.9,
+      "records_checks": 45.5,
+      "wait_machine": 28.0
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 256,
+      "output": 131154,
+      "cache_creation": 914289,
+      "cache_read": 13514971
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "github": {
+        "new": 49182,
+        "reread": 485635
+      },
+      "investigate": {
+        "new": 807539,
+        "reread": 7210738
+      },
+      "commit_hooks": {
+        "new": 7031,
+        "reread": 333505
+      },
+      "mixed_shell": {
+        "new": 7003,
+        "reread": 634900
+      },
+      "deliver_chain": {
+        "new": 813,
+        "reread": 62202
+      },
+      "think_reply": {
+        "new": 960,
+        "reread": 64152
+      },
+      "run_tests": {
+        "new": 158398,
+        "reread": 4035026
+      },
+      "records_checks": {
+        "new": 13213,
+        "reread": 546759
+      },
+      "wait_machine": {
+        "new": 1560,
+        "reread": 142054
+      }
+    }
+  },
+  "prompts": {
+    "harness": 1,
+    "handoff": 2
+  },
+  "owner_decisions": [],
+  "agent_decisions": [
+    {
+      "id": "codex-repeats-a-start-that-failed-srts-shell-lookup",
+      "importance": "high",
+      "category": "reversible choice",
+      "commit": "d55157afd"
+    }
+  ],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 5,
+    "slow": [
+      [
+        192,
+        "for i in 1 2 3 4; do echo \"serial$i: $(.venv/bin/python -m p"
+      ],
+      [
+        362,
+        "grep -rn \"def task_dir\" -B2 -A6 tests/*.py tests/workers/*.p"
+      ],
+      [
+        138,
+        "f=0; for i in $(seq 1 12); do r=$(.venv/bin/python -m pytest"
+      ],
+      [
+        248,
+        "mkdir -p /tmp/cx-tui-scripts && cat > /tmp/cx-tui-scripts/ru"
+      ],
+      [
+        246,
+        "sed -i 's|W=$(mktemp -d); OUT=|W=/tmp/cxw-$label; /bin/rm -r"
+      ],
+      [
+        139,
+        "python3 -I - <<'EOF'\np='/tmp/cx-tui-scripts/run.sh'\ns=open(p"
+      ],
+      [
+        150,
+        "python3 -I - <<'EOF'\np='tests/workers/test_codex_adapter.py'"
+      ],
+      [
+        153,
+        "cd /Users/tianhonglee/orca/workspaces/factory/codex-review-p"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.2,
+    "PreToolUse": 13.2,
+    "PostToolUse": 8.4,
+    "PostToolBatch": 7.9,
+    "Stop": 0.1,
+    "PostToolUseFailure": 0.1
+  },
+  "reply_gaps": {
+    "status": {
+      "n": 1,
+      "s": 78.9
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 10,
+      "s": 133.6,
+      "pure_calls": 2,
+      "pure_s": 2.7
+    },
+    "gh pr view": {
+      "calls": 4,
+      "s": 25.7,
+      "pure_calls": 1,
+      "pure_s": 1.7
+    },
+    "gh issue close": {
+      "calls": 1,
+      "s": 3.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git commit": {
+      "calls": 5,
+      "s": 163.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 6,
+      "s": 35.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "git push": {
+      "calls": 1,
+      "s": 7.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr create": {
+      "calls": 1,
+      "s": 7.3,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr list": {
+      "calls": 1,
+      "s": 0.9,
+      "pure_calls": 1,
+      "pure_s": 0.9
+    },
+    "gh pr edit": {
+      "calls": 1,
+      "s": 92.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 2,
+      "s": 41.8,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 37,
+      "s": 1714.3,
+      "pure_calls": 5,
+      "pure_s": 97.2
+    },
+    "gh issue view": {
+      "calls": 1,
+      "s": 1.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue list": {
+      "calls": 1,
+      "s": 2.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 2,
+    "s": 18.1
+  },
+  "notify_gaps": {}
+}

@@ -327,6 +327,85 @@ def test_the_artifact_the_task_names_is_returned_when_the_worker_wrote_it(stub, 
 
 # ---- failure kinds ------------------------------------------------------------------------------------------------
 
+def flaky_srt(tmp_path, monkeypatch, fails: int) -> Path:
+    """An `srt` on PATH that dies `fails` times with srt's own shell-lookup error (its `which bash` has a 1 s limit, so a
+    loaded machine fails it, #589) and then runs the real srt. It counts its starts in `starts`."""
+    real = shutil.which("srt")
+    fake = tmp_path / "fakebin"
+    fake.mkdir()
+    counter = tmp_path / "starts"
+    exe = fake / "srt"
+    exe.write_text(f"#!/bin/sh\necho x >> {counter}\nif [ $(wc -l < {counter}) -le {fails} ]; then\n"
+                   f"  echo \"Error: Shell 'bash' not found in PATH\" >&2; exit 1\nfi\nexec {real} \"$@\"\n")
+    exe.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake}:{Path(real).parent}:/usr/bin:/bin")
+    return counter
+
+
+@needs_srt
+def test_a_worker_whose_srt_failed_its_shell_lookup_is_started_again(stub, machine, make_ctx, tmp_path, monkeypatch):
+    counter = flaky_srt(tmp_path, monkeypatch, fails=2)
+    result, _ = attempt(gateway_adapter(machine), make_ctx(), conf_for(stub), tmp_path)
+    assert (result.exit, result.error_kind) == ("ok", None)
+    assert len(counter.read_text().split()) == 3
+    assert stub.argv()
+
+
+@needs_srt
+def test_the_handle_holds_the_process_that_runs_the_worker_after_a_repeated_start(stub, machine, make_ctx, tmp_path, monkeypatch):
+    """The engine saves the pid of handle.data["proc"] right after start, so recovery ends the right group (#589)."""
+    flaky_srt(tmp_path, monkeypatch, fails=2)
+    stub.set(sleep=30)
+    adapter = gateway_adapter(machine)
+    handle = adapter.start(make_ctx(), conf_for(stub), tmp_path / "worker.log")
+    try:
+        proc = handle.data["proc"]
+        assert proc.poll() is None  # the process that is still running is the one the handle names
+    finally:
+        adapter.stop(handle)
+        adapter.wait(handle, 30)
+
+
+@needs_srt
+def test_an_interrupt_while_start_watches_a_new_process_ends_that_worker(stub, machine, make_ctx, tmp_path, monkeypatch):
+    stub.set(sleep=30)
+    adapter = gateway_adapter(machine)
+    spawned = []
+    real_spawn = adapter._spawn
+
+    class Interrupted(BaseException):
+        pass
+
+    class Watched:
+        """Hands out the real process, and raises when start begins to watch it."""
+        def __init__(self, proc):
+            self.proc = proc
+            self.interrupted = False
+            spawned.append(proc)
+
+        def wait(self, timeout=None):
+            if not self.interrupted:
+                self.interrupted = True
+                raise Interrupted()
+            return self.proc.wait(timeout)  # the later wait is kill_group reaping the process
+
+        def __getattr__(self, name):
+            return getattr(self.proc, name)
+
+    monkeypatch.setattr(adapter, "_spawn", lambda *a, **k: Watched(real_spawn(*a, **k)))
+    with pytest.raises(Interrupted):
+        adapter.start(make_ctx(), conf_for(stub), tmp_path / "worker.log")
+    assert gone_within(spawned[0].pid, 10)  # the worker's group is gone, not orphaned
+
+
+@needs_srt
+def test_a_shell_lookup_that_keeps_failing_is_a_crash_after_three_starts(stub, machine, make_ctx, tmp_path, monkeypatch):
+    counter = flaky_srt(tmp_path, monkeypatch, fails=99)
+    result, _ = attempt(gateway_adapter(machine), make_ctx(), conf_for(stub), tmp_path)
+    assert (result.exit, result.error_kind) == ("failed", "crash")
+    assert len(counter.read_text().split()) == 3
+
+
 @needs_srt
 def test_a_401_is_auth_and_needs_a_human(stub, machine, make_ctx, tmp_path):
     stub.set(result=fixture("noauth.jsonl"), exit=1)
