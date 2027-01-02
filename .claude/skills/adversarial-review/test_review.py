@@ -6,6 +6,7 @@ REVIEW = Path(__file__).with_name("review.py")
 
 # Fake CLIs. codex writes its -o file unless FAKE_CODEX_FAIL is set; claude prints stream-json events to stdout.
 FAKE_CODEX = """#!/bin/sh
+[ -n "$FAKE_CODEX_RECORD" ] && printf '%s\\n' "$@" > "$FAKE_CODEX_RECORD"
 [ -n "$FAKE_CODEX_FAIL" ] && { echo "401 Unauthorized"; exit 1; }
 while [ $# -gt 0 ]; do [ "$1" = "-o" ] && { shift; out="$1"; }; shift; done
 echo "1. [low] codex finding" > "$out"
@@ -145,6 +146,15 @@ class ReviewTest(unittest.TestCase):
         p = self.review("run", "add x", FAKE_CODEX_FAIL="1")
         self.assertIn("WARNING: skeptic ran on Claude", p.stdout)
         self.assertIn("not a different model", p.stdout)
+
+    def test_a_reviewer_on_codex_is_started_with_approvals_set_to_never(self):
+        """A review runs unattended; codex exec would otherwise reject its approval requests (see the Codex adapter)."""
+        (self.repo / "new.py").write_text("x = 1\n")
+        record = Path(self.tmp.name) / "codex-argv.txt"
+        self.review("run", "add x", FAKE_CODEX_RECORD=str(record))
+        argv = record.read_text().splitlines()
+        self.assertEqual(argv[argv.index("-c") + 1], 'approval_policy="never"')
+        self.assertEqual(argv[argv.index("-s") + 1], "read-only")
 
     def test_a_run_that_stayed_on_codex_prints_no_fallback_warning(self):
         (self.repo / "new.py").write_text("x = 1\n")
