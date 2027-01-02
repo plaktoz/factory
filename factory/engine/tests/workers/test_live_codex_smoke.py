@@ -1,5 +1,6 @@
 """Optional live smoke for the Codex adapter (module 9, P2-1). Runs only when FACTORY_LIVE=1, `codex` is on PATH, and
-OPENAI_API_KEY is set.
+OPENAI_API_KEY is set. `FACTORY_LIVE_CODEX_MODEL` names the model when the key cannot use Codex's default: `--ignore-user-config`
+drops the profile's model, and a gateway that refuses the default fails the run as `failed` (#589).
 
 It makes one short model call through the real `codex exec`, wrapped in srt with the attempt's own settings. It checks
 what the recorded stub cannot: the real event stream parses, the tokens come from the real turn.completed usage, and the
@@ -22,7 +23,8 @@ pytestmark = pytest.mark.skipif(not LIVE, reason="set FACTORY_LIVE=1, put codex 
 
 def test_one_real_codex_attempt_parses_the_real_event_stream(tmp_path, worktree, task_dir, make_ctx, factory_home):
     machine = {k: os.environ[k] for k in ("PATH", "HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL") if os.environ.get(k)}
-    conf = harness("codex", {k: f"${{{k}}}" for k in ("OPENAI_API_KEY", "OPENAI_BASE_URL") if k in machine})
+    conf = harness("codex", {k: f"${{{k}}}" for k in ("OPENAI_API_KEY", "OPENAI_BASE_URL") if k in machine},
+                   model=os.environ.get("FACTORY_LIVE_CODEX_MODEL"))
     ctx = make_ctx(helpers=HelperPolicy("off", 0, [], None))
     ad = CodexAdapter(machine)
     check = ad.check(conf)

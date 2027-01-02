@@ -6,7 +6,7 @@
 | `vision.md` | The end state and the principles, ranked, with no phase. Read it after `AGENTS.md` when no rule settles a choice. |
 | `adr/` | Proposed decisions only, named `<date>-<slug>.md`. An accepted ADR is folded into a spec's `Decisions` table and its file deleted; `adr/README.md` names the commit that holds the full text. The rule is in `AGENTS.md`, and `process.md` gives the reasons. |
 | `decision-pages/` | Source (`*.json`) and generated `*.html` for decision pages the owner answers in one sitting. Empty until the next page; each answer then becomes a `Decisions` row in a spec, or a `proposed` ADR in `adr/` while it waits. |
-| `setup/` | Step-by-step setup for a piece of work the owner runs by hand, such as [the spec workflow pilot](setup/spec-workflow-pilot.md) [the lessons from the first scheduled job](setup/scheduled-jobs-lessons.md) or [the lessons from the Codex approval popup](setup/codex-cli-lessons.md). |
+| `setup/` | Step-by-step setup for a piece of work the owner runs by hand, such as [the spec workflow pilot](setup/spec-workflow-pilot.md) [the lessons from the first scheduled job](setup/scheduled-jobs-lessons.md) or [the lessons from the Codex approval popup](setup/codex-cli-lessons.md) and [how to troubleshoot an external tool cheaply](setup/troubleshooting-an-external-tool.md). |
 | `guide.html` | The factory field guide, opened in a browser: how to run the factory, then how its code works. `scripts/test_guide_matches_code.py` holds it to the code. `tutorial.md` points to it. |
 | `tasks.md` | The task list and its state. Read "Resume here" to continue the work from the file alone. |
 | `tasks-archive.md` | Closed items, finished sections and older Log entries moved from `tasks.md`, unchanged. History only. |

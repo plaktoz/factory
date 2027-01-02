@@ -20,12 +20,13 @@ We ran the TUI with one prompt (write `probe.txt` with a shell command) in a fre
 | Sandbox | No override | `approval_policy="never"` |
 | --- | --- | --- |
 | `read-only` | dialog: "Would you like to run the following command?" The file was not written | no dialog. The sandbox denied the write |
-| `workspace-write` | no dialog. The file was written | not run |
+| `workspace-write`, a write inside the workspace | no dialog. The file was written | not run |
+| `workspace-write`, a write outside the workspace | dialog: "Would you like to run the following command?", with the reason "Allow writing the requested probe file outside the workspace?" | no dialog. `Command failed: operation not permitted`. The file was not written |
 | `danger-full-access` (the factory worker) | no dialog. The file was written | no dialog. The file was written |
 
 - The override does not turn the sandbox off. It changes a question to a person into a denial by the sandbox.
 - `codex exec` never shows the dialog. It prints `WARNING: This thread is configured to ask a human for approval. codex exec runs non-interactively and immediately rejects approval requests it receives.` A command that the sandbox allows still runs. Do not read this warning as a hang.
-- So the popup is for a read-only run in the TUI. The review launcher uses `exec` with `-s read-only`. The approval policy is set there too, for the case where a read-only run asks.
+- So the popup is for a run where the sandbox blocks a command: `read-only` for any write, `workspace-write` for a write outside the workspace. The review launcher uses `exec` with `-s read-only`. The approval policy is set there too, for the case where a read-only run asks.
 
 ## 3. `--ignore-user-config` also drops the model
 
@@ -58,8 +59,12 @@ ARGV=(codex exec --json --ephemeral --ignore-user-config -s read-only -m "$MODEL
 printf '%s' "$PROMPT" | "${ARGV[@]}"
 ```
 
+## Checked later, 2027-01-02
+
+- A worker run through `CodexAdapter` and `srt` end to end ended `ok` with token counts parsed from the real event stream (`FACTORY_LIVE=1 FACTORY_LIVE_CODEX_MODEL=<model> pytest tests/workers/test_live_codex_smoke.py`, one short call). The first attempt failed as `failed`: the test named no model and the gateway refused Codex's default (lesson 3).
+- The TUI under `workspace-write` with the override: see the table in lesson 2.
+- A probe that used `--ignore-user-config` without the provider `-c` overrides sent the gateway key to `api.openai.com` and got a 401. Give a probe the provider overrides, or use `-p openai`.
+
 ## Not checked
 
-- The TUI under `workspace-write` with the override, because the baseline showed no dialog.
-- A worker run through `CodexAdapter` and `srt` end to end. The live probes used the same flags without `srt`. The adapter test checks the argv only when `srt` is installed.
 - Whether `approval_policy = "never"` is refused under a managed requirement that forbids `danger-full-access`. The binary has that message; we did not trigger it.
