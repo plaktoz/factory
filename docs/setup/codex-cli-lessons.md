@@ -51,7 +51,7 @@ To see a dialog, you have to run the TUI. These are the traps we hit before the 
 
 ## 6. When you pass flags from a shell
 
-An unquoted variable that holds flags reaches `codex` as one argument. The error is `unexpected argument '--json --ephemeral …'`, and the run exits 2. Build the argv as an array.
+In zsh, an unquoted variable that holds flags reaches `codex` as one argument, because zsh does not split it (bash does). The error is `unexpected argument '--json --ephemeral …'`, and the run exits 2. Build the argv as an array, which works in both shells.
 
 ```bash
 ARGV=(codex exec --json --ephemeral --ignore-user-config -s read-only -m "$MODEL" -C "$DIR" -)
