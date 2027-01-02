@@ -1,0 +1,220 @@
+{
+  "task": "codex-review-popup",
+  "branch": "plaktoz/codex-review-popup",
+  "base": "origin/main",
+  "sessions": [
+    "4fc2b7c5-20f0-4f06-8318-985b6a00fddb"
+  ],
+  "commits": 4,
+  "lines": {
+    "product": 4,
+    "spec": 1,
+    "process": 79
+  },
+  "adrs_added": 0,
+  "agent_runs": [
+    "4fc2b7c5-20f0-4f06-8318-985b6a00fddb"
+  ],
+  "time": {
+    "wall_s": 6505.8,
+    "buckets": {
+      "agent_think": 62.5,
+      "think_reply": 874.4,
+      "investigate": 633.5,
+      "github": 43.1,
+      "wait_reply": 3193.0,
+      "commit_hooks": 56.5,
+      "records_checks": 52.6,
+      "build_product": 6.3,
+      "write_spec": 19.0,
+      "run_tests": 224.0,
+      "deliver_chain": 4.7,
+      "wait_machine": 1249.2,
+      "mixed_shell": 87.0,
+      "edit_records": 0.1
+    }
+  },
+  "tokens": {
+    "main": {
+      "input": 236,
+      "output": 121927,
+      "cache_creation": 744603,
+      "cache_read": 14600529
+    },
+    "subagent": {
+      "input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+    },
+    "by_activity": {
+      "investigate": {
+        "new": 294504,
+        "reread": 6463186
+      },
+      "github": {
+        "new": 28137,
+        "reread": 1268977
+      },
+      "think_reply": {
+        "new": 118348,
+        "reread": 547290
+      },
+      "commit_hooks": {
+        "new": 14140,
+        "reread": 881002
+      },
+      "records_checks": {
+        "new": 347380,
+        "reread": 1169644
+      },
+      "write_spec": {
+        "new": 14446,
+        "reread": 323836
+      },
+      "run_tests": {
+        "new": 12382,
+        "reread": 1010950
+      },
+      "deliver_chain": {
+        "new": 2440,
+        "reread": 114936
+      },
+      "build_product": {
+        "new": 3405,
+        "reread": 121388
+      },
+      "wait_machine": {
+        "new": 20791,
+        "reread": 2372801
+      },
+      "mixed_shell": {
+        "new": 2421,
+        "reread": 161620
+      },
+      "edit_records": {
+        "new": 8372,
+        "reread": 164899
+      }
+    }
+  },
+  "prompts": {
+    "steer": 1,
+    "approve": 2,
+    "instruction": 1,
+    "deliver": 2
+  },
+  "owner_decisions": [],
+  "agent_decisions": [],
+  "friction": {
+    "tool_errors": 1,
+    "interrupts": 0,
+    "secret_scans": 6,
+    "slow": [
+      [
+        120,
+        "mkdir -p /tmp/codex-tui-probe/driver /tmp/codex-tui-probe/wo"
+      ],
+      [
+        120,
+        "sleep 150; cd /tmp/codex-tui-probe && cat run-baseline.log; "
+      ],
+      [
+        120,
+        "mkdir -p /tmp/codex-tui-probe/driver2 && cat > /tmp/codex-tu"
+      ],
+      [
+        120,
+        "for i in $(seq 1 14); do pgrep -f 'launch.py baseline' >/dev"
+      ],
+      [
+        120,
+        "for i in $(seq 1 12); do pgrep -f 'launch.py baseline' >/dev"
+      ]
+    ]
+  },
+  "hooks": {
+    "SessionStart": 0.3,
+    "PreToolUse": 11.5,
+    "PostToolUse": 8.2,
+    "PostToolBatch": 7.7,
+    "Stop": 0.7,
+    "PostToolUseFailure": 0.1
+  },
+  "reply_gaps": {
+    "asked": {
+      "n": 2,
+      "s": 1803.3
+    },
+    "delivered": {
+      "n": 1,
+      "s": 153.1
+    },
+    "status": {
+      "n": 1,
+      "s": 1236.6
+    }
+  },
+  "question_wait_s": [],
+  "commands": {
+    "gh": {
+      "calls": 12,
+      "s": 109.6,
+      "pure_calls": 2,
+      "pure_s": 4.5
+    },
+    "gh issue list": {
+      "calls": 4,
+      "s": 8.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh issue create": {
+      "calls": 2,
+      "s": 4.5,
+      "pure_calls": 2,
+      "pure_s": 4.5
+    },
+    "git commit": {
+      "calls": 6,
+      "s": 46.2,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "records": {
+      "calls": 9,
+      "s": 21.0,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "pytest": {
+      "calls": 9,
+      "s": 211.4,
+      "pure_calls": 2,
+      "pure_s": 75.3
+    },
+    "gh issue comment": {
+      "calls": 3,
+      "s": 89.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "sleep": {
+      "calls": 17,
+      "s": 1278.6,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    },
+    "gh pr list": {
+      "calls": 3,
+      "s": 8.1,
+      "pure_calls": 0,
+      "pure_s": 0.0
+    }
+  },
+  "gh_repeat_reads": {
+    "n": 4,
+    "s": 9.8
+  },
+  "notify_gaps": {}
+}
