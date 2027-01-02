@@ -172,6 +172,7 @@ def test_the_provider_comes_from_per_key_overrides_and_the_sandbox_is_codex_full
     assert "model_providers.custom.wire_api=responses" in overrides
     assert all("{" not in o for o in overrides), "an inline table would not parse in codex"
     assert argv[argv.index("-s") + 1] == "danger-full-access"
+    assert 'approval_policy="never"' in overrides, "a worker must not wait on an approval dialog"
     assert "--ignore-user-config" in argv and "--ephemeral" in argv
 
 

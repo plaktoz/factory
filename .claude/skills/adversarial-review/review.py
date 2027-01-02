@@ -109,7 +109,10 @@ def start(cli, lens, text, folder, cwd):
     stream = None
     if cli == "codex":
         extra = shlex.split(os.environ.get("REVIEW_CODEX_ARGS", "-p openai"))
-        argv = ["codex", "exec", *extra, "-s", "read-only", "--skip-git-repo-check", "-C", cwd, "-o", str(out), text]
+        # A reviewer runs unattended: exec rejects approval requests, so the policy is set to never. It comes after *extra
+        # because the last -c wins (checked with codex doctor), so REVIEW_CODEX_ARGS cannot turn it back on. The sandbox stays read-only.
+        argv = ["codex", "exec", *extra, "-c", 'approval_policy="never"', "-s", "read-only", "--skip-git-repo-check",
+                "-C", cwd, "-o", str(out), text]
         stdout = log
     else:
         # Text output arrives only when claude exits, so a kill would leave nothing; stream-json flushes each message.
