@@ -122,8 +122,11 @@ def mcp_overrides(servers: list[McpServer]) -> list[str]:
 
 def codex_argv(binary: str, worktree: Path, *, model: str | None, base_url: str, helpers: HelperPolicy,
                mcp: list[McpServer] | None = None) -> list[str]:
+    # A worker runs unattended: exec rejects approval requests it cannot show, so the policy is set to never. The sandbox
+    # stays on (srt), so this skips only the prompt, not the sandbox.
     argv = [binary, "exec", "--json", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
             "-s", SANDBOX_MODE,
+            "-c", 'approval_policy="never"',
             "-c", f"model_provider={PROVIDER}",
             "-c", f"model_providers.{PROVIDER}.name=gateway",
             "-c", f"model_providers.{PROVIDER}.base_url={base_url}",
