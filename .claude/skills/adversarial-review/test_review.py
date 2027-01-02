@@ -156,6 +156,16 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(argv[argv.index("-c") + 1], 'approval_policy="never"')
         self.assertEqual(argv[argv.index("-s") + 1], "read-only")
 
+    def test_review_codex_args_cannot_turn_the_approval_policy_back_on(self):
+        """codex takes the last -c, so the enforced policy must come after whatever the owner's env adds."""
+        (self.repo / "new.py").write_text("x = 1\n")
+        record = Path(self.tmp.name) / "codex-argv.txt"
+        self.review("run", "add x", FAKE_CODEX_RECORD=str(record), REVIEW_CODEX_ARGS='-c approval_policy="on-request"')
+        argv = record.read_text().splitlines()
+        policies = [argv[i + 1] for i, a in enumerate(argv) if a == "-c" and argv[i + 1].startswith("approval_policy")]
+        self.assertEqual(policies[-1], 'approval_policy="never"')
+        self.assertEqual(len(policies), 2, "the owner's override is still passed; ours just comes last")
+
     def test_a_run_that_stayed_on_codex_prints_no_fallback_warning(self):
         (self.repo / "new.py").write_text("x = 1\n")
         p = self.review("run", "add x")
