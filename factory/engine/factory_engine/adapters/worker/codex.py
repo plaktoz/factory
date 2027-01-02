@@ -333,6 +333,9 @@ class CodexAdapter:
                 proc.wait(timeout=SRT_SETTLE_S)
             except subprocess.TimeoutExpired:
                 return proc  # still running after the settle time: the worker has started
+            except BaseException:
+                kill_group(proc)  # an interrupt here must not leave a worker the engine has no pid for
+                raise
             err_path = ctx.task_dir / STDERR_FILE
             if (start == SRT_STARTS - 1 or read_text(ctx.task_dir / EVENTS_FILE).strip()
                     or read_text(err_path).strip() != f"Error: {SRT_SHELL_LOOKUP_ERROR}"):

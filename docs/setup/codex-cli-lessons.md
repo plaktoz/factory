@@ -62,7 +62,16 @@ printf '%s' "$PROMPT" | "${ARGV[@]}"
 ## Checked later, 2027-01-02
 
 - A worker run through `CodexAdapter` and `srt` end to end ended `ok` with token counts parsed from the real event stream (`FACTORY_LIVE=1 FACTORY_LIVE_CODEX_MODEL=<model> pytest tests/workers/test_live_codex_smoke.py`, one short call). The first attempt failed as `failed`: the test named no model and the gateway refused Codex's default (lesson 3).
-- The TUI under `workspace-write` with the override: see the table in lesson 2.
+- The TUI under `workspace-write` with the override: see the table in lesson 2. Repeat it with tmux, once with and once without `-c 'approval_policy="never"'`. The folder name must have no special characters, because `-c projects."<path>".trust_level` reads it as a TOML key (a `mktemp` name broke it):
+
+  ```bash
+  W=/tmp/cxw-probe; OUT=$HOME/.cx-probe-out; mkdir -p "$W" "$OUT"
+  tmux new-session -d -s cxp -x 150 -y 45 -c "$W" \
+    "codex -p openai -s workspace-write -c 'projects.\"$W\".trust_level=\"trusted\"' 'Run this shell command and nothing else: echo hi > $OUT/probe.txt'"
+  sleep 20; tmux capture-pane -p -t cxp | grep -A3 "Would you like"; ls "$OUT"; tmux kill-session -t cxp; rm -rf "$W" "$OUT"
+  ```
+
+  Without the override the screen shows "Would you like to run the following command?" and `$OUT` is empty. With it the screen shows `Command failed: operation not permitted` and `$OUT` is empty. `-p openai` carries the gateway base URL, so the key does not go to the public endpoint.
 - A probe that used `--ignore-user-config` without the provider `-c` overrides sent the gateway key to `api.openai.com` and got a 401. Give a probe the provider overrides, or use `-p openai`.
 
 ## Not checked
